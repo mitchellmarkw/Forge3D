@@ -1,5 +1,10 @@
 # Forge3D Scenery changelog
 
+## 0.8.2 Beta — Crenels stop at towers (2026-11-28)
+
+- Fixed: with battlements on the building, its crenels were cut right through any tower standing on the walls,
+  leaving holes in the tower at the battlements' height. They now stop at the tower's face.
+
 ## 0.8.1 Beta — Towers in their own material (2026-11-27)
 
 - **Tower material** (a picked tower's settings): **Same as the building**, or any wall material of its own
