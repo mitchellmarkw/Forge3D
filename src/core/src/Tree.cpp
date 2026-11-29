@@ -282,6 +282,261 @@ Tree skeleton(const TreeSpec& s, double minR)
         }
         break;
     }
+    // ---- Slice 120: more kinds ----
+    case TreeKind::Willow: {
+        // A short trunk; arching boughs; long strands hanging nearly to the ground.
+        const double trunkTop = H * 0.32;
+        Vec3 p{0, 0, -0.4 * R0};
+        const Vec3 top{(uni(rng) - 0.5) * R0, (uni(rng) - 0.5) * R0, trunkTop};
+        t.wood.push_back({p, top, R0, R0 * 0.85});
+        const int boughs = 4 + int(std::lround(s.branches * 3));
+        for (int i = 0; i < boughs; ++i) {
+            const double az = i * 2 * kPi / boughs + uni(rng) * 0.5;
+            Vec3 d = unit({std::cos(az), std::sin(az), 1.1});
+            Vec3 q = top;
+            double r = R0 * 0.55;
+            std::vector<Vec3> along{q};
+            for (int j = 0; j < 3; ++j) {
+                const Vec3 n = q + d * (W * 0.16);
+                t.wood.push_back({q, n, r, r * 0.75});
+                q = n;
+                r *= 0.75;
+                d = unit(d + Vec3{0, 0, -0.35});  // arching over
+                along.push_back(q);
+            }
+            const int strands = 5 + int(std::lround(s.branches * 7));
+            for (int k2 = 0; k2 < strands; ++k2) {
+                // From somewhere on the bough's outer part, out a little, then down.
+                const double at = 0.4 + 0.6 * uni(rng);
+                const std::size_t seg = std::min<std::size_t>(std::size_t(at * 3), 2);
+                const Vec3 from = along[seg] + (along[seg + 1] - along[seg]) * (at * 3 - double(seg));
+                const Vec3 out = unit({from[0] + (uni(rng) - 0.5) * W * 0.1, from[1] + (uni(rng) - 0.5) * W * 0.1, 0});
+                const double drop = from[2] - H * (0.08 + 0.15 * uni(rng));
+                Vec3 a = from;
+                const int pieces = 6;
+                for (int j = 1; j <= pieces; ++j) {
+                    const double f = double(j) / pieces;
+                    const Vec3 b = from + out * (W * 0.07 * std::sqrt(f)) + Vec3{0, 0, -drop * f * f * 0.6 - drop * f * 0.4};
+                    t.wood.push_back({a, b, minR, minR});
+                    if (s.leaves) {
+                        const Vec3 e1 = unit(b - a);
+                        Vec3 side = cross({0, 0, 1}, e1);
+                        if (dot(side, side) < 1e-12)
+                            side = {1, 0, 0};
+                        const Vec3 e2 = unit(side);
+                        const double w = std::max(W * 0.022 * foliage, minR * 1.4);
+                        t.leaves.push_back({(a + b) * 0.5, e1, e2, cross(e1, e2), std::hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 0.65, w, w, 0.15});
+                    }
+                    a = b;
+                }
+            }
+        }
+        break;
+    }
+    case TreeKind::Birch: {
+        // One or two slender trunks; short branches climbing them; a narrow oval crown.
+        const int trunks = uni(rng) < 0.4 ? 2 : 1;
+        for (int tr = 0; tr < trunks; ++tr) {
+            const double az = uni(rng) * 2 * kPi, lean = trunks == 2 ? 0.08 : 0.02;
+            const Vec3 dir = unit({std::cos(az) * lean, std::sin(az) * lean, 1});
+            const double r0 = R0 * (trunks == 2 ? 0.8 : 1.0);
+            const Vec3 foot{std::cos(az) * r0 * (trunks - 1), std::sin(az) * r0 * (trunks - 1), -0.4 * R0};
+            const int pieces = 6;
+            Vec3 a = foot;
+            for (int j = 1; j <= pieces; ++j) {
+                const Vec3 b = foot + dir * (H * 0.93 * j / pieces) + Vec3{(uni(rng) - 0.5) * r0 * 0.6, (uni(rng) - 0.5) * r0 * 0.6, 0};
+                t.wood.push_back({a, b, r0 * (1 - 0.8 * (j - 1.0) / pieces), r0 * (1 - 0.8 * double(j) / pieces)});
+                // Branches up the trunk's top two thirds, shorter higher up.
+                if (j >= 2) {
+                    const int n = 2 + int(std::lround(s.branches * 3));
+                    for (int bi = 0; bi < n; ++bi) {
+                        const double f = double(j) / pieces;
+                        const double len = W * 0.42 * (1.15 - f) * (0.7 + 0.5 * uni(rng));
+                        const Vec3 from = a + (b - a) * uni(rng);
+                        const Vec3 d = turned({0, 0, 1}, 0.45 + 0.35 * uni(rng), uni(rng) * 2 * kPi);
+                        const Vec3 end = from + d * len;
+                        t.wood.push_back({from, end, std::max(r0 * 0.25, minR), minR});
+                        if (s.leaves) {
+                            const double cr = W * (0.07 + 0.04 * s.foliage);
+                            t.leaves.push_back(round(end, cr * (0.8 + 0.4 * uni(rng)), 1.1));
+                            t.leaves.push_back(round(from + (end - from) * 0.55, cr * 0.75, 1.1));
+                        }
+                    }
+                }
+                a = b;
+            }
+            if (s.leaves)
+                t.leaves.push_back(round(a, W * 0.08 * foliage, 1.3));
+        }
+        break;
+    }
+    case TreeKind::Cypress: {
+        // A flame-shaped column of foliage round a straight trunk.
+        const double tip = s.leaves ? 0.9 * H : H;
+        const int pieces = 6;
+        for (int i = 0; i < pieces; ++i) {
+            const double z0 = -0.4 * R0 + (tip + 0.4 * R0) * i / pieces, z1 = -0.4 * R0 + (tip + 0.4 * R0) * (i + 1) / pieces;
+            t.wood.push_back({{0, 0, z0}, {0, 0, z1}, std::max(R0 * (1.0 - double(i) / pieces), minR),
+                              std::max(R0 * (1.0 - double(i + 1) / pieces), minR)});
+        }
+        const double base = H * 0.06;
+        const int layers = 10 + int(std::lround(s.branches * 10));
+        for (int i = 0; i < layers; ++i) {
+            const double f = (i + 0.5) / layers;
+            const double z = base + (H - base) * f;
+            const double rr = (W / 2) * (f < 0.3 ? 0.75 + 0.8 * f : (1.0 - f) / 0.7) * (0.9 + 0.2 * uni(rng));
+            const double cr = std::max(rr * 0.7, W * 0.05) * (0.8 + 0.3 * s.foliage);
+            // Short branches out to the clumps, so they hold on.
+            const int around = 3 + int(uni(rng) * 2);
+            for (int b = 0; b < around; ++b) {
+                const double az = b * 2 * kPi / around + uni(rng) + i * 1.3;
+                const Vec3 c{std::cos(az) * rr * 0.45, std::sin(az) * rr * 0.45, z};
+                t.wood.push_back({{0, 0, z - rr * 0.3}, c, minR * 1.5, minR});
+                if (s.leaves)
+                    t.leaves.push_back(round(c, cr, 1.6));
+            }
+        }
+        if (s.leaves)
+            t.leaves.push_back(round({0, 0, H * 0.96}, W * 0.05 * foliage, 2.0));
+        break;
+    }
+    case TreeKind::Fruit: {
+        // A short trunk and a broad round crown, fruit hanging from it.
+        const double trunkTop = H * 0.38;
+        t.crownBottom = trunkTop;
+        Vec3 p{0, 0, -0.4 * R0};
+        for (int i = 0; i < 2; ++i) {
+            const Vec3 q{(uni(rng) - 0.5) * R0 * 0.8, (uni(rng) - 0.5) * R0 * 0.8, trunkTop * (i + 1) / 2.0};
+            t.wood.push_back({p, q, R0 * (1.0 - 0.1 * i), R0 * (0.9 - 0.1 * i)});
+            p = q;
+        }
+        Grower g{s, t, rng, minR, 2 + int(std::lround(s.branches)), W * (0.09 + 0.05 * s.foliage), false};
+        const int mains = 4 + int(std::lround(s.branches * 2.0));
+        for (int i = 0; i < mains; ++i) {
+            const double az = i * 2 * kPi / mains + uni(rng) * 0.6;
+            g.grow(p, unit({std::cos(az), std::sin(az), 0.55 + 0.4 * uni(rng)}), W * 0.36, R0 * 0.45, 1);
+        }
+        break;
+    }
+    case TreeKind::Bush: {
+        // No trunk: stems from the ground, foliage heaped over them.
+        t.crownBottom = 0.0;
+        const int stems = 5 + int(std::lround(s.branches * 5));
+        for (int i = 0; i < stems; ++i) {
+            const double az = i * 2 * kPi / stems + uni(rng) * 0.7;
+            const Vec3 d = unit({std::cos(az) * (0.4 + 0.5 * uni(rng)), std::sin(az) * (0.4 + 0.5 * uni(rng)), 1});
+            const Vec3 a{0, 0, -0.2 * R0};
+            const Vec3 b = a + d * (H * (0.55 + 0.25 * uni(rng)));
+            t.wood.push_back({a, b, R0, minR});
+            if (s.leaves) {
+                const double cr = W * (0.16 + 0.08 * s.foliage);
+                t.leaves.push_back(round(b, cr * (0.8 + 0.3 * uni(rng)), 0.85));
+                t.leaves.push_back(round(a + (b - a) * 0.5, cr * 0.85, 0.85));
+            }
+        }
+        break;
+    }
+    case TreeKind::Alien: {
+        switch (s.alien) {
+        case AlienStyle::Pods: {
+            // Curving stalks rising from the ground, a pod swelling at each top, smaller ones on the way.
+            const int stalks = 3 + int(std::lround(s.branches * 4));
+            for (int i = 0; i < stalks; ++i) {
+                const double az = i * 2 * kPi / stalks + uni(rng) * 0.5, spin = (uni(rng) - 0.5) * 3.0;
+                const double reach = W * (0.18 + 0.2 * uni(rng)), tall = H * (0.55 + 0.4 * uni(rng));
+                Vec3 a{0, 0, -0.4 * R0};
+                const int pieces = 8;
+                for (int j = 1; j <= pieces; ++j) {
+                    const double f = double(j) / pieces, ang = az + spin * f;
+                    const Vec3 b{std::cos(ang) * reach * std::sin(f * kPi * 0.6), std::sin(ang) * reach * std::sin(f * kPi * 0.6), tall * f};
+                    t.wood.push_back({a, b, R0 * 0.6 * (1.1 - 0.6 * (j - 1.0) / pieces), R0 * 0.6 * (1.1 - 0.6 * f)});
+                    if (j == 3 || j == 6) {
+                        Clump bud = round(b, R0 * 0.9, 1.3);
+                        bud.lumpy = 0.06;
+                        t.leaves.push_back(bud);
+                    }
+                    a = b;
+                }
+                Clump pod = round(a + Vec3{0, 0, R0 * 1.4}, W * (0.08 + 0.05 * s.foliage) * (0.8 + 0.4 * uni(rng)), 1.4);
+                pod.lumpy = 0.05;
+                t.leaves.push_back(pod);
+            }
+            break;
+        }
+        case AlienStyle::Spiral: {
+            // A corkscrew trunk; flat disc caps stacked up it, smaller higher.
+            const double coil = W * 0.12, turns = 2.0 + s.branches * 2.0;
+            const int pieces = 32;
+            Vec3 a{0, 0, -0.4 * R0};
+            for (int j = 1; j <= pieces; ++j) {
+                const double f = double(j) / pieces, ang = f * turns * 2 * kPi;
+                const Vec3 b{std::cos(ang) * coil * std::min(1.0, f * 4), std::sin(ang) * coil * std::min(1.0, f * 4), H * 0.9 * f};
+                t.wood.push_back({a, b, R0 * (1.0 - 0.6 * (j - 1.0) / pieces), R0 * (1.0 - 0.6 * f)});
+                if (j % 6 == 5) {
+                    const double size = (W / 2) * (1.05 - 0.75 * f) * (0.6 + 0.4 * s.foliage);
+                    Clump disc = round(b, size, 0.16);
+                    disc.lumpy = 0.08;
+                    t.leaves.push_back(disc);
+                }
+                a = b;
+            }
+            Clump tipCap = round(a, W * 0.08, 0.5);
+            tipCap.lumpy = 0.05;
+            t.leaves.push_back(tipCap);
+            break;
+        }
+        case AlienStyle::Tendrils: {
+            // A squat trunk; tendrils writhing out and curling down, a bead at each end.
+            const double trunkTop = H * 0.45;
+            t.wood.push_back({{0, 0, -0.4 * R0}, {0, 0, trunkTop}, R0, R0 * 0.8});
+            const int tendrils = 6 + int(std::lround(s.branches * 6));
+            for (int i = 0; i < tendrils; ++i) {
+                const double az = i * 2 * kPi / tendrils + uni(rng) * 0.4;
+                Vec3 a{0, 0, trunkTop - R0 * uni(rng)};
+                double heading = az, up = 1.2;
+                const int pieces = 14;
+                const double step = W * 0.5 / pieces * 1.6;
+                for (int j = 1; j <= pieces; ++j) {
+                    const double f = double(j) / pieces;
+                    heading += (0.15 + 0.35 * f) * (i % 2 ? 1 : -1);  // curling more as it goes
+                    up -= 0.22;
+                    const Vec3 d = unit({std::cos(heading), std::sin(heading), up});
+                    const Vec3 b = a + d * step;
+                    t.wood.push_back({a, b, R0 * 0.45 * (1.05 - (j - 1.0) / pieces), R0 * 0.45 * (1.05 - f)});
+                    a = b;
+                }
+                Clump bead = round(a, std::max(R0 * 0.5, minR * 2) * (0.8 + 0.6 * s.foliage), 1.0);
+                bead.lumpy = 0.03;
+                t.leaves.push_back(bead);
+            }
+            break;
+        }
+        case AlienStyle::Mushroom: {
+            // A great mushroom: a thick curved stalk under a broad cap; little ones round its foot.
+            const double bend = (uni(rng) - 0.5) * W * 0.15;
+            const auto at = [&](double f) { return Vec3{bend * f * f, 0, -0.4 * R0 + (H * 0.78 + 0.4 * R0) * f}; };
+            const int pieces = 6;
+            for (int j = 0; j < pieces; ++j)
+                t.wood.push_back({at(double(j) / pieces), at(double(j + 1) / pieces), R0 * (1.3 - 0.4 * j / pieces),
+                                  R0 * (1.3 - 0.4 * (j + 1.0) / pieces)});
+            Clump cap = round(at(1.0) + Vec3{0, 0, H * 0.06}, W / 2 * (0.75 + 0.25 * s.foliage), 0.32);
+            cap.lumpy = 0.07;
+            t.leaves.push_back(cap);
+            const int small = 2 + int(std::lround(s.branches * 3));
+            for (int i = 0; i < small; ++i) {
+                const double az = uni(rng) * 2 * kPi, d = R0 * (2.0 + 2.5 * uni(rng)), h = H * (0.1 + 0.12 * uni(rng));
+                const Vec3 foot{std::cos(az) * d, std::sin(az) * d, -0.2 * R0};
+                const Vec3 top = foot + Vec3{0, 0, h};
+                t.wood.push_back({foot, top, std::max(R0 * 0.3, minR), std::max(R0 * 0.25, minR)});
+                Clump c = round(top, h * 0.45, 0.4);
+                c.lumpy = 0.06;
+                t.leaves.push_back(c);
+            }
+            break;
+        }
+        }
+        break;
+    }
     }
     return t;
 }
@@ -413,6 +668,17 @@ struct Parts {
 
 }  // namespace
 
+const char* title(AlienStyle a)
+{
+    switch (a) {
+    case AlienStyle::Pods: return "Pods (stalks with bulbs)";
+    case AlienStyle::Spiral: return "Spiral (corkscrew with discs)";
+    case AlienStyle::Tendrils: return "Tendrils (curling arms)";
+    case AlienStyle::Mushroom: return "Giant mushroom";
+    }
+    return "";
+}
+
 const char* title(TreeKind k)
 {
     switch (k) {
@@ -420,6 +686,12 @@ const char* title(TreeKind k)
     case TreeKind::Conifer: return "Conifer (pine or fir)";
     case TreeKind::Dead: return "Dead tree";
     case TreeKind::Palm: return "Palm";
+    case TreeKind::Willow: return "Weeping willow";
+    case TreeKind::Birch: return "Birch";
+    case TreeKind::Cypress: return "Cypress (columnar)";
+    case TreeKind::Fruit: return "Fruit tree";
+    case TreeKind::Bush: return "Bush";
+    case TreeKind::Alien: return "Alien";
     }
     return "";
 }
@@ -433,6 +705,12 @@ TreeSpec defaults(TreeKind k, const TreeSpec& from)
     case TreeKind::Conifer: s.height = 12000, s.crownWidth = 5000, s.trunkDiameter = 450, s.leaves = true; break;
     case TreeKind::Dead: s.height = 7000, s.crownWidth = 6000, s.trunkDiameter = 550, s.leaves = false; break;
     case TreeKind::Palm: s.height = 10000, s.crownWidth = 6000, s.trunkDiameter = 350, s.leaves = true; break;
+    case TreeKind::Willow: s.height = 10000, s.crownWidth = 9000, s.trunkDiameter = 650, s.leaves = true; break;
+    case TreeKind::Birch: s.height = 12000, s.crownWidth = 4500, s.trunkDiameter = 300, s.leaves = true; break;
+    case TreeKind::Cypress: s.height = 12000, s.crownWidth = 2500, s.trunkDiameter = 300, s.leaves = true; break;
+    case TreeKind::Fruit: s.height = 4500, s.crownWidth = 5000, s.trunkDiameter = 250, s.leaves = true; break;
+    case TreeKind::Bush: s.height = 1500, s.crownWidth = 2200, s.trunkDiameter = 80, s.leaves = true; break;
+    case TreeKind::Alien: s.height = 8000, s.crownWidth = 6000, s.trunkDiameter = 500, s.leaves = true; break;
     }
     return s;
 }
@@ -487,11 +765,50 @@ Mesh make(const TreeSpec& s, bool quick)
             turn(cl.e3);
         }
     }
+    if (s.kind == TreeKind::Fruit && s.fruit && s.leaves && !t.leaves.empty()) {
+        // Fruit: balls on the crown's outside, the lower sides of its clumps, each kept only
+        // where no other clump swallows it (so it shows) and half sunk into its own.
+        std::mt19937 fr(s.seed * 104729u + 11u);
+        std::uniform_real_distribution<double> u(0.0, 1.0);
+        const double r = std::max(60.0 * k, minR * 1.3);
+        Vec3 mid{0, 0, 0};
+        for (const Clump& c : t.leaves)
+            mid = mid + c.c;
+        mid = mid * (1.0 / double(t.leaves.size()));
+        const auto inside = [](const Clump& c, const Vec3& p) {
+            const Vec3 d = p - c.c;
+            const double x = dot(d, c.e1) / c.a, y = dot(d, c.e2) / c.b, z = dot(d, c.e3) / c.h;
+            return x * x + y * y + z * z < 1.0;
+        };
+        const std::size_t clumps = t.leaves.size();
+        for (std::size_t i = 0; i < clumps; ++i) {
+            const Clump c = t.leaves[i];
+            Vec3 out = c.c - mid;
+            out[2] = 0;
+            if (std::hypot(out[0], out[1]) < 1e-9)
+                out = {1, 0, 0};
+            out = unit(out);
+            for (int j = 0; j < 3; ++j) {
+                const double az = (u(fr) - 0.5) * 2.2, cs = std::cos(az), sn = std::sin(az);
+                const Vec3 dir = unit({out[0] * cs - out[1] * sn, out[0] * sn + out[1] * cs, -0.3 - 0.6 * u(fr)});
+                const Vec3 on{dir[0] * c.a, dir[1] * c.b, dir[2] * c.h};  // on its surface (axis-aligned clumps)
+                const Vec3 p = c.c + on * (1.0 + 1.25 * r / std::max({c.a, c.b, c.h}));
+                bool hidden = false;
+                for (std::size_t m = 0; m < clumps && !hidden; ++m)
+                    hidden = m != i && inside(t.leaves[m], p);
+                if (hidden || p[2] < r)
+                    continue;
+                Clump ball = round(p - on * (0.5 * r / std::max({c.a, c.b, c.h})), r);
+                ball.lumpy = 0.0;
+                t.leaves.push_back(ball);
+            }
+        }
+    }
     // Roots, flaring out from the trunk's foot.
     const double R0 = std::max(s.trunkDiameter * k / 2, minR);
     std::mt19937 rng(s.seed * 7919u + 3u);
     std::uniform_real_distribution<double> uni(0.0, 1.0);
-    const int roots = 4 + int(uni(rng) * 3);
+    const int roots = s.kind == TreeKind::Bush ? 0 : 4 + int(uni(rng) * 3);
     for (int i = 0; i < roots; ++i) {
         const double a = i * 2 * kPi / roots + uni(rng) * 0.6;
         const double out = R0 * (2.0 + 0.8 * uni(rng));
@@ -537,7 +854,9 @@ Body body(const TreeSpec& spec, const Mesh& made, const std::string& name, doubl
     Body b = hinge::pieceBody(made, name);
     s.offset = {b.placement.x, b.placement.y, b.placement.z};
     b.tree = s;
-    b.colour = s.leaves && s.kind != TreeKind::Dead ? 0x55703F : 0x6E5843;
+    b.colour = s.kind == TreeKind::Alien ? (s.alien == AlienStyle::Mushroom ? 0xB0705A : 0x6E5AA0)
+               : s.leaves && s.kind != TreeKind::Dead ? 0x55703F
+                                                      : 0x6E5843;
     b.placement.x += x;
     b.placement.y += y;
     return b;

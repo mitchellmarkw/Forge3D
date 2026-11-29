@@ -15,7 +15,8 @@ namespace forge {
 // Wall: a garden, field or castle curtain wall in brick or stone. Picket: pointed pickets on
 // rails between posts. PostRail: posts and rails. Wattle: woven rods round stakes. ChainLink:
 // a diamond mesh on round posts. BarbedWire: strands of barbed wire on posts.
-enum class BoundaryKind { Wall, Picket, PostRail, Wattle, ChainLink, BarbedWire };
+// Hedge (slice 120): a hedge along the line, clipped neat or grown wild.
+enum class BoundaryKind { Wall, Picket, PostRail, Wattle, ChainLink, BarbedWire, Hedge };
 
 struct BoundarySpec {
     double scale = 35.0;
@@ -37,6 +38,8 @@ struct BoundarySpec {
     double postSpacing = 2000.0;
     int rails = 3;       // post-and-rail rails; barbed-wire strands
     bool base = true;    // a thin strip under it, to stand it up and print it
+    // A hedge's: its width is `thickness`.
+    bool clipped = true;  // neatly clipped, or grown wild
     std::uint32_t seed = 1;
     double smallest = 0.4;  // model mm
     std::array<double, 3> offset{0.0, 0.0, 0.0};  // as BuildingSpec::offset

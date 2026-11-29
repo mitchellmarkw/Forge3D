@@ -12,7 +12,8 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S6 (Forge3D 115) | Building shapes: L, T, U and courtyard footprints, joined walls, a roof over each wing; sized by fields or by dragging the corners | Done |
 | S7 (Forge3D 116) | Wall materials: rough-hewn stone (rock-faced, random courses) and fieldstone (irregular, "giraffe" stonework) | Done |
 | S8 (Forge3D 117) | Battlements along wall tops; towers (round or square; flat, battlements or a roof) placed at corners or on walls, dragged; each tower in its own material (0.8.1) | Done |
-| S9 (Forge3D 119) | Walls (brick or stone; piers, coping, battlements) and fences (picket, post and rail, wattle, chain-link, barbed wire), drawn by clicking points | **Delivered for testing** |
+| S9 (Forge3D 119) | Walls (brick or stone; piers, coping, battlements) and fences (picket, post and rail, wattle, chain-link, barbed wire), drawn by clicking points | Done |
+| S10 (Forge3D 120) | More trees: weeping willow, birch, cypress, fruit tree (with fruit), bush; alien trees (pods, spiral, tendrils, giant mushroom); hedges (clipped or wild) along a clicked line | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

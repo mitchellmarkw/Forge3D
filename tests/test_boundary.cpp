@@ -146,3 +146,33 @@ TEST_CASE("Fences: every part right way out", "[boundary]")
         CHECK(volumeOf(boundary::make(s)) > 0);
     }
 }
+
+TEST_CASE("Hedges: clipped or wild, along the line", "[boundary]")
+{
+    BoundarySpec s = lShaped(BoundaryKind::Hedge);
+    const double k = 1.0 / s.scale;
+    for (bool clipped : {true, false}) {
+        INFO("clipped " << clipped);
+        s.clipped = clipped;
+        const auto start = std::chrono::steady_clock::now();
+        const Mesh m = boundary::make(s);
+        CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(30));
+        CHECK(volumeOf(m) > 0);
+        const Bounds b = m.bounds();
+        CHECK_THAT(double(b.min[2]), WithinAbs(0.0, 0.05));
+        CHECK_THAT(double(b.max[2]), WithinRel(s.height * k, 0.2));
+        CHECK(double(b.max[0]) > 5000 * k);
+        CHECK(double(b.max[1]) > 3000 * k);
+        // About as much as a block that size along it.
+        CHECK_THAT(volumeOf(m), WithinRel(8000 * k * s.thickness * k * s.height * k, 0.35));
+    }
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId id = boundary::add(stack, doc, s, "Hedge", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_hedge.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(other.find(id)->boundary == doc.find(id)->boundary);
+}

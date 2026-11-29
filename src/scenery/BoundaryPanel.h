@@ -70,6 +70,9 @@ private:
     QLabel* m_railsLabel = nullptr;
     QSpinBox* m_rails = nullptr;
     QCheckBox* m_base = nullptr;
+    QWidget* m_hedge = nullptr;
+    QDoubleSpinBox* m_hedgeWidth = nullptr;
+    QCheckBox* m_clipped = nullptr;
     QDoubleSpinBox* m_smallest = nullptr;
     QLabel* m_size = nullptr;
     QLabel* m_notes = nullptr;

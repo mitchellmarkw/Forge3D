@@ -8,6 +8,7 @@
 #include "forge/core/Hinge.h"
 #include "forge/core/MeshKernel.h"
 #include "forge/core/Transform.h"
+#include "RockField.h"
 
 #include <algorithm>
 #include <cmath>
@@ -179,6 +180,7 @@ const char* title(BoundaryKind k)
     case BoundaryKind::Wattle: return "Wattle fence";
     case BoundaryKind::ChainLink: return "Chain-link fence";
     case BoundaryKind::BarbedWire: return "Barbed-wire fence";
+    case BoundaryKind::Hedge: return "Hedge";
     }
     return "";
 }
@@ -188,12 +190,17 @@ BoundarySpec defaults(BoundaryKind k, const BoundarySpec& from)
     BoundarySpec s = from;
     s.kind = k;
     switch (k) {
-    case BoundaryKind::Wall: s.height = 1500; break;
+    case BoundaryKind::Wall:
+        s.height = 1500;
+        if (from.kind == BoundaryKind::Hedge)
+            s.thickness = 350;  // a hedge's width is no wall's thickness
+        break;
     case BoundaryKind::Picket: s.height = 1000, s.postSpacing = 2400; break;
     case BoundaryKind::PostRail: s.height = 1200, s.postSpacing = 2400, s.rails = 3; break;
     case BoundaryKind::Wattle: s.height = 1000, s.postSpacing = 450; break;
     case BoundaryKind::ChainLink: s.height = 1800, s.postSpacing = 2500; break;
     case BoundaryKind::BarbedWire: s.height = 1300, s.postSpacing = 3000, s.rails = 4; break;
+    case BoundaryKind::Hedge: s.height = 1500, s.thickness = 800; break;
     }
     return s;
 }
@@ -224,7 +231,10 @@ void check(const BoundarySpec& s)
             throw std::invalid_argument("Two points are too close together (under 100 mm): move one, or take it out.");
     if (!(s.height >= 200 && s.height <= 30000))
         throw std::invalid_argument("It must be from 0.2 to 30 m high.");
-    if (s.kind == BoundaryKind::Wall) {
+    if (s.kind == BoundaryKind::Hedge) {
+        if (!(s.thickness >= 150 && s.thickness <= 10000))
+            throw std::invalid_argument("A hedge must be from 150 mm to 10 m wide.");
+    } else if (s.kind == BoundaryKind::Wall) {
         if (!(s.thickness >= 60 && s.thickness <= 5000))
             throw std::invalid_argument("A wall must be from 60 mm to 5 m thick.");
         if (!(s.unitLength >= 20 && s.unitHeight >= 10 && s.joint >= 0))
@@ -257,7 +267,37 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes)
     };
     const auto angleOf = [](const P2& a, const P2& b) { return std::atan2(b[1] - a[1], b[0] - a[0]); };
 
-    if (s.kind == BoundaryKind::Wall) {
+    if (s.kind == BoundaryKind::Hedge) {
+        // A rounded block along the line, its surface lumpy with leaves (a level set).
+        const double hw = std::max(s.thickness * k / 2, thin), top = H, rc = std::min(hw * 0.6, 0.3 * H);
+        const rockfield::Noise noise{s.seed * 2246822519u + 5u};
+        const double amp = (s.clipped ? 0.07 : 0.25) * hw, wave = (s.clipped ? 0.3 : 0.55) * hw;
+        double edge = std::max(0.75 * sm, hw / 7.0);
+        if (quick)
+            edge *= 2.0;
+        Bounds bb;
+        for (const auto& [a, b] : segs)
+            for (const P2& p : {a, b}) {
+                bb.expand(float(p[0] - hw - amp - edge), float(p[1] - hw - amp - edge), -0.01f);
+                bb.expand(float(p[0] + hw + amp + edge), float(p[1] + hw + amp + edge), float(top + amp + edge));
+            }
+        const auto field = [&](const Vec3& p) {
+            double dxy = 1e300;
+            for (const auto& [a, b] : segs) {
+                const double ux = b[0] - a[0], uy = b[1] - a[1], l2 = ux * ux + uy * uy;
+                const double t = std::clamp(((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) / std::max(l2, 1e-12), 0.0, 1.0);
+                dxy = std::min(dxy, std::hypot(p[0] - a[0] - ux * t, p[1] - a[1] - uy * t));
+            }
+            // A rounded rectangle across it.
+            const double qx = dxy - (hw - rc), qz = p[2] - (top - rc);
+            const double box = std::hypot(std::max(qx, 0.0), std::max(qz, 0.0)) + std::min(std::max(qx, qz), 0.0) - rc;
+            const double leafy = box - amp * noise.fbm(p[0] / wave, p[1] / wave, p[2] / wave, 3);
+            return -std::max(leafy, -p[2]);
+        };
+        const MeshSolid hedge = meshkernel::levelSet(field, bb, edge, 0.0);
+        if (!meshkernel::isEmpty(hedge))
+            parts.push_back(hedge);
+    } else if (s.kind == BoundaryKind::Wall) {
         // Each straight run a solid stretch of the building's walls (laid both sides), turned
         // into place; piers at the corners and ends hide the joins (else the runs overlap).
         BuildingSpec run = building::defaults(s.material);
@@ -340,7 +380,8 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes)
         case BoundaryKind::Wattle: postR = at(50 * k, thin) / 2, roundPosts = true; break;
         case BoundaryKind::ChainLink: postR = at(60 * k, thin) / 2, roundPosts = true; break;
         case BoundaryKind::BarbedWire: postR = at(100 * k, thin) / 2, roundPosts = true; break;
-        case BoundaryKind::Wall: break;
+        case BoundaryKind::Wall:
+        case BoundaryKind::Hedge: break;
         }
         if (thin > 40 * k) {
             char buf[120];
@@ -464,7 +505,8 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes)
                 }
                 break;
             }
-            case BoundaryKind::Wall: break;
+            case BoundaryKind::Wall:
+            case BoundaryKind::Hedge: break;
             }
         }
     }
@@ -534,21 +576,28 @@ std::optional<std::size_t> pickedPoint(const BoundarySpec& s, const std::array<d
     return best;
 }
 
+std::uint32_t colour(const BoundarySpec& s)
+{
+    static const std::uint32_t walls[] = {0xB5563A, 0x9C978F, 0x8B5A2B, 0xC9B48C, 0x8F8579, 0x86735F};
+    switch (s.kind) {
+    case BoundaryKind::Wall: return walls[std::clamp(int(s.material), 0, 5)];
+    case BoundaryKind::Picket: return 0xE6E1D6;
+    case BoundaryKind::PostRail: return 0x8B6B47;
+    case BoundaryKind::Wattle: return 0x9A7B4F;
+    case BoundaryKind::ChainLink: return 0x9EA3A8;
+    case BoundaryKind::BarbedWire: return 0x7E6A55;
+    case BoundaryKind::Hedge: return 0x4F6E3A;
+    }
+    return 0x9C978F;
+}
+
 Body body(const BoundarySpec& spec, const Mesh& made, const std::string& name, double x, double y)
 {
     BoundarySpec s = spec;
     Body b = hinge::pieceBody(made, name);
     s.offset = {b.placement.x, b.placement.y, b.placement.z};
     b.boundary = s;
-    static const std::uint32_t walls[] = {0xB5563A, 0x9C978F, 0x8B5A2B, 0xC9B48C, 0x8F8579, 0x86735F};
-    switch (s.kind) {
-    case BoundaryKind::Wall: b.colour = walls[std::clamp(int(s.material), 0, 5)]; break;
-    case BoundaryKind::Picket: b.colour = 0xE6E1D6; break;
-    case BoundaryKind::PostRail: b.colour = 0x8B6B47; break;
-    case BoundaryKind::Wattle: b.colour = 0x9A7B4F; break;
-    case BoundaryKind::ChainLink: b.colour = 0x9EA3A8; break;
-    case BoundaryKind::BarbedWire: b.colour = 0x7E6A55; break;
-    }
+    b.colour = colour(s);
     b.placement.x += x;
     b.placement.y += y;
     return b;

@@ -73,7 +73,8 @@ TreePanel::TreePanel(QWidget* parent) : QWidget(parent)
     auto* treeBox = new QGroupBox(tr("Tree"));
     auto* tree = new QVBoxLayout(treeBox);
     m_kind = new QComboBox;
-    for (TreeKind k : {TreeKind::Broadleaf, TreeKind::Conifer, TreeKind::Dead, TreeKind::Palm})
+    for (TreeKind k : {TreeKind::Broadleaf, TreeKind::Conifer, TreeKind::Dead, TreeKind::Palm, TreeKind::Willow,
+                       TreeKind::Birch, TreeKind::Cypress, TreeKind::Fruit, TreeKind::Bush, TreeKind::Alien})
         m_kind->addItem(tr(tree::title(k)));
     m_kind->setToolTip(tr("Broadleaf: spreading branches, a rounded crown. Conifer: a straight trunk, tiers of "
                           "drooping branches. Dead: bare, gnarled branches. Palm: a curved trunk, fronds at the top"));
@@ -82,6 +83,19 @@ TreePanel::TreePanel(QWidget* parent) : QWidget(parent)
     kindColumn->addWidget(new QLabel(tr("Kind:")));
     kindColumn->addWidget(m_kind);
     tree->addLayout(kindColumn);
+    // An alien tree's style, its label resting on its list.
+    m_alienRow = new QWidget;
+    auto* alienColumn = new QVBoxLayout(m_alienRow);
+    alienColumn->setContentsMargins(0, 0, 0, 0);
+    alienColumn->setSpacing(0);
+    alienColumn->addWidget(new QLabel(tr("Alien style:")));
+    m_alien = new QComboBox;
+    for (AlienStyle a : {AlienStyle::Pods, AlienStyle::Spiral, AlienStyle::Tendrils, AlienStyle::Mushroom})
+        m_alien->addItem(tr(tree::title(a)));
+    m_alien->setToolTip(tr("Pods: curving stalks with bulbs. Spiral: a corkscrew trunk with stacked discs. Tendrils: "
+                           "curling arms. Giant mushroom: a stalk under a broad cap"));
+    alienColumn->addWidget(m_alien);
+    tree->addWidget(m_alienRow);
     auto* form = new QFormLayout;
     const QString real = tr(" mm");
     m_height = spin(300, 150000, 0, 500, real, tr("From the ground to the top of the crown"));
@@ -98,6 +112,9 @@ TreePanel::TreePanel(QWidget* parent) : QWidget(parent)
     m_leaves = new QCheckBox(tr("Leaves (foliage clumps)"));
     m_leaves->setToolTip(tr("Lumpy clumps of foliage on the branches; untick for a bare tree"));
     tree->addWidget(m_leaves);
+    m_fruit = new QCheckBox(tr("Fruit hanging from it"));
+    m_fruit->setToolTip(tr("Little round fruit under the foliage clumps"));
+    tree->addWidget(m_fruit);
     auto* leafForm = new QFormLayout;
     m_foliage = whole(0, 100, 10, tr(" %"), tr("How big and full the clumps are"));
     m_foliageLabel = new QLabel(tr("Foliage:"));
@@ -151,6 +168,8 @@ TreePanel::TreePanel(QWidget* parent) : QWidget(parent)
     for (QSpinBox* b : {m_branches, m_foliage, m_lean, m_seed})
         connect(b, &QSpinBox::valueChanged, this, changedHere);
     connect(m_leaves, &QCheckBox::toggled, this, changedHere);
+    connect(m_fruit, &QCheckBox::toggled, this, changedHere);
+    connect(m_alien, &QComboBox::currentIndexChanged, this, changedHere);
     connect(m_kind, &QComboBox::currentIndexChanged, this, [this](int i) {
         if (m_loading)
             return;
@@ -239,6 +258,8 @@ void TreePanel::load()
     m_trunk->setValue(m_spec.trunkDiameter);
     m_branches->setValue(int(std::lround(m_spec.branches * 100)));
     m_leaves->setChecked(m_spec.leaves);
+    m_fruit->setChecked(m_spec.fruit);
+    m_alien->setCurrentIndex(int(m_spec.alien));
     m_foliage->setValue(int(std::lround(m_spec.foliage * 100)));
     m_lean->setValue(int(std::lround(m_spec.lean)));
     m_seed->setValue(int(m_spec.seed));
@@ -255,6 +276,8 @@ void TreePanel::readFields()
     m_spec.trunkDiameter = m_trunk->value();
     m_spec.branches = m_branches->value() / 100.0;
     m_spec.leaves = m_leaves->isChecked();
+    m_spec.fruit = m_fruit->isChecked();
+    m_spec.alien = AlienStyle(m_alien->currentIndex());
     m_spec.foliage = m_foliage->value() / 100.0;
     m_spec.lean = m_lean->value();
     m_spec.seed = std::uint32_t(m_seed->value());
@@ -264,9 +287,11 @@ void TreePanel::readFields()
 
 void TreePanel::showKind()
 {
-    const bool dead = m_spec.kind == TreeKind::Dead;
-    m_leaves->setVisible(!dead);
-    const bool leafy = m_spec.leaves && !dead;
+    const bool dead = m_spec.kind == TreeKind::Dead, alien = m_spec.kind == TreeKind::Alien;
+    m_alienRow->setVisible(alien);
+    m_leaves->setVisible(!dead && !alien);
+    m_fruit->setVisible(m_spec.kind == TreeKind::Fruit && m_spec.leaves);
+    const bool leafy = (m_spec.leaves && !dead) || alien;
     m_foliageLabel->setVisible(leafy);
     m_foliage->setVisible(leafy);
     const double k = 1.0 / m_spec.scale;

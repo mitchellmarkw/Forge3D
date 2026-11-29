@@ -738,7 +738,8 @@ void SceneryWindow::refreshScene()
                 item.id = 0xB0000009ull;
                 item.mesh = m_boundary.mesh;
                 item.model = at;
-                item.color = QVector3D(0.62f, 0.58f, 0.52f);
+                const std::uint32_t c = boundary::colour(m_boundaryPanel->spec());
+                item.color = QVector3D(float((c >> 16) & 0xFF) / 255.0f, float((c >> 8) & 0xFF) / 255.0f, float(c & 0xFF) / 255.0f);
                 items.push_back(std::move(item));
                 triangles += m_boundary.mesh->triangleCount();
             }
@@ -759,8 +760,10 @@ void SceneryWindow::refreshScene()
             item.mesh = m_tree.mesh;
             item.model.translate(float(m_tree.x), float(m_tree.y), float(m_tree.z));
             const TreeSpec spec = m_treePanel->spec();
-            item.color = spec.leaves && spec.kind != TreeKind::Dead ? QVector3D(0.33f, 0.44f, 0.25f)
-                                                                     : QVector3D(0.43f, 0.35f, 0.26f);
+            item.color = spec.kind == TreeKind::Alien
+                             ? (spec.alien == AlienStyle::Mushroom ? QVector3D(0.69f, 0.44f, 0.35f) : QVector3D(0.43f, 0.35f, 0.63f))
+                         : spec.leaves && spec.kind != TreeKind::Dead ? QVector3D(0.33f, 0.44f, 0.25f)
+                                                                      : QVector3D(0.43f, 0.35f, 0.26f);
             items.push_back(std::move(item));
             triangles += m_tree.mesh->triangleCount();
         }

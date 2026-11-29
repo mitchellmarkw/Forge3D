@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <cstdint>
 #include "forge/core/Body.h"
 #include "forge/core/BoundarySpec.h"
 #include "forge/core/Mesh.h"
@@ -41,6 +42,8 @@ std::optional<std::size_t> pickedPoint(const BoundarySpec& s, const std::array<d
 std::optional<std::array<double, 2>> onPlate(const BoundarySpec& s, const std::array<double, 3>& origin,
                                              const std::array<double, 3>& direction);
 
+// Its colour as made (and shown while designing): the wall's material, the fence's wood or wire.
+std::uint32_t colour(const BoundarySpec& s);
 Body body(const BoundarySpec& s, const Mesh& made, const std::string& name, double x, double y);
 ObjectId add(CommandStack& stack, Document& doc, BoundarySpec s, const std::string& name, double x, double y);
 void update(CommandStack& stack, Document& doc, ObjectId id, BoundarySpec s);

@@ -1,5 +1,19 @@
 # Forge3D Scenery changelog
 
+## 0.10.0 Beta — More trees, alien ones, and hedges (2026-11-29)
+
+- **New tree kinds:** **weeping willow** (arching branches with long hanging strands), **birch** (a slender
+  trunk, light open crown), **cypress** (a tall narrow column), **fruit tree** (a short trunk, broad round crown,
+  with **fruit hanging from it** — untick for none) and **bush** (stems from the ground, foliage heaped over them;
+  no roots).
+- **Alien trees**, in four styles (Alien style, its label just above it): **Pods** (stalks with bulbs),
+  **Spiral** (a corkscrew trunk with discs), **Tendrils** (curling arms ending in beads) and **Giant mushroom**
+  (a cap on a stem, little ones round its foot). Shown purple (the mushroom reddish-brown).
+- **Hedges** (New Wall or Fence, Kind: Hedge): foliage along the line you click, its width and height;
+  **clipped neat** (flat sides and top) or, unticked, **grown wild**. Shown green.
+- A wall or fence's preview is now in its own colour (the wall's material, the fence's wood or wire, the hedge's
+  green), as it is once added.
+
 ## 0.9.0 Beta — Walls and fences (2026-11-28)
 
 - **New Wall or Fence** (Scenery tab): click on the plate where it starts and at each corner; drag a corner's

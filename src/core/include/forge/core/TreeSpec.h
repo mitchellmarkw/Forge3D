@@ -12,7 +12,12 @@ namespace forge {
 // Broadleaf: spreading branches, a rounded crown (an oak). Conifer: a straight trunk and
 // tiers of drooping branches (a pine or fir). Dead: bare, gnarled branches. Palm: a tall
 // curved trunk with fronds at the top.
-enum class TreeKind { Broadleaf, Conifer, Dead, Palm };
+// (Slice 120.) Willow: a short trunk, arching boughs, long hanging strands. Birch: one or two
+// slender trunks, a narrow oval crown. Cypress: a flame-shaped column. Fruit: a short trunk, a
+// broad round crown with fruit. Bush: stems from the ground under heaped foliage. Alien: one of
+// the AlienStyles.
+enum class TreeKind { Broadleaf, Conifer, Dead, Palm, Willow, Birch, Cypress, Fruit, Bush, Alien };
+enum class AlienStyle { Pods, Spiral, Tendrils, Mushroom };
 
 struct TreeSpec {
     double scale = 35.0;
@@ -24,6 +29,8 @@ struct TreeSpec {
     bool leaves = true;             // foliage clumps (never on a dead tree)
     double foliage = 0.5;           // how full the clumps are: 0 sparse, 1 full
     double lean = 0.0;              // degrees from upright
+    AlienStyle alien = AlienStyle::Pods;  // an alien tree's style
+    bool fruit = true;                    // a fruit tree's fruit
     std::uint32_t seed = 1;         // which tree of this kind
     double smallest = 0.4;          // model mm: the finest detail the printer makes
     std::array<double, 3> offset{0.0, 0.0, 0.0};  // as BuildingSpec::offset
