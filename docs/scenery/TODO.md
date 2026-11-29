@@ -6,12 +6,20 @@ section; move an item to the roadmap when it's picked up.
 ## Buildings
 
 - **Building parts, for castles, fortresses, factories, shops and other structures:**
+  - **Arched doors and windows** (round, pointed/Gothic, segmental arches; arrow slits and cross slits),
+    with stone voussoirs round the arch in stone and brick walls.
+  - **Drawbridges:** a gateway in a wall or gatehouse with a lowering bridge (printed separately, hinged or
+    pinned), its chains or beams; a portcullis.
+  - **Other castle and medieval architecture:** gatehouses with a passage and flanking towers, curtain walls
+    between towers, a keep, buttresses, machicolations and overhanging hoardings, a moat edge, wall walks
+    and stairs, timber-framed (half-timbered) houses with jettied upper storeys, a well, a chapel's pointed
+    windows and bell cote.
   - (Battlements, and round or square towers with flat, battlemented or conical/pyramid tops: done, S8.)
   - Polygonal towers; doors and windows (arrow slits) in towers; stairs and walkways inside; machicolations.
   - Other footprints: any polygon drawn on the plate; curved walls. (L, T, U and courtyard: done, S6.)
   - Joining buildings and walls together (a curtain wall between towers; a gatehouse with an arch).
   - Storeys: floors, storey heights, upper windows lined up, a floor slab inside to stand figures on.
-  - Arched doors and windows; shutters; a shop front (big window, sign board); loading doors for factories.
+  - Shutters; a shop front (big window, sign board); loading doors for factories.
   - Chimneys, dormers, porches and steps.
   - Factory roofs (sawtooth), lean-to roofs, dome roofs.
 - Roof coverings: tiles, slates, shingles, thatch, corrugated metal (like the wall materials: real sizes,
