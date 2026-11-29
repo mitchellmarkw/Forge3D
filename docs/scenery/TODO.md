@@ -51,4 +51,4 @@ section; move an item to the roadmap when it's picked up.
 
 ## Releases
 
-- Published: Forge3D 0.122.0 and Forge3D Scenery 0.5.0 (its first release).
+- Published: Forge3D 0.128.0 and Forge3D Scenery 0.10.0 (before them: 0.122.0 and Scenery 0.5.0, its first).
