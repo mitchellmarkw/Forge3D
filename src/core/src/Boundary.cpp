@@ -1,0 +1,583 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "forge/core/Boundary.h"
+
+#include "forge/core/Building.h"
+#include "forge/core/CommandStack.h"
+#include "forge/core/Commands.h"
+#include "forge/core/Document.h"
+#include "forge/core/Hinge.h"
+#include "forge/core/MeshKernel.h"
+#include "forge/core/Transform.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <set>
+#include <stdexcept>
+
+namespace forge::boundary {
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+using P2 = std::array<double, 2>;
+
+Vec3 add3(const Vec3& a, const Vec3& b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; }
+Vec3 sub3(const Vec3& a, const Vec3& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+Vec3 mul3(const Vec3& a, double t) { return {a[0] * t, a[1] * t, a[2] * t}; }
+double dot3(const Vec3& a, const Vec3& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+Vec3 cross3(const Vec3& a, const Vec3& b)
+{
+    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+}
+Vec3 unit3(const Vec3& a)
+{
+    const double l = std::sqrt(dot3(a, a));
+    return l > 1e-12 ? mul3(a, 1.0 / l) : Vec3{1, 0, 0};
+}
+
+// The segments of its line (model mm): from, to.
+std::vector<std::pair<P2, P2>> segments(const BoundarySpec& s)
+{
+    const double k = 1.0 / s.scale;
+    std::vector<std::pair<P2, P2>> out;
+    const std::size_t n = s.points.size();
+    for (std::size_t i = 0; i + 1 < n + (s.closed && n > 2 ? 1 : 0); ++i) {
+        const P2 a = s.points[i], b = s.points[(i + 1) % n];
+        out.push_back({{a[0] * k, a[1] * k}, {b[0] * k, b[1] * k}});
+    }
+    return out;
+}
+
+// A box (model mm) from its own corner `lo` to `hi`, turned `angle` (radians) about Z and
+// set at `at`.
+MeshSolid boxAt(const Vec3& lo, const Vec3& hi, double angle, const Vec3& at)
+{
+    const std::vector<float> p = {float(lo[0]), float(lo[1]), float(lo[2]), float(hi[0]), float(lo[1]), float(lo[2]),
+                                  float(hi[0]), float(hi[1]), float(lo[2]), float(lo[0]), float(hi[1]), float(lo[2]),
+                                  float(lo[0]), float(lo[1]), float(hi[2]), float(hi[0]), float(lo[1]), float(hi[2]),
+                                  float(hi[0]), float(hi[1]), float(hi[2]), float(lo[0]), float(hi[1]), float(hi[2])};
+    const std::vector<std::uint32_t> t = {0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
+                                          1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7};
+    const Transform tr = Transform::translation(at) * Transform::rotationXYZ(0, 0, angle * 180.0 / kPi);
+    return meshkernel::transformed(meshkernel::fromTriangles(p, t), tr);
+}
+
+// A prism: a convex outline (counter-clockwise in its u, v) swept along `axis` from `a`;
+// u x v must point along the axis.
+MeshSolid prismOf(const std::vector<P2>& outline, const Vec3& a, const Vec3& axis, const Vec3& u, const Vec3& v)
+{
+    Mesh m;
+    const std::size_t n = outline.size();
+    for (const Vec3& base : {a, add3(a, axis)})
+        for (const P2& p : outline) {
+            const Vec3 q = add3(base, add3(mul3(u, p[0]), mul3(v, p[1])));
+            for (double c : q)
+                m.positions.push_back(float(c));
+        }
+    const auto tri = [&](std::size_t x, std::size_t y, std::size_t z) {
+        for (std::size_t i : {x, y, z})
+            m.indices.push_back(std::uint32_t(i));
+    };
+    for (std::size_t i = 1; i + 1 < n; ++i) {
+        tri(0, i + 1, i);
+        tri(n, n + i, n + i + 1);
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        const std::size_t j = (i + 1) % n;
+        tri(i, j, n + j);
+        tri(i, n + j, n + i);
+    }
+    return meshkernel::fromTriangles(m.positions, m.indices);
+}
+
+std::vector<P2> circle(double r, int n)
+{
+    std::vector<P2> c;
+    for (int i = 0; i < n; ++i)
+        c.push_back({r * std::cos(2 * kPi * i / n), r * std::sin(2 * kPi * i / n)});
+    return c;
+}
+
+// An upright round post (model mm).
+MeshSolid roundPost(const P2& at, double r, double z0, double z1)
+{
+    return prismOf(circle(r, 10), {at[0], at[1], z0}, {0, 0, z1 - z0}, {1, 0, 0}, {0, 1, 0});
+}
+
+// A tube through the points, radius r, its ends capped (model mm).
+MeshSolid tube(const std::vector<Vec3>& pts, double r, int sides)
+{
+    Mesh m;
+    const std::size_t n = pts.size();
+    Vec3 normal{0, 0, 1};
+    for (std::size_t i = 0; i < n; ++i) {
+        const Vec3 t = unit3(i == 0 ? sub3(pts[1], pts[0])
+                             : i + 1 == n ? sub3(pts[n - 1], pts[n - 2])
+                                          : add3(unit3(sub3(pts[i], pts[i - 1])), unit3(sub3(pts[i + 1], pts[i]))));
+        // The frame carried along, square to the tangent.
+        normal = sub3(normal, mul3(t, dot3(normal, t)));
+        if (dot3(normal, normal) < 1e-9)
+            normal = std::abs(t[2]) < 0.9 ? Vec3{0, 0, 1} : Vec3{1, 0, 0};
+        normal = unit3(sub3(normal, mul3(t, dot3(normal, t))));
+        const Vec3 bi = cross3(t, normal);
+        for (int k = 0; k < sides; ++k) {
+            const double a = 2 * kPi * k / sides;
+            const Vec3 p = add3(pts[i], add3(mul3(normal, r * std::cos(a)), mul3(bi, r * std::sin(a))));
+            for (double c : p)
+                m.positions.push_back(float(c));
+        }
+    }
+    const auto at = [sides](std::size_t ring, int k) { return std::uint32_t(ring * std::size_t(sides) + std::size_t((k + sides) % sides)); };
+    for (std::size_t i = 0; i + 1 < n; ++i)
+        for (int k = 0; k < sides; ++k) {
+            for (std::uint32_t v : {at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i, k), at(i + 1, k + 1), at(i + 1, k)})
+                m.indices.push_back(v);
+        }
+    for (int k = 1; k + 1 < sides; ++k) {
+        for (std::uint32_t v : {at(0, 0), at(0, k + 1), at(0, k)})
+            m.indices.push_back(v);
+        for (std::uint32_t v : {at(n - 1, 0), at(n - 1, k), at(n - 1, k + 1)})
+            m.indices.push_back(v);
+    }
+    // Wound the right way out (the frame can turn either way).
+    MeshSolid solid = meshkernel::fromTriangles(m.positions, m.indices);
+    if (meshkernel::volume(solid) < 0) {
+        for (std::size_t i = 0; i + 2 < m.indices.size(); i += 3)
+            std::swap(m.indices[i + 1], m.indices[i + 2]);
+        solid = meshkernel::fromTriangles(m.positions, m.indices);
+    }
+    return solid;
+}
+
+// Where along the line its posts stand (model mm): the corners, and between them no more
+// than `spacing` apart.
+std::vector<P2> postsAlong(const BoundarySpec& s, double spacing)
+{
+    std::vector<P2> out;
+    const auto segs = segments(s);
+    for (std::size_t i = 0; i < segs.size(); ++i) {
+        const auto [a, b] = segs[i];
+        const double L = std::hypot(b[0] - a[0], b[1] - a[1]);
+        const int n = std::max(1, int(std::ceil(L / spacing - 1e-9)));
+        for (int j = 0; j < n; ++j)
+            out.push_back({a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n});
+        if (i + 1 == segs.size() && !s.closed)
+            out.push_back(b);
+    }
+    return out;
+}
+
+}  // namespace
+
+const char* title(BoundaryKind k)
+{
+    switch (k) {
+    case BoundaryKind::Wall: return "Wall";
+    case BoundaryKind::Picket: return "Picket fence";
+    case BoundaryKind::PostRail: return "Post-and-rail fence";
+    case BoundaryKind::Wattle: return "Wattle fence";
+    case BoundaryKind::ChainLink: return "Chain-link fence";
+    case BoundaryKind::BarbedWire: return "Barbed-wire fence";
+    }
+    return "";
+}
+
+BoundarySpec defaults(BoundaryKind k, const BoundarySpec& from)
+{
+    BoundarySpec s = from;
+    s.kind = k;
+    switch (k) {
+    case BoundaryKind::Wall: s.height = 1500; break;
+    case BoundaryKind::Picket: s.height = 1000, s.postSpacing = 2400; break;
+    case BoundaryKind::PostRail: s.height = 1200, s.postSpacing = 2400, s.rails = 3; break;
+    case BoundaryKind::Wattle: s.height = 1000, s.postSpacing = 450; break;
+    case BoundaryKind::ChainLink: s.height = 1800, s.postSpacing = 2500; break;
+    case BoundaryKind::BarbedWire: s.height = 1300, s.postSpacing = 3000, s.rails = 4; break;
+    }
+    return s;
+}
+
+double thinnest(const BoundarySpec& s)
+{
+    return std::max(2.5 * s.smallest, 0.8);
+}
+
+double length(const BoundarySpec& s)
+{
+    double l = 0;
+    for (const auto& [a, b] : segments(s))
+        l += std::hypot(b[0] - a[0], b[1] - a[1]);
+    return l * s.scale;
+}
+
+void check(const BoundarySpec& s)
+{
+    if (!(s.scale >= 1.0 && s.scale <= 1000.0))
+        throw std::invalid_argument("The scale must be from 1:1 to 1:1000.");
+    if (s.points.size() < 2)
+        throw std::invalid_argument("Click on the plate to put at least two points: where it starts and ends.");
+    if (s.points.size() > 200)
+        throw std::invalid_argument("At most 200 points.");
+    for (const auto& [a, b] : segments(s))
+        if (std::hypot(b[0] - a[0], b[1] - a[1]) * s.scale < 100)
+            throw std::invalid_argument("Two points are too close together (under 100 mm): move one, or take it out.");
+    if (!(s.height >= 200 && s.height <= 30000))
+        throw std::invalid_argument("It must be from 0.2 to 30 m high.");
+    if (s.kind == BoundaryKind::Wall) {
+        if (!(s.thickness >= 60 && s.thickness <= 5000))
+            throw std::invalid_argument("A wall must be from 60 mm to 5 m thick.");
+        if (!(s.unitLength >= 20 && s.unitHeight >= 10 && s.joint >= 0))
+            throw std::invalid_argument("The bricks or stones must be at least 20 mm long and 10 mm high.");
+        if (s.piers && !(s.pierSpacing >= 500))
+            throw std::invalid_argument("Piers must be at least 500 mm apart.");
+        if (s.battlements && !(s.parapetHeight >= 300 && s.merlonWidth >= 100 && s.crenelWidth >= 100))
+            throw std::invalid_argument("Battlements: the parapet at least 300 mm high, merlons and crenels at least 100 mm.");
+    } else {
+        if (!(s.postSpacing >= 100 && s.postSpacing <= 10000))
+            throw std::invalid_argument("Posts must be from 100 mm to 10 m apart.");
+        if (!(s.rails >= 1 && s.rails <= 8))
+            throw std::invalid_argument("From 1 to 8 rails or strands.");
+    }
+    if (!(s.smallest >= 0.02 && s.smallest <= 2))
+        throw std::invalid_argument("The smallest detail must be from 0.02 to 2 mm.");
+}
+
+Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes)
+{
+    check(s);
+    const double k = 1.0 / s.scale, sm = s.smallest, thin = thinnest(s);
+    const double H = s.height * k;
+    const auto segs = segments(s);
+    std::vector<MeshSolid> parts;
+    std::set<std::string> noted;
+    const auto note = [&](const std::string& n) {
+        if (notes && noted.insert(n).second)
+            notes->push_back(n);
+    };
+    const auto angleOf = [](const P2& a, const P2& b) { return std::atan2(b[1] - a[1], b[0] - a[0]); };
+
+    if (s.kind == BoundaryKind::Wall) {
+        // Each straight run a solid stretch of the building's walls (laid both sides), turned
+        // into place; piers at the corners and ends hide the joins (else the runs overlap).
+        BuildingSpec run = building::defaults(s.material);
+        run.scale = s.scale;
+        run.solid = true;
+        run.shape = BuildingShape::Rectangle;
+        run.roof = RoofKind::None;
+        run.height = s.height;
+        run.wallThickness = s.thickness / 2;
+        run.unitLength = s.unitLength;
+        run.unitHeight = s.unitHeight;
+        run.unitDepth = s.thickness / 2;
+        run.joint = s.joint;
+        run.mortar = s.mortar;
+        run.battlements = s.battlements;
+        run.parapetHeight = s.parapetHeight;
+        run.merlonWidth = s.merlonWidth;
+        run.crenelWidth = s.crenelWidth;
+        run.smallest = s.smallest;
+        const double T = s.thickness * k;
+        const double top = (s.height + (s.battlements ? s.parapetHeight : 0.0)) * k;
+        const double pier = 1.5 * T, pierTop = top + std::max(0.08 * H, 2 * sm);
+        const double cap = std::max(60.0 * k, 2 * sm), over = std::max(0.12 * T, sm);
+        for (std::size_t i = 0; i < segs.size(); ++i) {
+            const auto [a, b] = segs[i];
+            const double L = std::hypot(b[0] - a[0], b[1] - a[1]), ang = angleOf(a, b);
+            // Into the next run at a corner (with no pier there), so the corner's filled.
+            const bool cornerStart = s.closed || i > 0, cornerEnd = s.closed || i + 1 < segs.size();
+            const double e0 = !s.piers && cornerStart ? T / 2 : 0.0, e1 = !s.piers && cornerEnd ? T / 2 : 0.0;
+            BuildingSpec r = run;
+            r.width = (L + e0 + e1) * s.scale;
+            r.depth = s.thickness;
+            r.seed = s.seed + std::uint32_t(i) * 101u;
+            const building::Made made = building::make(r, quick);
+            for (const auto& nt : made.notes)
+                note(nt);
+            std::vector<MeshSolid> piece{meshkernel::fromTriangles(made.walls.positions, made.walls.indices)};
+            if (s.coping && !s.battlements)
+                piece.push_back(boxAt({-(L + e0 + e1) / 2 - over * 0.5, -T / 2 - over, top}, {(L + e0 + e1) / 2 + over * 0.5, T / 2 + over, top + cap}, 0, {0, 0, 0}));
+            const double mid = (L + e1 - e0) / 2;  // along it, from a
+            const Vec3 at{a[0] + std::cos(ang) * mid, a[1] + std::sin(ang) * mid, 0};
+            const Transform tr = Transform::translation(at) * Transform::rotationXYZ(0, 0, ang * 180.0 / kPi);
+            parts.push_back(meshkernel::transformed(piece.size() == 1 ? piece[0] : meshkernel::merged(piece), tr));
+        }
+        if (s.piers) {
+            // At every point, and along the runs no more than the spacing apart.
+            BuildingSpec p = run;
+            p.battlements = false;
+            p.width = p.depth = 1.5 * s.thickness;
+            p.height = (pierTop / k);
+            std::vector<std::pair<P2, double>> spots;
+            for (std::size_t i = 0; i < segs.size(); ++i) {
+                const auto [a, b] = segs[i];
+                const double L = std::hypot(b[0] - a[0], b[1] - a[1]), ang = angleOf(a, b);
+                const int m = std::max(1, int(std::ceil(L / (s.pierSpacing * k) - 1e-9)));
+                for (int j = 0; j < m; ++j)
+                    spots.push_back({{a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m}, ang});
+                if (i + 1 == segs.size() && !s.closed)
+                    spots.push_back({b, ang});
+            }
+            for (std::size_t i = 0; i < spots.size(); ++i) {
+                p.seed = s.seed + 7777u + std::uint32_t(i) * 13u;
+                const building::Made made = building::make(p, quick);
+                std::vector<MeshSolid> piece{meshkernel::fromTriangles(made.walls.positions, made.walls.indices)};
+                piece.push_back(boxAt({-pier / 2 - over, -pier / 2 - over, pierTop}, {pier / 2 + over, pier / 2 + over, pierTop + cap * 1.3}, 0, {0, 0, 0}));
+                const Transform tr = Transform::translation({spots[i].first[0], spots[i].first[1], 0}) *
+                                     Transform::rotationXYZ(0, 0, spots[i].second * 180.0 / kPi);
+                parts.push_back(meshkernel::transformed(meshkernel::merged(piece), tr));
+            }
+        }
+    } else {
+        // Fences: posts, then what's between them, on a thin strip to stand on.
+        const double base = s.base ? std::max(0.8, 3 * sm) : 0.0;
+        const auto at = [](double v, double least) { return std::max(v, least); };
+        double postR = 0, spacingModel = s.postSpacing * k;
+        bool roundPosts = false;
+        switch (s.kind) {
+        case BoundaryKind::Picket: postR = at(90 * k, thin) / 2; break;
+        case BoundaryKind::PostRail: postR = at(125 * k, thin) / 2; break;
+        case BoundaryKind::Wattle: postR = at(50 * k, thin) / 2, roundPosts = true; break;
+        case BoundaryKind::ChainLink: postR = at(60 * k, thin) / 2, roundPosts = true; break;
+        case BoundaryKind::BarbedWire: postR = at(100 * k, thin) / 2, roundPosts = true; break;
+        case BoundaryKind::Wall: break;
+        }
+        if (thin > 40 * k) {
+            char buf[120];
+            std::snprintf(buf, sizeof buf, "Parts thinner than %.1f mm (rails, pickets, rods, wire) thickened to it so they print.", thin);
+            note(buf);
+        }
+        const std::vector<P2> posts = postsAlong(s, spacingModel);
+        const double postTop = s.kind == BoundaryKind::PostRail || s.kind == BoundaryKind::Picket ? H * 0.98 : H;
+        for (const P2& p : posts) {
+            if (roundPosts)
+                parts.push_back(roundPost(p, postR, 0, postTop));
+            else
+                parts.push_back(boxAt({-postR, -postR, 0}, {postR, postR, postTop}, 0, {p[0], p[1], 0}));
+        }
+        if (base > 0) {
+            const double w = std::max(postR * 3, 2.5);
+            for (const auto& [a, b] : segs) {
+                const double L = std::hypot(b[0] - a[0], b[1] - a[1]), ang = angleOf(a, b);
+                parts.push_back(boxAt({0, -w / 2, 0}, {L, w / 2, base}, ang, {a[0], a[1], 0}));
+            }
+            for (const auto& pt : s.points)  // the corners rounded off
+                parts.push_back(roundPost({pt[0] * k, pt[1] * k}, w / 2, 0, base));
+        }
+        for (const auto& [a, b] : segs) {
+            const double L = std::hypot(b[0] - a[0], b[1] - a[1]), ang = angleOf(a, b);
+            const Vec3 o{a[0], a[1], 0};
+            switch (s.kind) {
+            case BoundaryKind::Picket: {
+                const double rh = at(90 * k, thin), rt = at(40 * k, thin * 0.75);
+                for (double z : {0.22 * H, 0.72 * H})
+                    parts.push_back(boxAt({0, -rt / 2, z}, {L, rt / 2, z + rh}, ang, o));
+                // Pickets on the rails' front, pointed.
+                const double pw = at(75 * k, thin), gap = at(55 * k, 0.6 * thin), pt = at(22 * k, 0.6 * thin);
+                const int count = std::max(1, int(std::floor((L - 2 * postR) / (pw + gap))));
+                const double used = count * pw + (count - 1) * gap, start = (L - used) / 2;
+                const double tip = std::min(pw * 0.6, 0.08 * H), z0 = base > 0 ? base * 0.5 : 0.05 * H;
+                for (int i = 0; i < count; ++i) {
+                    const double u0 = start + i * (pw + gap);
+                    // In the fence's own frame: across (u) and up (z), swept through its thickness.
+                    const std::vector<P2> outline{{u0, z0}, {u0 + pw, z0}, {u0 + pw, H - tip}, {u0 + pw / 2, H}, {u0, H - tip}};
+                    const Vec3 along{std::cos(ang), std::sin(ang), 0}, out{std::sin(ang), -std::cos(ang), 0};
+                    // u x v = along x up = out: swept outwards from the rails' front face.
+                    parts.push_back(prismOf(outline, add3(o, mul3(out, rt / 2)), mul3(out, pt), along, {0, 0, 1}));
+                }
+                break;
+            }
+            case BoundaryKind::PostRail: {
+                const double rh = at(150 * k, thin), rt = at(75 * k, thin);
+                for (int i = 0; i < s.rails; ++i) {
+                    const double z = s.rails == 1 ? 0.6 * H : 0.25 * H + (0.9 * H - rh - 0.25 * H) * i / (s.rails - 1);
+                    parts.push_back(boxAt({-postR, -rt / 2, z}, {L + postR, rt / 2, z + rh}, ang, o));
+                }
+                break;
+            }
+            case BoundaryKind::Wattle: {
+                // Rods woven in and out round the stakes, a rod apart.
+                const double rr = at(25 * k, thin) / 2;
+                const int stakes = std::max(1, int(std::ceil(L / spacingModel - 1e-9)));
+                const Vec3 along{std::cos(ang), std::sin(ang), 0}, out{std::sin(ang), -std::cos(ang), 0};
+                const double sway = postR + rr * 0.9;
+                int rod = 0;
+                for (double z = std::max(base, 0.04 * H) + rr; z < H - rr * 0.5; z += 2 * rr * 0.95, ++rod) {
+                    std::vector<Vec3> pts;
+                    for (int j = 0; j <= stakes * 4; ++j) {
+                        const double u = L * j / (stakes * 4.0);
+                        // In front of one stake, behind the next; the next rod the other way round.
+                        const double side = std::cos(kPi * (j / 4.0 + rod)) * sway;
+                        pts.push_back(add3(add3(o, mul3(along, u)), add3(mul3(out, side), {0, 0, z})));
+                    }
+                    parts.push_back(tube(pts, rr, quick ? 4 : 6));
+                }
+                if (rod == 0)
+                    note("The fence is too low for its rods.");
+                break;
+            }
+            case BoundaryKind::ChainLink: {
+                // A top rail; the mesh as two sets of wires crossing on the slant (coarser if
+                // it must be, to print), cut to the panel.
+                const double rr = at(40 * k, thin) / 2;
+                parts.push_back(tube({{a[0], a[1], H - rr}, {b[0], b[1], H - rr}}, rr, 8));
+                const double wire = std::max(1.5 * sm, 0.5), pitch = std::max(50 * k, 3 * wire);
+                if (pitch > 50 * k * 1.01)
+                {
+                    char buf[120];
+                    std::snprintf(buf, sizeof buf, "The chain-link mesh drawn coarser (%.1f mm) so it prints.", pitch);
+                    note(buf);
+                }
+                const double z0 = std::max(base, 0.03 * H), z1 = H - 2 * rr;
+                std::vector<MeshSolid> wires;
+                const double span = L + (z1 - z0);
+                const double w2 = wire / std::sqrt(2.0);
+                for (int dir : {1, -1})
+                    for (double c = -span; c <= span; c += pitch) {
+                        // A strip along u = c + dir * (z - z0), in the panel's plane.
+                        // (A parallelogram, counter-clockwise whichever way it leans.)
+                        const std::vector<P2> outline{{c - w2, z0 - 1}, {c + w2, z0 - 1}, {c + w2 + dir * (z1 - z0 + 2), z1 + 1},
+                                                      {c - w2 + dir * (z1 - z0 + 2), z1 + 1}};
+                        const Vec3 along{std::cos(ang), std::sin(ang), 0}, out{std::sin(ang), -std::cos(ang), 0};
+                        // along x up = out: swept outwards through the panel.
+                        wires.push_back(prismOf(outline, add3(o, mul3(out, -wire / 2)), mul3(out, wire), along, {0, 0, 1}));
+                    }
+                const MeshSolid panel = boxAt({0, -wire, z0}, {L, wire, z1}, ang, o);
+                parts.push_back(meshkernel::intersected({meshkernel::together(wires), panel}));
+                break;
+            }
+            case BoundaryKind::BarbedWire: {
+                const double wr = std::max(0.5 * thin, 0.4) / 2;
+                const Vec3 along{std::cos(ang), std::sin(ang), 0}, out{std::sin(ang), -std::cos(ang), 0};
+                for (int i = 0; i < s.rails; ++i) {
+                    const double z = s.rails == 1 ? 0.7 * H : 0.25 * H + (0.95 * H - 0.25 * H) * i / (s.rails - 1);
+                    const Vec3 p0 = add3(o, {0, 0, z}), p1 = add3(add3(o, mul3(along, L)), {0, 0, z});
+                    parts.push_back(tube({add3(p0, mul3(out, postR)), add3(p1, mul3(out, postR))}, wr, 6));
+                    // Barbs: a short cross every so often.
+                    const double every = std::max(150 * k, 6 * wr * 2);
+                    for (double u = every / 2; u < L; u += every) {
+                        const Vec3 c = add3(add3(add3(o, mul3(along, u)), mul3(out, postR)), {0, 0, z});
+                        const double bl = std::max(4 * wr, 1.0);
+                        parts.push_back(tube({add3(c, Vec3{0, 0, -bl}), add3(c, Vec3{0, 0, bl})}, wr * 0.8, 4));
+                        parts.push_back(tube({add3(c, mul3(out, -bl)), add3(c, mul3(out, bl))}, wr * 0.8, 4));
+                    }
+                }
+                break;
+            }
+            case BoundaryKind::Wall: break;
+            }
+        }
+    }
+    Mesh m;
+    if (quick) {
+        meshkernel::triangles(meshkernel::together(parts), m.positions, m.indices);
+    } else {
+        meshkernel::triangles(meshkernel::trimmed(meshkernel::merged(parts), {0, 0, 0}, {0, 0, 1}), m.positions, m.indices);
+    }
+    if (m.indices.empty())
+        throw std::invalid_argument("It came out empty.");
+    return m;
+}
+
+Mesh pointMarkers(const BoundarySpec& s, int picked)
+{
+    const double k = 1.0 / s.scale;
+    double extent = 0;
+    for (const auto& p : s.points)
+        extent = std::max({extent, std::abs(p[0] * k), std::abs(p[1] * k)});
+    const double r = std::max(1.0, 0.012 * std::max(extent, 50.0));
+    const double h = s.height * k * 1.3 + 3 * r;
+    std::vector<MeshSolid> posts;
+    for (std::size_t i = 0; i < s.points.size(); ++i) {
+        const double hi = int(i) == picked ? h * 1.4 : h;
+        posts.push_back(boxAt({-r, -r, 0}, {r, r, hi}, 0, {s.points[i][0] * k, s.points[i][1] * k, 0}));
+    }
+    Mesh m;
+    if (!posts.empty())
+        meshkernel::triangles(meshkernel::together(posts), m.positions, m.indices);
+    return m;
+}
+
+std::optional<std::array<double, 2>> onPlate(const BoundarySpec& s, const std::array<double, 3>& o,
+                                             const std::array<double, 3>& d)
+{
+    if (std::abs(d[2]) < 1e-12)
+        return std::nullopt;
+    const double t = -o[2] / d[2];
+    if (t < 0)
+        return std::nullopt;
+    return std::array<double, 2>{(o[0] + d[0] * t) * s.scale, (o[1] + d[1] * t) * s.scale};
+}
+
+std::optional<std::size_t> pickedPoint(const BoundarySpec& s, const std::array<double, 3>& o,
+                                       const std::array<double, 3>& d)
+{
+    const double k = 1.0 / s.scale;
+    double extent = 0;
+    for (const auto& p : s.points)
+        extent = std::max({extent, std::abs(p[0] * k), std::abs(p[1] * k)});
+    const double r = std::max(1.0, 0.012 * std::max(extent, 50.0)) * 2.5;
+    const double top = s.height * k * 1.3 + 3 * r;
+    // The nearest post the ray passes (seen from above), anywhere up it.
+    std::optional<std::size_t> best;
+    double bestT = 1e300;
+    const double dd = d[0] * d[0] + d[1] * d[1];
+    for (std::size_t i = 0; i < s.points.size(); ++i) {
+        const double cx = s.points[i][0] * k, cy = s.points[i][1] * k;
+        const double t = dd > 1e-12 ? ((cx - o[0]) * d[0] + (cy - o[1]) * d[1]) / dd : -o[2] / d[2];
+        const double px = o[0] + d[0] * t, py = o[1] + d[1] * t, z = o[2] + d[2] * t;
+        if (t < 0 || std::hypot(px - cx, py - cy) > r || z < -r || z > top || t >= bestT)
+            continue;
+        bestT = t;
+        best = i;
+    }
+    return best;
+}
+
+Body body(const BoundarySpec& spec, const Mesh& made, const std::string& name, double x, double y)
+{
+    BoundarySpec s = spec;
+    Body b = hinge::pieceBody(made, name);
+    s.offset = {b.placement.x, b.placement.y, b.placement.z};
+    b.boundary = s;
+    static const std::uint32_t walls[] = {0xB5563A, 0x9C978F, 0x8B5A2B, 0xC9B48C, 0x8F8579, 0x86735F};
+    switch (s.kind) {
+    case BoundaryKind::Wall: b.colour = walls[std::clamp(int(s.material), 0, 5)]; break;
+    case BoundaryKind::Picket: b.colour = 0xE6E1D6; break;
+    case BoundaryKind::PostRail: b.colour = 0x8B6B47; break;
+    case BoundaryKind::Wattle: b.colour = 0x9A7B4F; break;
+    case BoundaryKind::ChainLink: b.colour = 0x9EA3A8; break;
+    case BoundaryKind::BarbedWire: b.colour = 0x7E6A55; break;
+    }
+    b.placement.x += x;
+    b.placement.y += y;
+    return b;
+}
+
+ObjectId add(CommandStack& stack, Document& doc, BoundarySpec s, const std::string& name, double x, double y)
+{
+    Body b = body(s, make(s), doc.uniqueName(name), x, y);
+    b.id = doc.allocateId();
+    const ObjectId id = b.id;
+    stack.execute(std::make_unique<AddBodyCommand>(std::move(b)));
+    return id;
+}
+
+void update(CommandStack& stack, Document& doc, ObjectId id, BoundarySpec s)
+{
+    const Body* old = doc.find(id);
+    if (!old || !old->boundary)
+        throw std::invalid_argument("That shape isn't a wall or fence.");
+    const double bx = old->placement.x - old->boundary->offset[0];
+    const double by = old->placement.y - old->boundary->offset[1];
+    const Body before = *old;
+    Body after = body(s, make(s), before.name, bx, by);
+    after.id = id;
+    after.placement.z = before.placement.z - before.boundary->offset[2] + after.boundary->offset[2];
+    after.placement.rotationX = before.placement.rotationX;
+    after.placement.rotationY = before.placement.rotationY;
+    after.placement.rotationZ = before.placement.rotationZ;
+    stack.execute(std::make_unique<EditBodyCommand>(before, after, "Change Wall or Fence"));
+}
+
+}  // namespace forge::boundary

@@ -7,6 +7,7 @@
 #include "forge/core/Rock.h"
 #include "forge/core/Terrain.h"
 #include "forge/core/Tree.h"
+#include "forge/core/Boundary.h"
 #include "forge/core/ModelScale.h"
 
 #include <QMainWindow>
@@ -32,6 +33,7 @@ class BuildingPanel;
 class RockPanel;
 class TerrainPanel;
 class TreePanel;
+class BoundaryPanel;
 
 // Forge3D Scenery's window (slice 110: the groundwork). The same 3D view and .f3d files as
 // Forge3D: open a model, see it on the plate, save it, export it for printing; and the
@@ -65,6 +67,7 @@ private:
     QPushButton* m_newRock = nullptr;
     QPushButton* m_newTerrain = nullptr;
     QPushButton* m_newTree = nullptr;
+    QPushButton* m_newBoundary = nullptr;
     QPushButton* m_editBuilding = nullptr;  // Change: the picked building or rock
 
     // The building designer (slice 111).
@@ -143,7 +146,34 @@ private:
     void terrainPressed(const QVector3D& origin, const QVector3D& direction);
     void terrainDragged(const QVector3D& origin, const QVector3D& direction);
 
-    bool designing() const { return m_build.active || m_rock.active || m_terrain.active || m_tree.active; }
+    // The wall and fence designer (slice 119).
+    BoundaryPanel* m_boundaryPanel = nullptr;
+    QDockWidget* m_boundaryDock = nullptr;
+    struct BoundaryMode {
+        bool active = false;
+        ObjectId editing = kInvalidId;
+        double x = 0.0, y = 0.0, z = 0.0;  // its own origin on the plate
+        int picked = -1;                    // the point picked
+        int dragging = -1;                  // the point being dragged
+        std::shared_ptr<const Mesh> mesh, posts;
+        int generation = 0;
+    };
+    BoundaryMode m_boundary;
+    QTimer* m_boundaryTimer = nullptr;
+    std::future<void> m_boundaryDetail;
+    void startBoundary(ObjectId editing);
+    void endBoundary();
+    void applyBoundary();
+    void updateBoundaryPreview(bool quick);
+    void requestBoundaryDetail();
+    bool boundaryClicked(const QVector3D& origin, const QVector3D& direction);
+    bool boundaryPressed(const QVector3D& origin, const QVector3D& direction);
+    bool boundaryDragged(const QVector3D& origin, const QVector3D& direction);
+
+    bool designing() const
+    {
+        return m_build.active || m_rock.active || m_terrain.active || m_tree.active || m_boundary.active;
+    }
     void startRock(ObjectId editing);
     void endRock();
     void applyRock();

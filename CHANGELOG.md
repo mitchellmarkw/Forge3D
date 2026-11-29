@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.127.0 Beta — Slice 119: opens Scenery's walls and fences (2026-11-28)
+
+- Forge3D opens models with walls and fences made in Forge3D Scenery (0.9).
+- File format 63 (a wall or fence's line and description).
+
 ## 0.126.0 Beta — Slice 118: opens Scenery's towers in their own material (2026-11-27)
 
 - Forge3D opens Scenery 0.8.1's buildings whose towers have their own material.

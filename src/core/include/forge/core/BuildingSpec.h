@@ -79,6 +79,9 @@ struct BuildingSpec {
     bool battlements = false;
     double parapetHeight = 1000.0, merlonWidth = 700.0, crenelWidth = 500.0;
     std::vector<BuildingTower> towers;
+    // Internal (not saved): a solid block, faced on every side, no inside (a stretch of free-
+    // standing wall or a pier, slice 119); the wall's thickness is then half its depth.
+    bool solid = false;
     std::uint32_t seed = 1;  // stone blocks' lengths
     double smallest = 0.4;   // model mm: the finest detail the printer makes
     // Where the shape's own origin is in the building's coordinates (set when it's made;

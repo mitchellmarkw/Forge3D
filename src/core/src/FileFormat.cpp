@@ -350,6 +350,34 @@ json bodyToJson(const Body& b)
                             {"smallest", t.smallest},
                             {"offset", t.offset}};
     }
+    if (b.boundary) {
+        const BoundarySpec& t = *b.boundary;
+        static const char* kinds[] = {"wall", "picket", "postrail", "wattle", "chainlink", "barbed"};
+        static const char* mats[] = {"brick", "stone", "logs", "planks", "rough", "fieldstone"};
+        json pts = json::array();
+        for (const auto& p : t.points)
+            pts.push_back({p[0], p[1]});
+        j["boundary"] = json{{"scale", t.scale},
+                             {"kind", kinds[int(t.kind)]},
+                             {"points", pts},
+                             {"closed", t.closed},
+                             {"height", t.height},
+                             {"material", mats[int(t.material)]},
+                             {"thickness", t.thickness},
+                             {"unit", {t.unitLength, t.unitHeight, t.joint}},
+                             {"mortar", t.mortar},
+                             {"piers", t.piers},
+                             {"pierSpacing", t.pierSpacing},
+                             {"coping", t.coping},
+                             {"battlements", t.battlements},
+                             {"parapet", {t.parapetHeight, t.merlonWidth, t.crenelWidth}},
+                             {"postSpacing", t.postSpacing},
+                             {"rails", t.rails},
+                             {"base", t.base},
+                             {"seed", t.seed},
+                             {"smallest", t.smallest},
+                             {"offset", t.offset}};
+    }
     if (b.tree) {
         const TreeSpec& t = *b.tree;
         static const char* kinds[] = {"broadleaf", "conifer", "dead", "palm"};
@@ -914,6 +942,56 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             b.terrain = t;
         } catch (const json::exception&) {
             damaged(where + ": terrain is not readable");
+        }
+    }
+    if (const auto bj = j.find("boundary"); bj != j.end() && bj->is_object()) {
+        try {
+            BoundarySpec t;
+            t.scale = bj->value("scale", t.scale);
+            const std::string kind = bj->value("kind", std::string("wall"));
+            t.kind = kind == "picket"      ? BoundaryKind::Picket
+                     : kind == "postrail"  ? BoundaryKind::PostRail
+                     : kind == "wattle"    ? BoundaryKind::Wattle
+                     : kind == "chainlink" ? BoundaryKind::ChainLink
+                     : kind == "barbed"    ? BoundaryKind::BarbedWire
+                                           : BoundaryKind::Wall;
+            if (const auto pj = bj->find("points"); pj != bj->end() && pj->is_array())
+                for (const auto& p : *pj)
+                    if (p.is_array() && p.size() == 2)
+                        t.points.push_back({p[0].get<double>(), p[1].get<double>()});
+            t.closed = bj->value("closed", t.closed);
+            t.height = bj->value("height", t.height);
+            const std::string m = bj->value("material", std::string("stone"));
+            t.material = m == "brick"        ? WallMaterial::Brick
+                         : m == "rough"      ? WallMaterial::RoughStone
+                         : m == "fieldstone" ? WallMaterial::Fieldstone
+                                             : WallMaterial::Stone;
+            t.thickness = bj->value("thickness", t.thickness);
+            if (const auto uj = bj->find("unit"); uj != bj->end() && uj->is_array() && uj->size() == 3) {
+                t.unitLength = (*uj)[0].get<double>();
+                t.unitHeight = (*uj)[1].get<double>();
+                t.joint = (*uj)[2].get<double>();
+            }
+            t.mortar = bj->value("mortar", t.mortar);
+            t.piers = bj->value("piers", t.piers);
+            t.pierSpacing = bj->value("pierSpacing", t.pierSpacing);
+            t.coping = bj->value("coping", t.coping);
+            t.battlements = bj->value("battlements", t.battlements);
+            if (const auto pj = bj->find("parapet"); pj != bj->end() && pj->is_array() && pj->size() == 3) {
+                t.parapetHeight = (*pj)[0].get<double>();
+                t.merlonWidth = (*pj)[1].get<double>();
+                t.crenelWidth = (*pj)[2].get<double>();
+            }
+            t.postSpacing = bj->value("postSpacing", t.postSpacing);
+            t.rails = bj->value("rails", t.rails);
+            t.base = bj->value("base", t.base);
+            t.seed = bj->value("seed", t.seed);
+            t.smallest = bj->value("smallest", t.smallest);
+            if (const auto off = bj->find("offset"); off != bj->end() && off->is_array() && off->size() == 3)
+                t.offset = {(*off)[0].get<double>(), (*off)[1].get<double>(), (*off)[2].get<double>()};
+            b.boundary = t;
+        } catch (const json::exception&) {
+            damaged(where + ": wall or fence is not readable");
         }
     }
     if (const auto tj = j.find("tree"); tj != j.end() && tj->is_object()) {
@@ -2122,6 +2200,7 @@ std::string resultKey(const Document& doc, ObjectId id)
         j.erase("rock");
         j.erase("terrain");
         j.erase("tree");
+        j.erase("boundary");
         j.erase("cutJoint");    // nor the joint a cut keeps
         if (part == id)
             j.erase("placement");  // nor does moving the whole thing

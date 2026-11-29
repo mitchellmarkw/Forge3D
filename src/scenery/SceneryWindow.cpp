@@ -6,6 +6,7 @@
 #include "RockPanel.h"
 #include "TerrainPanel.h"
 #include "TreePanel.h"
+#include "BoundaryPanel.h"
 #include "Theme.h"
 #include "Viewport.h"
 #include "forge/core/Commands.h"
@@ -246,6 +247,35 @@ SceneryWindow::SceneryWindow()
     connect(m_terrainPanel, &TerrainPanel::selectionChanged, this, [this] { updateTerrainPreview(false); });
     connect(m_terrainPanel, &TerrainPanel::applyRequested, this, [this] { applyTerrain(); });
     connect(m_terrainPanel, &TerrainPanel::cancelRequested, this, [this] { endTerrain(); });
+
+    // The wall and fence designer's panel, in the same place.
+    m_boundaryDock = new QDockWidget(tr("Wall or Fence"), this);
+    m_boundaryDock->setObjectName(QStringLiteral("boundary"));
+    m_boundaryDock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+    auto* boundaryScroll = new QScrollArea;
+    boundaryScroll->setWidgetResizable(true);
+    boundaryScroll->setFrameShape(QFrame::NoFrame);
+    m_boundaryPanel = new BoundaryPanel;
+    boundaryScroll->setWidget(m_boundaryPanel);
+    boundaryScroll->setMinimumWidth(340);
+    m_boundaryDock->setWidget(boundaryScroll);
+    addDockWidget(Qt::RightDockWidgetArea, m_boundaryDock);
+    m_boundaryDock->hide();
+    m_boundaryTimer = new QTimer(this);
+    m_boundaryTimer->setSingleShot(true);
+    m_boundaryTimer->setInterval(500);
+    connect(m_boundaryTimer, &QTimer::timeout, this, [this] { requestBoundaryDetail(); });
+    connect(m_boundaryPanel, &BoundaryPanel::changed, this, [this] {
+        updateBoundaryPreview(true);
+        m_boundaryTimer->start();
+    });
+    connect(m_boundaryPanel, &BoundaryPanel::addingChanged, this, [this](bool on) {
+        if (m_boundary.active)
+            statusBar()->showMessage(on ? tr("Click on the plate to put the next point. Esc stops.")
+                                        : tr("Drag a point's post to move it; click one and press Delete to take it out."));
+    });
+    connect(m_boundaryPanel, &BoundaryPanel::applyRequested, this, [this] { applyBoundary(); });
+    connect(m_boundaryPanel, &BoundaryPanel::cancelRequested, this, [this] { endBoundary(); });
     connect(m_viewport, &app::Viewport::clicked, this,
             [this](const QVector3D& o, const QVector3D& d, Qt::KeyboardModifiers) { onViewClicked(o, d); });
     connect(m_viewport, &app::Viewport::leftPressed, this,
@@ -262,6 +292,13 @@ SceneryWindow::SceneryWindow()
         }
         if (m_tree.active) {
             endTree();
+            return;
+        }
+        if (m_boundary.active) {
+            if (m_boundaryPanel->adding())
+                m_boundaryPanel->setAdding(false);  // stop adding points first
+            else
+                endBoundary();
             return;
         }
         if (m_terrain.active) {
@@ -309,7 +346,7 @@ SceneryWindow::SceneryWindow()
     refreshScene();
     refreshTitle();
     statusBar()->showMessage(tr("Welcome to Forge3D Scenery. Open a model, or set the scale the scenery tools will "
-                                "build to: New Building, New Rock, New Terrain and New Tree make scenery at it."),
+                                "build to: New Building, New Rock, New Terrain, New Tree and New Wall or Fence make scenery at it."),
                              12000);
     if (preferences().value(QStringLiteral("updates/checkAtStart"), true).toBool())
         checkForUpdates(true);
@@ -325,6 +362,8 @@ SceneryWindow::~SceneryWindow()
         m_terrainDetail.wait();
     if (m_treeDetail.valid())
         m_treeDetail.wait();
+    if (m_boundaryDetail.valid())
+        m_boundaryDetail.wait();
 }
 
 QWidget* SceneryWindow::buildRibbon()
@@ -393,6 +432,10 @@ QWidget* SceneryWindow::buildRibbon()
     row->addLayout(changing);
     auto* editing = new QVBoxLayout;
     editing->setSpacing(4);
+    m_newBoundary = new QPushButton(tr("New Wall or Fence"));
+    m_newBoundary->setToolTip(tr("Draw a free-standing wall (brick or stone; piers, coping, battlements) or a fence "
+                                 "(picket, post and rail, wattle, chain-link, barbed wire) by clicking points on the plate"));
+    editing->addWidget(m_newBoundary);
     editing->addWidget(m_editBuilding);
     editing->addStretch(1);
     row->addLayout(editing);
@@ -400,6 +443,7 @@ QWidget* SceneryWindow::buildRibbon()
     connect(m_newRock, &QPushButton::clicked, this, [this] { startRock(kInvalidId); });
     connect(m_newTerrain, &QPushButton::clicked, this, [this] { startTerrain(kInvalidId); });
     connect(m_newTree, &QPushButton::clicked, this, [this] { startTree(kInvalidId); });
+    connect(m_newBoundary, &QPushButton::clicked, this, [this] { startBoundary(kInvalidId); });
     connect(m_editBuilding, &QPushButton::clicked, this, [this] { changeSelected(); });
 
     auto* coming = new QLabel(tr("Double-click a shape in Objects to change it."));
@@ -503,6 +547,13 @@ void SceneryWindow::changeScale(const modelscale::Scale& s)
         m_terrainPanel->setSpec(spec);
         updateTerrainPreview(true);
         m_terrainTimer->start();
+    } else if (m_boundary.active) {
+        BoundarySpec spec = m_boundaryPanel->spec();
+        // Its points are real-world too: the line stays the same length in the world.
+        spec.scale = s.ratio;
+        m_boundaryPanel->setSpec(spec);
+        updateBoundaryPreview(true);
+        m_boundaryTimer->start();
     } else if (m_tree.active) {
         TreeSpec spec = m_treePanel->spec();
         spec.scale = s.ratio;
@@ -514,13 +565,15 @@ void SceneryWindow::changeScale(const modelscale::Scale& s)
     std::vector<ObjectId> others;
     for (ObjectId id : m_doc.topLevelIds()) {
         const Body* b = m_doc.find(id);
-        if (!b || id == m_build.editing || id == m_rock.editing || id == m_terrain.editing || id == m_tree.editing)
+        if (!b || id == m_build.editing || id == m_rock.editing || id == m_terrain.editing || id == m_tree.editing ||
+            id == m_boundary.editing)
             continue;
-        const double at = b->building ? b->building->scale
-                          : b->rock   ? b->rock->scale
-                          : b->terrain ? b->terrain->scale
-                          : b->tree   ? b->tree->scale
-                                      : 0.0;
+        const double at = b->building   ? b->building->scale
+                          : b->rock     ? b->rock->scale
+                          : b->terrain  ? b->terrain->scale
+                          : b->tree     ? b->tree->scale
+                          : b->boundary ? b->boundary->scale
+                                        : 0.0;
         if (at > 0 && std::abs(at - s.ratio) > 1e-9)
             others.push_back(id);
     }
@@ -572,6 +625,10 @@ void SceneryWindow::changeScale(const modelscale::Scale& s)
                     TreeSpec spec = *b->tree;
                     spec.scale = s.ratio;
                     tree::update(m_stack, m_doc, id, spec);
+                } else if (b->boundary) {
+                    BoundarySpec spec = *b->boundary;
+                    spec.scale = s.ratio;
+                    boundary::update(m_stack, m_doc, id, spec);
                 }
             } catch (const std::exception& e) {
                 failed << tr("%1: %2").arg(what, QString::fromUtf8(e.what()));
@@ -608,7 +665,8 @@ void SceneryWindow::refreshScene()
                 m_objects->setCurrentRow(m_objects->count() - 1);
             if ((m_build.active && (id == m_build.editing || id == m_build.roof)) ||
                 (m_rock.active && id == m_rock.editing) || (m_terrain.active && id == m_terrain.editing) ||
-                (m_tree.active && id == m_tree.editing)) {
+                (m_tree.active && id == m_tree.editing) ||
+                (m_boundary.active && id == m_boundary.editing)) {
                 if (m_build.active)
                     triangles += mesh->triangleCount();
                 continue;  // shown as it's being changed instead
@@ -670,6 +728,29 @@ void SceneryWindow::refreshScene()
                 items.push_back(std::move(item));
                 if (alpha >= 1.0f)
                     triangles += m->triangleCount();
+            }
+        }
+        if (m_boundary.active) {
+            QMatrix4x4 at;
+            at.translate(float(m_boundary.x), float(m_boundary.y), float(m_boundary.z));
+            if (m_boundary.mesh && !m_boundary.mesh->empty()) {
+                app::DisplayItem item;
+                item.id = 0xB0000009ull;
+                item.mesh = m_boundary.mesh;
+                item.model = at;
+                item.color = QVector3D(0.62f, 0.58f, 0.52f);
+                items.push_back(std::move(item));
+                triangles += m_boundary.mesh->triangleCount();
+            }
+            if (m_boundary.posts && !m_boundary.posts->empty()) {
+                app::DisplayItem item;
+                item.id = 0xB000000Aull;
+                item.mesh = m_boundary.posts;
+                item.model = at;
+                item.color = QVector3D(1.0f, 0.55f, 0.1f);
+                item.alpha = 0.5f;
+                item.helper = true;
+                items.push_back(std::move(item));
             }
         }
         if (m_tree.active && m_tree.mesh && !m_tree.mesh->empty()) {
@@ -734,6 +815,7 @@ void SceneryWindow::newModel()
     endRock();
     endTerrain();
     endTree();
+    endBoundary();
     m_stack.clear();
     m_doc.replaceAll({});
     m_filePath.clear();
@@ -770,6 +852,7 @@ void SceneryWindow::openFile(const QString& path)
         endRock();
         endTerrain();
         endTree();
+        endBoundary();
         m_stack.clear();
         m_doc.replaceAll(std::move(bodies));
     } catch (const std::exception& e) {
@@ -934,7 +1017,8 @@ void SceneryWindow::refreshCommands()
     m_newRock->setEnabled(!designing());
     m_newTerrain->setEnabled(!designing());
     m_newTree->setEnabled(!designing());
-    m_editBuilding->setEnabled(!designing() && (building || (b && (b->rock || b->terrain || b->tree))));
+    m_newBoundary->setEnabled(!designing());
+    m_editBuilding->setEnabled(!designing() && (building || (b && (b->rock || b->terrain || b->tree || b->boundary))));
 }
 
 void SceneryWindow::changeSelected()
@@ -946,6 +1030,8 @@ void SceneryWindow::changeSelected()
         startTerrain(m_selected);
     else if (b && b->tree)
         startTree(m_selected);
+    else if (b && b->boundary)
+        startBoundary(m_selected);
     else
         startBuilding(m_selected);
 }
@@ -1135,6 +1221,8 @@ std::optional<building::Spot> SceneryWindow::spotFromRay(const QVector3D& origin
 
 void SceneryWindow::onViewClicked(const QVector3D& origin, const QVector3D& direction)
 {
+    if (boundaryClicked(origin, direction))
+        return;
     if (m_terrain.active) {
         terrainClicked(origin, direction);
         return;
@@ -1205,6 +1293,8 @@ void SceneryWindow::onViewClicked(const QVector3D& origin, const QVector3D& dire
 
 void SceneryWindow::onViewPressed(const QVector3D& origin, const QVector3D& direction)
 {
+    if (boundaryPressed(origin, direction))
+        return;
     if (m_terrain.active) {
         terrainPressed(origin, direction);
         return;
@@ -1251,6 +1341,8 @@ void SceneryWindow::onViewPressed(const QVector3D& origin, const QVector3D& dire
 
 void SceneryWindow::onViewDragged(const QVector3D& origin, const QVector3D& direction)
 {
+    if (boundaryDragged(origin, direction))
+        return;
     if (m_terrain.active) {
         terrainDragged(origin, direction);
         return;
@@ -1317,6 +1409,13 @@ void SceneryWindow::onViewDragged(const QVector3D& origin, const QVector3D& dire
 
 void SceneryWindow::onViewReleased()
 {
+    if (m_boundary.active) {
+        if (m_boundary.dragging >= 0) {
+            m_boundary.dragging = -1;
+            m_boundaryTimer->start();
+        }
+        return;
+    }
     if (m_terrain.active) {
         if (m_terrain.dragging >= 0) {
             m_terrain.dragging = -1;
@@ -1338,6 +1437,19 @@ void SceneryWindow::onViewReleased()
 
 void SceneryWindow::deleteSelected()
 {
+    if (m_boundary.active) {
+        BoundarySpec spec = m_boundaryPanel->spec();
+        if (m_boundary.picked >= 0 && m_boundary.picked < int(spec.points.size())) {
+            spec.points.erase(spec.points.begin() + m_boundary.picked);
+            if (spec.points.size() < 3)
+                spec.closed = false;
+            m_boundary.picked = -1;
+            m_boundaryPanel->setSpec(spec);
+            updateBoundaryPreview(true);
+            m_boundaryTimer->start();
+        }
+        return;
+    }
     if (m_terrain.active) {
         // The picked crater, crag or path.
         TerrainSpec spec = m_terrainPanel->spec();
@@ -1386,6 +1498,7 @@ void SceneryWindow::closeEvent(QCloseEvent* event)
     endRock();
     endTerrain();
     endTree();
+    endBoundary();
     if (askToSave())
         event->accept();
     else
@@ -1915,6 +2028,217 @@ void SceneryWindow::terrainDragged(const QVector3D& origin, const QVector3D& dir
     m_terrainPanel->setSpec(spec);
     m_terrainPanel->selectFeature(m_terrain.dragging);
     updateTerrainPreview(true);
+}
+
+// ---- The wall and fence designer ---------------------------------------------------------
+
+void SceneryWindow::startBoundary(ObjectId editing)
+{
+    if (designing())
+        return;
+    BoundaryMode mode;
+    mode.active = true;
+    BoundarySpec spec;
+    if (editing != kInvalidId) {
+        const Body* b = m_doc.find(editing);
+        if (!b || !b->boundary)
+            return;
+        mode.editing = b->id;
+        spec = *b->boundary;
+        mode.x = b->placement.x - spec.offset[0];
+        mode.y = b->placement.y - spec.offset[1];
+        mode.z = b->placement.z - spec.offset[2];
+    } else {
+        spec = boundary::defaults(BoundaryKind::Wall);
+        spec.scale = m_scale.ratio;
+        // Its points are where you click: its origin the plate's middle.
+    }
+    m_boundary = mode;
+    m_boundaryPanel->start(spec, editing != kInvalidId);
+    m_boundaryDock->show();
+    if (auto* scroll = qobject_cast<QScrollArea*>(m_boundaryDock->widget()))
+        scroll->verticalScrollBar()->setValue(0);
+    m_viewport->setFocus();
+    statusBar()->showMessage(editing != kInvalidId
+                                 ? tr("Wall or fence: drag a point's post to move it; Adding Points to add more. Esc cancels.")
+                                 : tr("Wall or fence: click on the plate where it starts, then at each corner. Esc stops adding."));
+    updateBoundaryPreview(true);
+    requestBoundaryDetail();
+    refreshCommands();
+}
+
+void SceneryWindow::endBoundary()
+{
+    if (!m_boundary.active)
+        return;
+    m_boundaryTimer->stop();
+    m_boundary = BoundaryMode{};
+    m_boundaryDock->hide();
+    statusBar()->clearMessage();
+    refreshScene();
+}
+
+void SceneryWindow::applyBoundary()
+{
+    if (!m_boundary.active)
+        return;
+    const BoundarySpec spec = m_boundaryPanel->spec();
+    try {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        struct RestoreCursor {
+            ~RestoreCursor() { QApplication::restoreOverrideCursor(); }
+        } restore;
+        if (m_boundary.editing != kInvalidId) {
+            boundary::update(m_stack, m_doc, m_boundary.editing, spec);
+            m_selected = m_boundary.editing;
+        } else {
+            m_selected = boundary::add(m_stack, m_doc, spec, tr(boundary::title(spec.kind)).toStdString(), m_boundary.x,
+                                       m_boundary.y);
+        }
+    } catch (const std::exception& e) {
+        m_boundaryPanel->setStatus(tr("It couldn't be made: %1").arg(QString::fromUtf8(e.what())), true);
+        return;
+    }
+    endBoundary();
+    statusBar()->showMessage(tr("Made. Double-click it in Objects to change it."), 8000);
+}
+
+// What's drawn: its posts at once; the wall or fence quickly (if it has two points), in full
+// a moment later.
+void SceneryWindow::updateBoundaryPreview(bool quick)
+{
+    if (!m_boundary.active)
+        return;
+    const BoundarySpec spec = m_boundaryPanel->spec();
+    const Mesh posts = boundary::pointMarkers(spec, m_boundary.picked);
+    m_boundary.posts = posts.indices.empty() ? nullptr
+                                             : std::make_shared<const Mesh>(meshkernel::displayMesh(
+                                                   meshkernel::fromTriangles(posts.positions, posts.indices)));
+    if (quick) {
+        ++m_boundary.generation;
+        m_boundary.mesh = nullptr;
+        if (spec.points.size() >= 2) {
+            try {
+                std::vector<std::string> notes;
+                const Mesh made = boundary::make(spec, true, &notes);
+                m_boundary.mesh = std::make_shared<const Mesh>(
+                    meshkernel::displayMesh(meshkernel::fromTriangles(made.positions, made.indices)));
+                m_boundaryPanel->setStatus({}, false);
+            } catch (const std::exception& e) {
+                m_boundaryPanel->setStatus(QString::fromUtf8(e.what()), true);
+            }
+        } else {
+            m_boundaryPanel->setStatus({}, false);
+        }
+    }
+    refreshScene();
+}
+
+void SceneryWindow::requestBoundaryDetail()
+{
+    if (!m_boundary.active)
+        return;
+    const BoundarySpec spec = m_boundaryPanel->spec();
+    if (spec.points.size() < 2)
+        return;
+    const int generation = m_boundary.generation;
+    QPointer<SceneryWindow> self(this);
+    if (m_boundaryDetail.valid())
+        m_boundaryDetail.wait();  // one at a time
+    m_boundaryDetail = std::async(std::launch::async, [self, spec, generation] {
+        std::shared_ptr<const Mesh> mesh;
+        QString problem;
+        QStringList notes;
+        try {
+            std::vector<std::string> said;
+            const Mesh made = boundary::make(spec, false, &said);
+            for (const auto& n : said)
+                notes << QString::fromStdString(n);
+            mesh = std::make_shared<const Mesh>(
+                meshkernel::displayMesh(meshkernel::fromTriangles(made.positions, made.indices)));
+        } catch (const std::exception& e) {
+            problem = QString::fromUtf8(e.what());
+        }
+        QMetaObject::invokeMethod(
+            qApp,
+            [self, generation, mesh, problem, notes] {
+                if (!self || !self->m_boundary.active || self->m_boundary.generation != generation)
+                    return;
+                if (!problem.isEmpty()) {
+                    self->m_boundaryPanel->setStatus(problem, true);
+                    return;
+                }
+                self->m_boundaryPanel->setNotes(notes);
+                self->m_boundary.mesh = mesh;
+                self->refreshScene();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+bool SceneryWindow::boundaryClicked(const QVector3D& origin, const QVector3D& direction)
+{
+    if (!m_boundary.active)
+        return false;
+    BoundarySpec spec = m_boundaryPanel->spec();
+    const std::array<double, 3> o{origin.x() - m_boundary.x, origin.y() - m_boundary.y, origin.z() - m_boundary.z},
+        d{direction.x(), direction.y(), direction.z()};
+    if (m_boundaryPanel->adding()) {
+        const auto spot = boundary::onPlate(spec, o, d);
+        if (!spot)
+            return true;
+        // Not on top of the last point (a double-click).
+        if (!spec.points.empty() &&
+            std::hypot((*spot)[0] - spec.points.back()[0], (*spot)[1] - spec.points.back()[1]) < 100.0)
+            return true;
+        spec.points.push_back({std::round((*spot)[0] / 10.0) * 10.0, std::round((*spot)[1] / 10.0) * 10.0});
+        m_boundary.picked = int(spec.points.size()) - 1;
+        m_boundaryPanel->setSpec(spec);
+        updateBoundaryPreview(true);
+        m_boundaryTimer->start();
+        return true;
+    }
+    const auto p = boundary::pickedPoint(spec, o, d);
+    m_boundary.picked = p ? int(*p) : -1;
+    updateBoundaryPreview(false);
+    return true;
+}
+
+bool SceneryWindow::boundaryPressed(const QVector3D& origin, const QVector3D& direction)
+{
+    if (!m_boundary.active)
+        return false;
+    if (m_boundaryPanel->adding())
+        return true;
+    const BoundarySpec spec = m_boundaryPanel->spec();
+    if (const auto p = boundary::pickedPoint(
+            spec, {origin.x() - m_boundary.x, origin.y() - m_boundary.y, origin.z() - m_boundary.z},
+            {direction.x(), direction.y(), direction.z()})) {
+        m_boundary.dragging = int(*p);
+        m_boundary.picked = int(*p);
+    }
+    return true;
+}
+
+bool SceneryWindow::boundaryDragged(const QVector3D& origin, const QVector3D& direction)
+{
+    if (!m_boundary.active)
+        return false;
+    if (m_boundary.dragging < 0)
+        return true;
+    BoundarySpec spec = m_boundaryPanel->spec();
+    if (m_boundary.dragging >= int(spec.points.size()))
+        return true;
+    const auto spot = boundary::onPlate(
+        spec, {origin.x() - m_boundary.x, origin.y() - m_boundary.y, origin.z() - m_boundary.z},
+        {direction.x(), direction.y(), direction.z()});
+    if (!spot)
+        return true;
+    spec.points[std::size_t(m_boundary.dragging)] = {std::round((*spot)[0] / 10.0) * 10.0,
+                                                     std::round((*spot)[1] / 10.0) * 10.0};
+    m_boundaryPanel->setSpec(spec);
+    updateBoundaryPreview(true);
+    return true;
 }
 
 }  // namespace forge::scenery

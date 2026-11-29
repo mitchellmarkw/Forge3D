@@ -19,6 +19,8 @@ add_executable(Scenery WIN32
     TerrainPanel.cpp
     TreePanel.h
     TreePanel.cpp
+    BoundaryPanel.h
+    BoundaryPanel.cpp
     scenery.qrc
 )
 # Forge3D Scenery.exe
