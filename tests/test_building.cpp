@@ -454,3 +454,36 @@ TEST_CASE("Buildings: towers in their own material", "[building]")
     CHECK(other.find(id)->building->towers[0].material == WallMaterial::Fieldstone);
     CHECK_FALSE(other.find(id)->building->towers[1].material);
 }
+
+TEST_CASE("Buildings: the walls' crenels don't cut into towers", "[building]")
+{
+    for (TowerShape shape : {TowerShape::Round, TowerShape::Square}) {
+        INFO(building::title(shape));
+        BuildingSpec s = building::defaults(WallMaterial::Stone);
+        s.width = 10000;
+        s.depth = 8000;
+        s.roof = RoofKind::Flat;
+        s.battlements = true;
+        // A tall tower astride the front wall, flat-topped: nothing should be cut from it.
+        s.towers = {building::tower(s, shape, 0, -3800)};
+        s.towers[0].top = TowerTop::Flat;
+        s.towers[0].height = 9000;
+        const double k = 1.0 / s.scale;
+        const MeshSolid walls = [&] {
+            const auto m = building::make(s, true).walls;
+            return meshkernel::fromTriangles(m.positions, m.indices);
+        }();
+        // The tower's body at the parapet's height, inside its face: all there.
+        const auto& t = s.towers[0];
+        const double r = t.size * k / 2 * 0.9, z0 = s.height * k + 0.5 * s.parapetHeight * k;
+        const MeshSolid probe = meshkernel::fromTriangles(
+            {float(t.x * k - r * 0.7), float(t.y * k - r * 0.7), float(z0), float(t.x * k + r * 0.7), float(t.y * k - r * 0.7),
+             float(z0), float(t.x * k + r * 0.7), float(t.y * k + r * 0.7), float(z0), float(t.x * k - r * 0.7),
+             float(t.y * k + r * 0.7), float(z0), float(t.x * k - r * 0.7), float(t.y * k - r * 0.7), float(z0 + 5),
+             float(t.x * k + r * 0.7), float(t.y * k - r * 0.7), float(z0 + 5), float(t.x * k + r * 0.7),
+             float(t.y * k + r * 0.7), float(z0 + 5), float(t.x * k - r * 0.7), float(t.y * k + r * 0.7), float(z0 + 5)},
+            {0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7});
+        const double inside = meshkernel::volume(meshkernel::intersected({walls, probe}));
+        CHECK_THAT(inside, WithinRel(meshkernel::volume(probe), 1e-3));
+    }
+}

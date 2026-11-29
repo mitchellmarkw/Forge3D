@@ -1342,7 +1342,7 @@ Made make(const BuildingSpec& s, bool quick)
     {
         const double mw = s.merlonWidth * k, cw = s.crenelWidth * k;
         const double reach = T + 2.0;  // through the wall and anything on its face
-        const auto notch = [&](const Face& f, double wallTop, double depth) {
+        const auto notch = [&](std::vector<MeshSolid>& into, const Face& f, double wallTop, double depth) {
             const double cd = std::min(0.5 * depth, std::max(0.45 * depth, 3 * sm));
             const int n = int(std::floor((f.length - mw) / (mw + cw)));
             if (n < 1)
@@ -1350,12 +1350,25 @@ Made make(const BuildingSpec& s, bool quick)
             const double gap = (f.length - (n + 1) * mw) / n;  // the crenels stretched to fit
             for (int i = 0; i < n; ++i) {
                 const double a0 = mw + i * (mw + gap);
-                holes.push_back(wallBox(f, a0, a0 + gap, wallTop - cd, wallTop + 1.0, -reach, reach));
+                into.push_back(wallBox(f, a0, a0 + gap, wallTop - cd, wallTop + 1.0, -reach, reach));
             }
         };
-        if (s.battlements && mw >= sm && cw >= sm)
+        if (s.battlements && mw >= sm && cw >= sm) {
+            std::vector<MeshSolid> wallNotches;
             for (const Wall& wl : wallList)
-                notch(wl.f, H, ph);
+                notch(wallNotches, wl.f, H, ph);
+            // Not into the towers standing on the walls (slice 118 fix): the notches stop at them.
+            if (!wallNotches.empty()) {
+                MeshSolid cut = meshkernel::together(wallNotches);
+                if (!towerGeo.empty()) {
+                    std::vector<MeshSolid> towers;
+                    for (const TowerGeo& g : towerGeo)
+                        towers.push_back(column(g.cx, g.cy, g.R + std::max(0.3 * T, sm), g.round, -1.0, g.topZ + 1000.0));
+                    cut = meshkernel::subtracted(cut, {meshkernel::merged(towers)});
+                }
+                holes.push_back(cut);
+            }
+        }
         for (const TowerGeo& g : towerGeo) {
             if (g.t->top != TowerTop::Battlements)
                 continue;
@@ -1372,7 +1385,7 @@ Made make(const BuildingSpec& s, bool quick)
                 }
             } else {
                 for (const Wall& w : squareFaces(g))
-                    notch(w.f, g.topZ, depth);
+                    notch(holes, w.f, g.topZ, depth);
             }
         }
     }
