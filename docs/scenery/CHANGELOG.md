@@ -1,5 +1,21 @@
 # Forge3D Scenery changelog
 
+## 0.9.0 Beta — Walls and fences (2026-11-28)
+
+- **New Wall or Fence** (Scenery tab): click on the plate where it starts and at each corner; drag a corner's
+  post to move it; click one and press Delete to take it out; Remove Last Point, Clear Points; join the last
+  point back to the first for a loop.
+- **Wall**: a free-standing wall in brick, stone blocks, rough-hewn stone or fieldstone (laid on both faces),
+  its thickness, stone or brick sizes and mortar; **piers** at the corners and ends and along it (how far apart),
+  **coping** along its top, or **battlements** for a castle's curtain wall.
+- **Fences**: **picket** (pointed pickets on two rails), **post and rail** (rails: 1 to 8), **wattle** (rods
+  woven round stakes), **chain-link** (a diamond mesh on round posts, under a top rail) and **barbed wire**
+  (strands with barbs; 1 to 8). Posts no further apart than you set; a thin strip under it to stand it up and print
+  it flat (optional).
+- Parts too thin to print (rails, pickets, rods, wire) are thickened to 2.5 x the smallest detail (at least
+  0.8 mm), and a chain-link mesh too fine to print is drawn coarser; the panel says so.
+- **Change** (or double-click in Objects) changes walls and fences too; changing the model scale remakes them.
+
 ## 0.8.2 Beta — Crenels stop at towers (2026-11-28)
 
 - Fixed: with battlements on the building, its crenels were cut right through any tower standing on the walls,

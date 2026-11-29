@@ -24,9 +24,8 @@ section; move an item to the roadmap when it's picked up.
   - Factory roofs (sawtooth), lean-to roofs, dome roofs.
 - Roof coverings: tiles, slates, shingles, thatch, corrugated metal (like the wall materials: real sizes,
   checked against the smallest detail).
-- **Walls and fences as building types:** free-standing walls (garden, boundary, field and castle curtain walls)
-  and fences (picket, post-and-rail, wattle, chain-link, barbed wire), in the same materials and real sizes as
-  buildings, drawn along a line with corners, gates and gaps.
+- Walls and fences (S9: done): gates (a field gate, a castle gate) and gaps in a line; a wall walk on a curtain
+  wall; hedges; curved runs; more fences (palisade, ranch, iron railings, hurdles); walls in logs (a palisade).
 - More wall materials: timber framing, plaster or render, concrete block. (Rough-hewn stone and fieldstone: done, S7.)
 - Damage and weathering: broken wall tops, missing bricks, battle damage (for ruins and wargaming).
 - Changing a building rotated in Forge3D: the preview while changing it doesn't follow the rotation yet.
@@ -40,7 +39,7 @@ section; move an item to the roadmap when it's picked up.
 - Terrain: rivers and water, trenches and shell-scarred battlefields, ground textures (grass, gravel, cobbles,
   mud), terrain pieces that join (matching edges and pegs), a building or rock set onto the ground.
 - Bases: round, square or shaped bases for figures and dioramas, with a ground texture.
-- Hedges along a line; roads and paths.
+- Roads and paths.
 - Kit layout: lay a model's parts out on the plate for printing (as Forge3D's Kit Layout).
 - Picking shapes by clicking them in the view (only in Objects for now); moving and turning them in Scenery.
 

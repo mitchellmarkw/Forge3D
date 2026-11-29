@@ -118,7 +118,8 @@ namespace forge::file {
 //  60  A building's "material" may be "rough" (rough-hewn stone) or "fieldstone"
 //  61  A building's "battlements", "parapet" (height, merlon, crenel) and "towers"
 //  62  A tower's own "material" (null: the building's)
-inline constexpr int kFormatVersion = 62;
+//  63  Forge3D Scenery's walls and fences: a shape's "boundary" (its line and description)
+inline constexpr int kFormatVersion = 63;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";

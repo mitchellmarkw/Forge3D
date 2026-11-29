@@ -708,12 +708,15 @@ void check(const BuildingSpec& s)
 {
     if (!(s.scale >= 1.0 && s.scale <= 1000.0))
         throw std::invalid_argument("The scale must be from 1:1 to 1:1000.");
-    if (!(s.width >= 500 && s.depth >= 500 && s.width <= 200000 && s.depth <= 200000))
+    if (s.solid) {
+        if (!(s.width >= 20 && s.depth >= 20 && s.width <= 200000 && s.depth <= 20000))
+            throw std::invalid_argument("A wall must be at least 20 mm long and thick.");
+    } else if (!(s.width >= 500 && s.depth >= 500 && s.width <= 200000 && s.depth <= 200000))
         throw std::invalid_argument("The building must be from 0.5 to 200 m wide and deep.");
     if (!(s.height >= 300 && s.height <= 100000))
         throw std::invalid_argument("The walls must be from 0.3 to 100 m high.");
     const double t = thicknessOf(s);
-    if (!(t >= 20 && 2.5 * t <= std::min(s.width, s.depth)))
+    if (!(t >= 10 && (s.solid ? 2 * t <= std::min(s.width, s.depth) + 1e-6 : t >= 20 && 2.5 * t <= std::min(s.width, s.depth))))
         throw std::invalid_argument("The walls are too thick for the building's size (or thinner than 20 mm).");
     if (!(s.unitHeight >= 10))
         throw std::invalid_argument("The units (bricks, blocks, logs or planks) must be at least 10 mm high.");
@@ -877,6 +880,8 @@ Made make(const BuildingSpec& s, bool quick)
             outer.push_back(offsetRing(r, inset));
             inner.push_back(offsetRing(r, T - inset));
         }
+        if (s.solid)
+            return std::vector<MeshSolid>{regionOf(outer, 0, top)};
         return std::vector<MeshSolid>{meshkernel::subtracted(regionOf(outer, 0, top), {regionOf(inner, -1.0, top + 1.0)})};
     };
 
@@ -1341,7 +1346,7 @@ Made make(const BuildingSpec& s, bool quick)
     // Crenels: notches along the parapets' tops, merlons at the corners.
     {
         const double mw = s.merlonWidth * k, cw = s.crenelWidth * k;
-        const double reach = T + 2.0;  // through the wall and anything on its face
+        const double reach = (s.solid ? 2 * T : T) + 2.0;  // through the wall and anything on its face
         const auto notch = [&](std::vector<MeshSolid>& into, const Face& f, double wallTop, double depth) {
             const double cd = std::min(0.5 * depth, std::max(0.45 * depth, 3 * sm));
             const int n = int(std::floor((f.length - mw) / (mw + cw)));

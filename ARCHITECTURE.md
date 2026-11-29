@@ -2211,3 +2211,20 @@ and sharp across edges.
   relief at the scale; `layCourses`, `roundCourses`, `stoneFace` and `roundSkin` (a ring-shaped height field,
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
+
+## Walls and fences (slice 119, Forge3D 0.127.0, Scenery 0.9.0)
+
+- `BoundarySpec` (core, BoundarySpec.h): its kind, its line's points (real mm from its own origin) and whether it
+  loops, height; a wall's material, units, piers, coping, battlements; a fence's post spacing, rails or strands
+  and base strip. Kept as `Body::boundary`; file format 63.
+- `boundary::make` (Boundary.cpp). A wall: each straight run is a building wall made `solid` (a new internal
+  `BuildingSpec` flag: the footprint filled, faced on every side, the wall's thickness half its depth), so every
+  material, mortar and battlements come from the building code; turned and set along the run. Piers (solid
+  square buildings, a little taller, capped) at the corners, ends and along; without piers the runs reach half a
+  thickness into each other at corners. Coping: a slab along the top. A fence: posts at the corners and between
+  (no more than the spacing apart), then per run pickets (pointed prisms on two rails), rails, wattle rods (tubes
+  swept in and out round the stakes, alternate rods opposite), a chain-link mesh (two sets of slanting strips cut
+  to the panel), or barbed strands with crossed barbs; an optional base strip. Thin parts thickened to
+  `thinnest` (2.5 x smallest, 0.8 mm at least). The union's trimmed at Z = 0; `quick` doesn't join.
+- Scenery: `BoundaryPanel` and a boundary mode: with Adding Points down, clicks on the plate (`onPlate`) put
+  points; otherwise a click picks a point's post (`pickedPoint`), a drag moves it, Delete removes it.
