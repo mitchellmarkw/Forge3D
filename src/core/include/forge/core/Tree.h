@@ -19,6 +19,7 @@ namespace tree {
 
 TreeSpec defaults(TreeKind k, const TreeSpec& from = {});
 const char* title(TreeKind k);
+const char* title(AlienStyle a);
 // Throws std::invalid_argument, in plain words, if it can't be made.
 void check(const TreeSpec& s);
 

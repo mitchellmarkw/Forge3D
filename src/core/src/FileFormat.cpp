@@ -352,7 +352,7 @@ json bodyToJson(const Body& b)
     }
     if (b.boundary) {
         const BoundarySpec& t = *b.boundary;
-        static const char* kinds[] = {"wall", "picket", "postrail", "wattle", "chainlink", "barbed"};
+        static const char* kinds[] = {"wall", "picket", "postrail", "wattle", "chainlink", "barbed", "hedge"};
         static const char* mats[] = {"brick", "stone", "logs", "planks", "rough", "fieldstone"};
         json pts = json::array();
         for (const auto& p : t.points)
@@ -374,18 +374,21 @@ json bodyToJson(const Body& b)
                              {"postSpacing", t.postSpacing},
                              {"rails", t.rails},
                              {"base", t.base},
+                             {"clipped", t.clipped},
                              {"seed", t.seed},
                              {"smallest", t.smallest},
                              {"offset", t.offset}};
     }
     if (b.tree) {
         const TreeSpec& t = *b.tree;
-        static const char* kinds[] = {"broadleaf", "conifer", "dead", "palm"};
+        static const char* kinds[] = {"broadleaf", "conifer", "dead", "palm", "willow", "birch", "cypress", "fruit", "bush", "alien"};
+        static const char* aliens[] = {"pods", "spiral", "tendrils", "mushroom"};
         j["tree"] = json{{"scale", t.scale},       {"kind", kinds[int(t.kind)]},
                          {"height", t.height},     {"crownWidth", t.crownWidth},
                          {"trunkDiameter", t.trunkDiameter}, {"branches", t.branches},
                          {"leaves", t.leaves},     {"foliage", t.foliage},
                          {"lean", t.lean},         {"seed", t.seed},
+                         {"alien", aliens[int(t.alien)]}, {"fruit", t.fruit},
                          {"smallest", t.smallest}, {"offset", t.offset}};
     }
     if (b.isBoolean() && b.boolean->cutJoint) {
@@ -954,6 +957,7 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                      : kind == "wattle"    ? BoundaryKind::Wattle
                      : kind == "chainlink" ? BoundaryKind::ChainLink
                      : kind == "barbed"    ? BoundaryKind::BarbedWire
+                     : kind == "hedge"     ? BoundaryKind::Hedge
                                            : BoundaryKind::Wall;
             if (const auto pj = bj->find("points"); pj != bj->end() && pj->is_array())
                 for (const auto& p : *pj)
@@ -985,6 +989,7 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             t.postSpacing = bj->value("postSpacing", t.postSpacing);
             t.rails = bj->value("rails", t.rails);
             t.base = bj->value("base", t.base);
+            t.clipped = bj->value("clipped", t.clipped);
             t.seed = bj->value("seed", t.seed);
             t.smallest = bj->value("smallest", t.smallest);
             if (const auto off = bj->find("offset"); off != bj->end() && off->is_array() && off->size() == 3)
@@ -999,10 +1004,22 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             TreeSpec t;
             t.scale = tj->value("scale", t.scale);
             const std::string k = tj->value("kind", std::string("broadleaf"));
-            t.kind = k == "conifer" ? TreeKind::Conifer
-                     : k == "dead"  ? TreeKind::Dead
-                     : k == "palm"  ? TreeKind::Palm
-                                    : TreeKind::Broadleaf;
+            t.kind = k == "conifer"   ? TreeKind::Conifer
+                     : k == "dead"    ? TreeKind::Dead
+                     : k == "palm"    ? TreeKind::Palm
+                     : k == "willow"  ? TreeKind::Willow
+                     : k == "birch"   ? TreeKind::Birch
+                     : k == "cypress" ? TreeKind::Cypress
+                     : k == "fruit"   ? TreeKind::Fruit
+                     : k == "bush"    ? TreeKind::Bush
+                     : k == "alien"   ? TreeKind::Alien
+                                      : TreeKind::Broadleaf;
+            const std::string al = tj->value("alien", std::string("pods"));
+            t.alien = al == "spiral"     ? AlienStyle::Spiral
+                      : al == "tendrils" ? AlienStyle::Tendrils
+                      : al == "mushroom" ? AlienStyle::Mushroom
+                                         : AlienStyle::Pods;
+            t.fruit = tj->value("fruit", t.fruit);
             t.height = tj->value("height", t.height);
             t.crownWidth = tj->value("crownWidth", t.crownWidth);
             t.trunkDiameter = tj->value("trunkDiameter", t.trunkDiameter);

@@ -25,7 +25,7 @@ section; move an item to the roadmap when it's picked up.
 - Roof coverings: tiles, slates, shingles, thatch, corrugated metal (like the wall materials: real sizes,
   checked against the smallest detail).
 - Walls and fences (S9: done): gates (a field gate, a castle gate) and gaps in a line; a wall walk on a curtain
-  wall; hedges; curved runs; more fences (palisade, ranch, iron railings, hurdles); walls in logs (a palisade).
+  wall; (hedges: done, S10); curved runs; more fences (palisade, ranch, iron railings, hurdles); walls in logs (a palisade).
 - More wall materials: timber framing, plaster or render, concrete block. (Rough-hewn stone and fieldstone: done, S7.)
 - Damage and weathering: broken wall tops, missing bricks, battle damage (for ruins and wargaming).
 - Changing a building rotated in Forge3D: the preview while changing it doesn't follow the rotation yet.
@@ -33,8 +33,8 @@ section; move an item to the roadmap when it's picked up.
 
 ## Scenery in general
 
-- **More tree types:** willow, birch, cypress, fruit trees, bushes and hedges, and **alien** trees (strange
-  shapes and growths for sci-fi and fantasy worlds).
+- More trees (S10: willow, birch, cypress, fruit, bush, alien in four styles, hedges — done): oak, pine, palm
+  varieties, bamboo, cactus; more alien styles (crystal trees, coral, eyes on stalks); fruit in its own colour.
 - Trees: trunk and foliage as two shapes (two colours), a peg or base under one.
 - Terrain: rivers and water, trenches and shell-scarred battlefields, ground textures (grass, gravel, cobbles,
   mud), terrain pieces that join (matching edges and pegs), a building or rock set onto the ground.

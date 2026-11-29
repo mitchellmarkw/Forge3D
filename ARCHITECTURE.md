@@ -2164,6 +2164,11 @@ and sharp across edges.
   ellipsoid (a warp, so branches still meet their clumps). Branches are thickened to `thinnest` (2.5 x smallest,
   at least 0.8 mm). Roots flare from the foot below Z = 0; the union (`merged`) is trimmed at Z = 0. `quick` skips
   the union (overlapping parts, for the preview) and uses coarser spheres.
+- More kinds (slice 120, file format 64): willow (arching branches, hanging bead strands), birch, cypress (a
+  column of clumps), fruit (a broadleaf-like crown; fruit balls placed after `fit` on the clumps' outer lower
+  sides, kept only where no other clump swallows them), bush (stems from the ground, no roots, a rounded crown),
+  and alien in four `AlienStyle`s (pods, spiral discs, tendrils with beads, giant mushroom), built from the same
+  segments and clumps.
 - Scenery: `TreePanel` (sizes a new tree, or another kind, to fit the printer) and a tree mode beside the others.
 
 ## Building shapes (slice 115, Forge3D 0.123.0, Scenery 0.6.0)
@@ -2226,5 +2231,8 @@ and sharp across edges.
   swept in and out round the stakes, alternate rods opposite), a chain-link mesh (two sets of slanting strips cut
   to the panel), or barbed strands with crossed barbs; an optional base strip. Thin parts thickened to
   `thinnest` (2.5 x smallest, 0.8 mm at least). The union's trimmed at Z = 0; `quick` doesn't join.
+- Hedge (slice 120): a level set of the distance to the line as a rounded box (width, height), with fbm noise on
+  it, light when clipped and heavier when wild; `boundary::colour` gives a kind's colour to the made body and
+  the preview alike.
 - Scenery: `BoundaryPanel` and a boundary mode: with Adding Points down, clicks on the plate (`onPlate`) put
   points; otherwise a click picks a point's post (`pickedPoint`), a drag moves it, Delete removes it.

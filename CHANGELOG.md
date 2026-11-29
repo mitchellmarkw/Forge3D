@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.128.0 Beta — Slice 120: opens Scenery's new trees and hedges (2026-11-29)
+
+- Forge3D opens Scenery 0.10's willow, birch, cypress, fruit, bush and alien trees, and its hedges.
+- File format 64 (the new tree kinds, an alien tree's style, a fruit tree's fruit; the hedge kind, clipped or wild).
+
 ## 0.127.0 Beta — Slice 119: opens Scenery's walls and fences (2026-11-28)
 
 - Forge3D opens models with walls and fences made in Forge3D Scenery (0.9).

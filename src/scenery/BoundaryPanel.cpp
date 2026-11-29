@@ -76,9 +76,9 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
 
     m_kind = new QComboBox;
     for (BoundaryKind k : {BoundaryKind::Wall, BoundaryKind::Picket, BoundaryKind::PostRail, BoundaryKind::Wattle,
-                           BoundaryKind::ChainLink, BoundaryKind::BarbedWire})
+                           BoundaryKind::ChainLink, BoundaryKind::BarbedWire, BoundaryKind::Hedge})
         m_kind->addItem(tr(boundary::title(k)));
-    m_kind->setToolTip(tr("A wall in brick or stone, or a fence"));
+    m_kind->setToolTip(tr("A wall in brick or stone, a fence, or a hedge"));
     layout->addLayout(labelled(tr("Kind:"), m_kind));
     auto* top = new QFormLayout;
     m_height = spin(200, 30000, 0, 100, real, tr("How high it stands (a wall: to its top, under any coping or battlements)"));
@@ -167,6 +167,17 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
     fence->addWidget(m_base);
     layout->addWidget(m_fence);
 
+    // A hedge's.
+    m_hedge = new QGroupBox(tr("Hedge"));
+    auto* hedge = new QVBoxLayout(m_hedge);
+    auto* hedgeForm = new QFormLayout;
+    m_hedgeWidth = spin(150, 10000, 0, 50, real, tr("How thick the hedge is"));
+    hedgeForm->addRow(tr("Width:"), m_hedgeWidth);
+    hedge->addLayout(hedgeForm);
+    m_clipped = new QCheckBox(tr("Clipped neat (untick: grown wild)"));
+    hedge->addWidget(m_clipped);
+    layout->addWidget(m_hedge);
+
     auto* printForm = new QFormLayout;
     m_smallest = spin(0.05, 2.0, 2, 0.05, tr(" mm"), tr("The finest detail your printer makes: thinner parts are thickened"));
     printForm->addRow(tr("Smallest detail:"), m_smallest);
@@ -200,6 +211,8 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
                               m_merlon, m_crenel, m_postSpacing, m_smallest})
         connect(b, &QDoubleSpinBox::valueChanged, this, changedHere);
     connect(m_rails, &QSpinBox::valueChanged, this, changedHere);
+    connect(m_hedgeWidth, &QDoubleSpinBox::valueChanged, this, changedHere);
+    connect(m_clipped, &QCheckBox::toggled, this, changedHere);
     for (QCheckBox* c : {m_closed, m_mortar, m_piers, m_coping, m_battlements, m_base})
         connect(c, &QCheckBox::toggled, this, changedHere);
     connect(m_kind, &QComboBox::currentIndexChanged, this, [this](int i) {
@@ -317,6 +330,8 @@ void BoundaryPanel::load()
             mi = i;
     m_material->setCurrentIndex(mi);
     m_thickness->setValue(m_spec.thickness);
+    m_hedgeWidth->setValue(m_spec.thickness);
+    m_clipped->setChecked(m_spec.clipped);
     m_unitLength->setValue(m_spec.unitLength);
     m_unitHeight->setValue(m_spec.unitHeight);
     m_mortar->setChecked(m_spec.mortar);
@@ -341,7 +356,8 @@ void BoundaryPanel::readFields()
     m_spec.height = m_height->value();
     m_spec.closed = m_closed->isChecked();
     m_spec.material = kMaterials[std::clamp(m_material->currentIndex(), 0, 3)];
-    m_spec.thickness = m_thickness->value();
+    m_spec.thickness = m_spec.kind == BoundaryKind::Hedge ? m_hedgeWidth->value() : m_thickness->value();
+    m_spec.clipped = m_clipped->isChecked();
     m_spec.unitLength = m_unitLength->value();
     m_spec.unitHeight = m_spec.material == WallMaterial::Fieldstone ? m_spec.unitLength : m_unitHeight->value();
     m_spec.mortar = m_mortar->isChecked();
@@ -363,8 +379,10 @@ void BoundaryPanel::readFields()
 void BoundaryPanel::showKind()
 {
     const bool wall = m_spec.kind == BoundaryKind::Wall;
+    const bool hedgeKind = m_spec.kind == BoundaryKind::Hedge;
     m_wall->setVisible(wall);
-    m_fence->setVisible(!wall);
+    m_fence->setVisible(!wall && !hedgeKind);
+    m_hedge->setVisible(hedgeKind);
     const bool field = m_spec.material == WallMaterial::Fieldstone;
     m_unitLengthLabel->setText(m_spec.material == WallMaterial::Brick ? tr("Brick length:")
                                : field                                  ? tr("Stone size (average):")

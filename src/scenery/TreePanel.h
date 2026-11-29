@@ -41,6 +41,9 @@ private:
     bool m_loading = false;
     QLabel* m_title = nullptr;
     QComboBox* m_kind = nullptr;
+    QWidget* m_alienRow = nullptr;
+    QComboBox* m_alien = nullptr;
+    QCheckBox* m_fruit = nullptr;
     QDoubleSpinBox* m_height = nullptr;
     QDoubleSpinBox* m_crown = nullptr;
     QDoubleSpinBox* m_trunk = nullptr;
