@@ -2217,6 +2217,15 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Stone corners (Scenery 0.12.1)
+
+- Rough-hewn stone and fieldstone faces (`faceSkin` height fields) run past an outside corner by `1.5·relief +
+  recess`, then `mitred` trims each to its side of the corner's diagonal. `quoined` wraps the face's height
+  function: within a quoin's length of a corner, courses of the unit height with long and short stones by turns
+  (the parity flipped between a face's start and end, so the next face's alternates). The stones are domed only
+  at their joints, so both faces have the same profile on the mitre. Roughness fades in away from the arris.
+- `cornerUnderTower`: no `cornerMarker` and no `pickedCorner` for a corner a tower stands over.
+
 ## Openings on towers (slice 122, Forge3D 0.130.0, Scenery 0.12.0)
 
 - No new list: `BuildingOpening::wall` from `kTowerWall` (1000) up means tower (wall − 1000), and `along` is
