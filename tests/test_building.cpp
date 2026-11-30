@@ -710,3 +710,111 @@ TEST_CASE("Buildings: no corner post where a tower stands", "[building]")
     CHECK_FALSE(building::pickedCorner(s, {c[2][0] * k, c[2][1] * k, 1000}, {0, 0, -1}).has_value());
     CHECK(building::pickedCorner(s, {c[0][0] * k, c[0][1] * k, 1000}, {0, 0, -1}) == std::optional<std::size_t>(0));
 }
+
+TEST_CASE("Buildings: gateways, passages, portcullises and the gatehouse", "[building]")
+{
+    BuildingSpec s = building::defaults(WallMaterial::Stone);
+    s.roof = RoofKind::None;
+    s.width = 8000;
+    s.depth = 6000;
+    s.height = 6000;
+    int front = 0;
+    for (int w = 0; w < 4; ++w)
+        if (building::wallName(s, w) == "front")
+            front = w;
+    const double frontLength = building::face(s, front).length * s.scale;
+    BuildingOpening g = building::openingAt(s, OpeningKind::Gateway, {front, frontLength / 2, 1000});
+    CHECK(g.kind == OpeningKind::Gateway);
+    CHECK(g.bottom == 0);
+    CHECK(g.width == 3000);
+    CHECK(g.arch == ArchShape::Round);
+    CHECK(g.voussoirs);
+    CHECK(building::fromFloor(g.kind));
+    const auto wallsWith = [&](std::vector<BuildingOpening> os) {
+        BuildingSpec t = s;
+        t.openings = std::move(os);
+        return building::make(t, true);
+    };
+    const double none = volumeOf(building::make(s, true).walls);
+    const double gate = volumeOf(wallsWith({g}).walls);
+    CHECK(gate < none);
+    // Right through: the passage's walls and vault add more than the far wall's hole takes.
+    BuildingOpening through = g;
+    through.passage = true;
+    const double tunnel = volumeOf(wallsWith({through}).walls);
+    CHECK(tunnel > gate);
+    // Fixed portcullises add bars; lowered more than raised.
+    BuildingOpening down = g, up = g, apart = g;
+    down.portcullis = Portcullis::Lowered;
+    up.portcullis = Portcullis::Raised;
+    apart.portcullis = Portcullis::Separate;
+    const double vDown = volumeOf(wallsWith({down}).walls), vUp = volumeOf(wallsWith({up}).walls);
+    CHECK(vDown > gate);
+    CHECK(vUp > gate);
+    CHECK(vDown > vUp);
+    CHECK(wallsWith({down}).pieces.empty());
+    // Its own piece: in its slot (cut up through the wall's top), apart from the walls.
+    const auto made = wallsWith({apart});
+    REQUIRE(made.pieces.size() == 1);
+    CHECK(made.pieces[0].first == "portcullis");
+    CHECK(volumeOf(made.pieces[0].second) > 0);
+    CHECK(volumeOf(made.walls) < gate);  // the slot
+    {
+        const Bounds pb = boundsOf(made.pieces[0].second);
+        CHECK(pb.min[2] >= -0.01f);
+        CHECK(pb.max[2] <= float(s.height / s.scale + 0.01));
+    }
+    // A squat building: the gateway kept below its top.
+    BuildingSpec low = s;
+    low.height = 3000;
+    CHECK(building::keptIn(low, g).height <= 3000 - 400 + 1e-9);
+
+    // The gatehouse: a gateway through it, portcullis down, two towers at the front.
+    const BuildingSpec gh = building::gatehouse(building::defaults(WallMaterial::Brick));
+    CHECK(gh.material == WallMaterial::Stone);
+    REQUIRE(gh.openings.size() == 1);
+    CHECK(gh.openings[0].kind == OpeningKind::Gateway);
+    CHECK(gh.openings[0].passage);
+    CHECK(gh.openings[0].portcullis == Portcullis::Lowered);
+    CHECK(building::wallName(gh, gh.openings[0].wall) == "front");
+    REQUIRE(gh.towers.size() == 2);
+    CHECK(gh.towers[0].y < 0);
+    CHECK(gh.towers[1].y < 0);
+    CHECK(gh.battlements);
+    CHECK(volumeOf(building::make(gh, true).walls) > 0);
+
+    // Saved and read back; changed with its portcullis piece kept, then taken away.
+    BuildingSpec t = s;
+    t.openings = {through};
+    t.openings[0].portcullis = Portcullis::Separate;
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId id = building::add(stack, doc, t, "Gate", 0, 0);
+    const auto piecesOf = [&] {
+        std::vector<ObjectId> out;
+        for (ObjectId o : doc.topLevelIds())
+            if (doc.find(o)->roofOf == id)
+                out.push_back(o);
+        return out;
+    };
+    REQUIRE(piecesOf().size() == 1);
+    const ObjectId portcullis = piecesOf()[0];
+    CHECK(doc.find(portcullis)->name == "Gate portcullis");
+    const auto path = std::filesystem::temp_directory_path() / "forge_gateway.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    REQUIRE(other.find(id));
+    CHECK(other.find(id)->building->openings == doc.find(id)->building->openings);
+    CHECK(other.find(portcullis)->roofOf == id);
+    t.openings[0].width = 2500;
+    building::update(stack, doc, id, t);
+    REQUIRE(piecesOf().size() == 1);
+    CHECK(piecesOf()[0] == portcullis);  // the same piece, changed
+    t.openings[0].portcullis = Portcullis::Lowered;
+    building::update(stack, doc, id, t);
+    CHECK(piecesOf().empty());
+    stack.undo();
+    CHECK(piecesOf().size() == 1);
+}

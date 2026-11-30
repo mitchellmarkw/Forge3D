@@ -17,7 +17,12 @@ enum class WallMaterial { Brick, Stone, Logs, Planks, RoughStone, Fieldstone };
 enum class RoofKind { None, Flat, Gable, Hip };
 // Slits (slice 121): an arrow slit, or a cross slit (a cross bar through it); narrow outside,
 // splayed wide inside.
-enum class OpeningKind { Door, Window, ArrowSlit, CrossSlit };
+// A gateway (slice 124): a big passage from the ground, no frame or door; maybe tunnelled
+// right through to the far wall, maybe with a portcullis.
+enum class OpeningKind { Door, Window, ArrowSlit, CrossSlit, Gateway };
+// A gateway's portcullis: none; fixed raised (its spiked bottom showing) or lowered; or its
+// own piece, sliding in a slot up through the wall's top.
+enum class Portcullis { None, Raised, Lowered, Separate };
 // An opening's top (slice 121): flat (a lintel), a round (semicircular) arch, a pointed (Gothic,
 // equilateral) arch or a segmental (shallow) arch. Its height is to the top of the arch.
 enum class ArchShape { Flat, Round, Pointed, Segmental };
@@ -56,6 +61,9 @@ struct BuildingOpening {
     double height = 1200.0;
     ArchShape arch = ArchShape::Flat;
     bool voussoirs = false;  // wedge stones fanned round the top, a keystone in the middle
+    // A gateway's (slice 124).
+    bool passage = false;  // tunnelled through to the wall opposite
+    Portcullis portcullis = Portcullis::None;
     bool operator==(const BuildingOpening&) const = default;
 };
 

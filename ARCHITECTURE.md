@@ -2217,6 +2217,21 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Gateways (slice 124, Forge3D 0.131.0, Scenery 0.13.0)
+
+- `OpeningKind::Gateway` (`fromFloor`, like a door): a hole of its arch's shape, no frame or leaf, voussoirs by
+  default. `passage`: from the opening's middle, the nearest wall face looking back at it (more than 1.5 walls
+  away, the ray within its length) gives D; a vault of the arch grown by the wall's thickness runs from −D + T/2
+  to −T/2 (trimmed at the roof's level), and the hole goes through to −D.
+- `Portcullis`: a grid of spiked vertical bars and cross bars at 0.35 of the wall in. Fixed: intersected with the
+  opening grown by a lip into the jambs and arch (raised: lifted until about a quarter shows), merged into the
+  walls. Separate: a slot (lip + 0.25 mm clearance) cut up through the wall's top after the fittings
+  (`lateHoles`); the grid, with a top rail, becomes `Made::pieces` ("portcullis").
+- `Made::pieces` become bodies named "<name> <role>", linked by `roofOf` like the roof. `update` matches old pieces
+  to new by the role (the name's last word), changes those, adds new ones and removes the rest.
+- `gatehouse()` builds the preset spec. Scenery shows pieces in the preview and hides a building's pieces while
+  it's being changed.
+
 ## Stone corners (Scenery 0.12.1)
 
 - Rough-hewn stone and fieldstone faces (`faceSkin` height fields) run past an outside corner by `1.5·relief +

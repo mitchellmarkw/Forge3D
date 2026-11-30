@@ -281,9 +281,9 @@ json bodyToJson(const Body& b)
         json openings = json::array();
         for (const auto& o : s.openings)
         {
-            static const char* kinds[] = {"door", "window", "arrowSlit", "crossSlit"};
+            static const char* kinds[] = {"door", "window", "arrowSlit", "crossSlit", "gateway"};
             static const char* arches[] = {"flat", "round", "pointed", "segmental"};
-            json oj{{"kind", kinds[std::clamp(int(o.kind), 0, 3)]},
+            json oj{{"kind", kinds[std::clamp(int(o.kind), 0, 4)]},
                     {"along", o.along},
                     {"bottom", o.bottom},
                     {"width", o.width},
@@ -292,6 +292,12 @@ json bodyToJson(const Body& b)
                 oj["arch"] = arches[std::clamp(int(o.arch), 0, 3)];
             if (o.voussoirs)
                 oj["voussoirs"] = true;
+            if (o.passage)
+                oj["passage"] = true;
+            if (o.portcullis != Portcullis::None) {
+                static const char* gates[] = {"none", "raised", "lowered", "separate"};
+                oj["portcullis"] = gates[std::clamp(int(o.portcullis), 0, 3)];
+            }
             if (building::onTower(o))
                 oj["tower"] = o.wall - building::kTowerWall;
             else
@@ -852,6 +858,7 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     o.kind = kind == "door"        ? OpeningKind::Door
                              : kind == "arrowSlit" ? OpeningKind::ArrowSlit
                              : kind == "crossSlit" ? OpeningKind::CrossSlit
+                             : kind == "gateway"   ? OpeningKind::Gateway
                                                    : OpeningKind::Window;
                     const std::string arch = oj.value("arch", std::string("flat"));
                     o.arch = arch == "round"       ? ArchShape::Round
@@ -859,6 +866,12 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                              : arch == "segmental" ? ArchShape::Segmental
                                                    : ArchShape::Flat;
                     o.voussoirs = oj.value("voussoirs", false);
+                    o.passage = oj.value("passage", false);
+                    const std::string gate = oj.value("portcullis", std::string("none"));
+                    o.portcullis = gate == "raised"     ? Portcullis::Raised
+                                   : gate == "lowered"  ? Portcullis::Lowered
+                                   : gate == "separate" ? Portcullis::Separate
+                                                        : Portcullis::None;
                     o.wall = oj.contains("tower") ? building::kTowerWall + oj.value("tower", 0) : oj.value("wall", 0);
                     o.along = oj.value("along", o.along);
                     o.bottom = oj.value("bottom", o.bottom);

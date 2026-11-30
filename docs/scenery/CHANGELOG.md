@@ -1,5 +1,19 @@
 # Forge3D Scenery changelog
 
+## 0.13.0 Beta — Gateways, portcullises and gatehouses (2026-11-30)
+
+- **Add Gateway**: a big way in from the ground (3000 mm wide to start, round-arched with arch stones), on a
+  building's wall. Kind: Gateway on any opening too.
+- **Passage right through** (a tick box): a vaulted passage straight through the building to the wall
+  opposite, which it opens too. Into a courtyard it's just the gateway.
+- **Portcullis**: none; **raised** or **lowered**, fixed in the gateway (spiked bars, held in the jambs and
+  under the arch); or **its own piece** in a slot cut up through the wall's top, to drop in and slide up and down
+  after printing. It's added as "<name> portcullis" beside the building, and goes with it when it's changed.
+- **Make a Gatehouse**: starts the building again as a gatehouse: a 6 x 5 m stone block, 4.5 m high, with
+  battlements, a gateway right through it (portcullis lowered) and round towers at its front corners. Change
+  any of it after.
+- A building can have pieces of its own besides its roof (the portcullis now; a drawbridge next).
+
 ## 0.12.1 Beta — Stone corners; no corner post through a tower (2026-11-30)
 
 - **Rough-hewn stone and fieldstone corners are stone now.** Each wall's stone face used to end in a flat cut

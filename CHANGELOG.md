@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.131.0 Beta — Slice 124: opens Scenery's gateways and gatehouses (2026-11-30)
+
+- Forge3D opens Scenery 0.13's buildings with gateways, passages and portcullises, and their separate portcullis
+  pieces.
+- File format 67 (the "gateway" kind, "passage", "portcullis"; separate pieces linked to their building by
+  "roofOf", like its roof).
+
 ## 0.130.0 Beta — Slice 122: opens Scenery's towers with doors and windows (2026-11-30)
 
 - Forge3D opens Scenery 0.12's buildings with doors, windows and slits on their towers.
