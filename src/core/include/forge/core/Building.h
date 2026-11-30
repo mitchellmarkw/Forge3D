@@ -53,6 +53,12 @@ const char* title(TowerShape t);
 const char* title(TowerTop t);
 const char* title(OpeningKind k);  // "Door", "Window", "Arrow slit", "Cross slit"
 const char* title(ArchShape a);    // "Flat (lintel)", "Round arch"...
+const char* title(Portcullis p);   // "None", "Raised (fixed)"...
+// Doors and gateways stand on the floor; the rest have a bottom of their own.
+inline bool fromFloor(OpeningKind k) { return k == OpeningKind::Door || k == OpeningKind::Gateway; }
+// A gatehouse (slice 124), at this one's scale and material: a 6 x 5 m block 4.5 m high, a gateway
+// through it front to back (round-arched, portcullis down) and round towers at its front corners.
+BuildingSpec gatehouse(const BuildingSpec& from);
 // How high its arch rises above the springing line (real mm), for its width and height.
 double archRise(const BuildingOpening& o);
 // A tower for this building at (x, y) real mm: sized to it, and snapped (see snapTower).
@@ -88,6 +94,8 @@ void check(const BuildingSpec& s);
 struct Made {
     Mesh walls;
     Mesh roof;  // empty: no roof, or it's in the walls
+    // Other pieces printed on their own (slice 124): ("portcullis", its mesh)...
+    std::vector<std::pair<std::string, Mesh>> pieces;
     std::vector<std::string> notes;
 };
 // `quick`: plain walls (no bricks, logs or planks), for a preview while dragging.

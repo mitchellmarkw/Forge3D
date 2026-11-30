@@ -19,9 +19,11 @@ section; move an item to the roadmap when it's picked up.
     doors and windows (now recesses into a solid tower); floors inside at storey heights, stairs or ladders.
     Openings then go right through, and slits get their inside embrasures. They must still print: an
     open top, or the floors bridged or printed separately.
-  - **Drawbridges:** a gateway in a wall or gatehouse with a lowering bridge, its chains or beams; a
-    portcullis. Asked for: **both** a separate bridge on a pin hinge (raised and lowered after printing) and a
-    fixed one printed down or up, picked per drawbridge.
+  - (Gateways, passages, portcullises and Make a Gatehouse: done, S13.)
+  - **Drawbridges** (S14, planned): fixed down or up, or a separate bridge to raise and lower after printing,
+    held on by your choice of a hole for filament or wire as the pin, a printed pin, or snap-in pegs; chains as
+    eyes and holes for real chain or thread, modelled links (fixed bridges), or none. Then gateways in
+    free-standing walls (S15).
   - **Other castle and medieval architecture:** gatehouses with a passage and flanking towers, curtain walls
     between towers, a keep, buttresses, machicolations and overhanging hoardings, a moat edge, wall walks
     and stairs, timber-framed (half-timbered) houses with jettied upper storeys, a well, a chapel's pointed

@@ -100,6 +100,10 @@ private:
     QPushButton* m_addDoor = nullptr;
     QPushButton* m_addWindow = nullptr;
     QPushButton* m_addSlit = nullptr;
+    QPushButton* m_addGateway = nullptr;
+    QCheckBox* m_passage = nullptr;
+    QWidget* m_portcullisRow = nullptr;
+    QComboBox* m_portcullis = nullptr;
     QComboBox* m_openKind = nullptr;
     QComboBox* m_arch = nullptr;
     QCheckBox* m_voussoirs = nullptr;

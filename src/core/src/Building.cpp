@@ -579,6 +579,53 @@ BuildingSpec kept(BuildingSpec s)
     return s;
 }
 
+BuildingSpec gatehouse(const BuildingSpec& from)
+{
+    BuildingSpec s = from;
+    if (s.material == WallMaterial::Brick || s.material == WallMaterial::Logs || s.material == WallMaterial::Planks)
+        s = defaults(WallMaterial::Stone, s);  // a stone gatehouse, unless it's stone of some kind already
+    s.scale = from.scale;
+    s.seed = from.seed;
+    s.smallest = from.smallest;
+    s.shape = BuildingShape::Rectangle;
+    s.width = 6000;
+    s.depth = 5000;
+    s.height = 4500;
+    s.roof = RoofKind::None;
+    s.battlements = true;
+    s.openings.clear();
+    s.towers.clear();
+    // The gateway on the front wall, through to the back.
+    int front = 0;
+    for (int w = 0; w < wallCount(s); ++w)
+        if (wallName(s, w) == "front")
+            front = w;
+    BuildingOpening g;
+    g.kind = OpeningKind::Gateway;
+    g.wall = front;
+    g.along = face(s, front).length * s.scale / 2;
+    g.bottom = 0;
+    g.width = 2800;
+    g.height = 3600;
+    g.arch = ArchShape::Round;
+    g.voussoirs = true;
+    g.passage = true;
+    g.portcullis = Portcullis::Lowered;
+    s.openings.push_back(keptIn(s, g));
+    // Round towers at the front corners, taller than the walls.
+    for (double x : {-s.width / 2, s.width / 2}) {
+        BuildingTower t = tower(s, TowerShape::Round, x, -s.depth / 2);
+        t.size = 3000;
+        t.height = 6500;
+        t.top = TowerTop::Battlements;
+        const auto at = snapTower(s, t.size, x, -s.depth / 2);
+        t.x = at[0];
+        t.y = at[1];
+        s.towers.push_back(t);
+    }
+    return s;
+}
+
 std::string placeName(const BuildingSpec& s, int wall)
 {
     if (wall >= kTowerWall)
@@ -622,6 +669,17 @@ const char* title(TowerShape t)
     return t == TowerShape::Square ? "Square" : "Round";
 }
 
+const char* title(Portcullis p)
+{
+    switch (p) {
+    case Portcullis::None: return "None";
+    case Portcullis::Raised: return "Raised (fixed)";
+    case Portcullis::Lowered: return "Lowered (fixed)";
+    case Portcullis::Separate: return "Its own piece (slides in a slot)";
+    }
+    return "";
+}
+
 const char* title(OpeningKind k)
 {
     switch (k) {
@@ -629,6 +687,7 @@ const char* title(OpeningKind k)
     case OpeningKind::Window: return "Window";
     case OpeningKind::ArrowSlit: return "Arrow slit";
     case OpeningKind::CrossSlit: return "Cross slit";
+    case OpeningKind::Gateway: return "Gateway";
     }
     return "";
 }
@@ -1128,9 +1187,9 @@ BuildingOpening keptIn(const BuildingSpec& s, BuildingOpening o)
         o.width = std::clamp(o.width, 100.0, std::max(100.0, length - 2 * margin));
         o.along = std::clamp(o.along, margin + o.width / 2, std::max(margin + o.width / 2, length - margin - o.width / 2));
     }
-    if (o.kind == OpeningKind::Door) {
+    if (fromFloor(o.kind)) {
         o.bottom = 0;
-        o.height = std::clamp(o.height, 100.0, std::max(100.0, top - 150.0));
+        o.height = std::clamp(o.height, 100.0, std::max(100.0, top - (o.kind == OpeningKind::Gateway ? 400.0 : 150.0)));
     } else {
         o.height = std::clamp(o.height, 100.0, std::max(100.0, top - 300.0));
         o.bottom = std::clamp(o.bottom, 150.0, std::max(150.0, top - o.height - 150.0));
@@ -1146,6 +1205,10 @@ BuildingOpening openingAt(const BuildingSpec& s, OpeningKind kind, const Spot& s
     o.along = spot.along;
     if (kind == OpeningKind::Door) {
         o.width = 900, o.height = 2000, o.bottom = 0;
+    } else if (kind == OpeningKind::Gateway) {
+        o.width = 3000, o.height = std::min(4000.0, std::max(1500.0, s.height - 800.0)), o.bottom = 0;
+        o.arch = ArchShape::Round;
+        o.voussoirs = true;
     } else if (kind == OpeningKind::ArrowSlit || kind == OpeningKind::CrossSlit) {
         o.width = 120, o.height = 1500;
         o.bottom = spot.up - o.height / 2;
@@ -1728,6 +1791,7 @@ Made make(const BuildingSpec& s, bool quick)
     // Doors and windows: cut through, then their frames (and a window's sill and bars, a
     // door's leaf) on the outside.
     std::vector<MeshSolid> holes, fittings;
+    std::vector<MeshSolid> lateHoles, portcullises;  // cut after the fittings (a portcullis's slot); pieces
     const double fw = std::max(70.0 * k, 1.5 * sm), fp = std::max(30.0 * k, sm) + faceOut;
     const double inside = T;
     for (const BuildingOpening& raw : s.openings) {
@@ -1774,7 +1838,78 @@ Made make(const BuildingSpec& s, bool quick)
         std::vector<MeshSolid> frames, sills, stones;
         // The stones' line: round the frame's outside (a slit has none: round the slit).
         std::vector<std::array<double, 2>> stoneLine;
-        if (slit) {
+        if (o.kind == OpeningKind::Gateway) {
+            // A gateway (slice 124): a big arch through, no frame or door.
+            stoneLine = archTop(o.arch, a0, a1, spring, rise);
+            double D = 0;  // how far through to the far wall's outside, if it's tunnelled
+            if (o.passage && !tg) {
+                const V3 along{f.along[0], f.along[1], f.along[2]}, out{f.out[0], f.out[1], f.out[2]};
+                const V3 P = add(V3{f.start[0], f.start[1], b + h / 2}, mul(along, c));
+                double best = 1e300;
+                for (const Wall& wl : wallList) {
+                    const V3 go{wl.f.out[0], wl.f.out[1], wl.f.out[2]};
+                    const double facing = -dot(out, go);
+                    if (facing < 0.99)
+                        continue;  // not facing back at it
+                    const V3 rel{wl.f.start[0] - P[0], wl.f.start[1] - P[1], 0};
+                    const double t = dot(rel, go) / facing;
+                    if (t <= 1.5 * in || t >= best)
+                        continue;
+                    const V3 hit = add(P, mul(out, -t));
+                    const double a = dot(V3{hit[0] - wl.f.start[0], hit[1] - wl.f.start[1], 0}, V3{wl.f.along[0], wl.f.along[1], 0});
+                    if (a < -0.01 || a > wl.f.length + 0.01)
+                        continue;
+                    best = t;
+                }
+                if (best < 1e299)
+                    D = best;
+            }
+            holes.push_back(faceShape(f, shape, (D > 0 ? -D : -in) - 1.0, fp2 + 1.0));
+            if (D > 0) {
+                // The passage's walls and vault, from this wall's inside to the far wall's.
+                const double topOf = o.arch == ArchShape::Flat ? 0.0 : rise + in;
+                std::vector<std::array<double, 2>> outer =
+                    o.arch == ArchShape::Flat ? std::vector<std::array<double, 2>>{{a0 - in, b}, {a1 + in, b}, {a1 + in, b + h + in}, {a0 - in, b + h + in}}
+                                              : archOutline(o.arch, a0 - in, a1 + in, b, spring, topOf);
+                fittings.push_back(meshkernel::trimmed(
+                    meshkernel::subtracted(faceShape(f, outer, -D + 0.5 * in, -0.5 * in), {faceShape(f, shape, -D - 1.0, fp2 + 1.0)}),
+                    {0, 0, roofLevel}, {0, 0, -1}));
+            }
+            if (o.portcullis != Portcullis::None) {
+                // A grid of bars, spiked at the foot, in a plane a third of the way into the wall.
+                const double pb = std::max(80.0 * k, 2 * sm), gs = std::max(350.0 * k, 3 * pb), tip = 1.2 * pb;
+                const double sd = -0.35 * in, lip = std::min(0.25 * in, std::max(100.0 * k, 2 * sm)), cl = 0.25;
+                const auto grid = [&](double xl, double xr, double yb, double yt, bool rail) {
+                    std::vector<MeshSolid> bars;
+                    const int nv = std::max(2, int(std::lround((xr - xl) / gs)) + 1);
+                    for (int i = 0; i < nv; ++i) {
+                        const double x = xl + pb / 2 + i * (xr - xl - pb) / (nv - 1);
+                        bars.push_back(faceShape(f, {{x - pb / 2, yb + tip}, {x, yb}, {x + pb / 2, yb + tip}, {x + pb / 2, yt}, {x - pb / 2, yt}},
+                                                 sd - pb / 2, sd + pb / 2));
+                    }
+                    for (double y = yb + tip + gs * 0.6; y + pb / 2 < yt; y += gs)
+                        bars.push_back(faceShape(f, {{xl, y - pb / 2}, {xr, y - pb / 2}, {xr, y + pb / 2}, {xl, y + pb / 2}}, sd - pb / 2, sd + pb / 2));
+                    if (rail)
+                        bars.push_back(faceShape(f, {{xl, yt - 1.5 * pb}, {xr, yt - 1.5 * pb}, {xr, yt}, {xl, yt}}, sd - pb / 2, sd + pb / 2));
+                    return meshkernel::merged(bars);
+                };
+                const double crown = spring + rise;
+                if (o.portcullis == Portcullis::Separate) {
+                    // Its slot: up through the wall's top, a little wider and thicker than it.
+                    lateHoles.push_back(faceShape(f, {{a0 - lip - cl, b - 1.0}, {a1 + lip + cl, b - 1.0}, {a1 + lip + cl, H + 1.0}, {a0 - lip - cl, H + 1.0}},
+                                                  sd - pb / 2 - cl, sd + pb / 2 + cl));
+                    portcullises.push_back(grid(a0 - lip, a1 + lip, b, std::min(H - sm, crown + lip + gs), true));
+                } else {
+                    // Fixed: held in the jambs and under the arch, raised or lowered.
+                    std::vector<std::array<double, 2>> grown =
+                        o.arch == ArchShape::Flat ? std::vector<std::array<double, 2>>{{a0 - lip, b}, {a1 + lip, b}, {a1 + lip, b + h + lip}, {a0 - lip, b + h + lip}}
+                                                  : archOutline(o.arch, a0 - lip, a1 + lip, b, spring, rise + lip);
+                    const double lift = o.portcullis == Portcullis::Raised ? std::max(0.0, crown - b - std::max(1.5 * gs, 0.25 * h)) : 0.0;
+                    fittings.push_back(meshkernel::intersected({grid(a0 - lip, a1 + lip, b + lift, crown + lip + lift, false),
+                                                                faceShape(f, grown, sd - pb, sd + pb)}));
+                }
+            }
+        } else if (slit) {
             // Narrow outside; inside, a wide embrasure (splayed in a step) to shoot from. Not in
             // a tower: it's solid, so the slit is a recess.
             const double cut = tg ? -in - 1.0 : -0.4 * in;
@@ -1903,6 +2038,10 @@ Made make(const BuildingSpec& s, bool quick)
             all.push_back(std::move(f));
         walls = meshkernel::merged(all);
     }
+    if (!lateHoles.empty())
+        walls = meshkernel::subtracted(walls, {meshkernel::together(lateHoles)});
+    if (!portcullises.empty())
+        made.pieces.push_back({"portcullis", meshOf(meshkernel::merged(portcullises))});
 
     // The roof, on the walls' top (inside the parapet, with battlements).
     std::vector<MeshSolid> roofParts;
@@ -1998,6 +2137,15 @@ std::vector<Body> bodies(const BuildingSpec& spec, const Made& made, const std::
         roof.placement.y += y;
         out.push_back(std::move(roof));
     }
+    for (const auto& [role, mesh] : made.pieces) {
+        if (mesh.indices.empty())
+            continue;
+        Body piece = hinge::pieceBody(mesh, name + " " + role);
+        piece.colour = 0x5A4632;  // oak and iron
+        piece.placement.x += x;
+        piece.placement.y += y;
+        out.push_back(std::move(piece));
+    }
     return out;
 }
 
@@ -2035,10 +2183,15 @@ void update(CommandStack& stack, Document& doc, ObjectId wallsId, BuildingSpec s
     const Made made = make(s);
     std::vector<Body> list = bodies(s, made, old->name, bx, by);
     const Body before = *old;
-    ObjectId roofId = kInvalidId;
+    // Its other pieces now (the roof, a portcullis...), each known by its name's last word.
+    std::vector<ObjectId> oldPieces;
     for (ObjectId id : doc.topLevelIds())
         if (const Body* b = doc.find(id); b && b->roofOf == wallsId)
-            roofId = id;
+            oldPieces.push_back(id);
+    const auto roleOf = [](const std::string& name) {
+        const auto sp = name.rfind(' ');
+        return sp == std::string::npos ? name : name.substr(sp + 1);
+    };
     stack.beginMacro("Change Building");
     try {
         Body after = list[0];
@@ -2050,23 +2203,30 @@ void update(CommandStack& stack, Document& doc, ObjectId wallsId, BuildingSpec s
         after.placement.rotationY = before.placement.rotationY;
         after.placement.rotationZ = before.placement.rotationZ;
         stack.execute(std::make_unique<EditBodyCommand>(before, after, "Change Building"));
-        if (list.size() > 1) {
-            Body roof = list[1];
-            roof.roofOf = wallsId;
-            roof.placement.z += before.placement.z - before.building->offset[2];
-            if (roofId != kInvalidId) {
-                const Body oldRoof = *doc.find(roofId);
-                roof.id = roofId;
-                roof.name = oldRoof.name;
-                roof.colour = oldRoof.colour;
-                stack.execute(std::make_unique<EditBodyCommand>(oldRoof, roof, "Change Building"));
+        std::vector<ObjectId> kept;
+        for (std::size_t i = 1; i < list.size(); ++i) {
+            Body piece = list[i];
+            piece.roofOf = wallsId;
+            piece.placement.z += before.placement.z - before.building->offset[2];
+            ObjectId match = kInvalidId;
+            for (ObjectId id : oldPieces)
+                if (std::find(kept.begin(), kept.end(), id) == kept.end() && roleOf(doc.find(id)->name) == roleOf(piece.name))
+                    match = id;
+            if (match != kInvalidId) {
+                const Body oldPiece = *doc.find(match);
+                piece.id = match;
+                piece.name = oldPiece.name;
+                piece.colour = oldPiece.colour;
+                kept.push_back(match);
+                stack.execute(std::make_unique<EditBodyCommand>(oldPiece, piece, "Change Building"));
             } else {
-                roof.id = doc.allocateId();
-                stack.execute(std::make_unique<AddBodyCommand>(std::move(roof)));
+                piece.id = doc.allocateId();
+                stack.execute(std::make_unique<AddBodyCommand>(std::move(piece)));
             }
-        } else if (roofId != kInvalidId) {
-            stack.execute(std::make_unique<RemoveBodyCommand>(roofId));
         }
+        for (ObjectId id : oldPieces)
+            if (std::find(kept.begin(), kept.end(), id) == kept.end())
+                stack.execute(std::make_unique<RemoveBodyCommand>(id));
     } catch (...) {
         stack.abortMacro();
         throw;

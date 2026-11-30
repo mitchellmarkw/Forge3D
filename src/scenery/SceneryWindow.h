@@ -81,7 +81,7 @@ private:
         int placing = -1;               // the next click puts a door (0) or window (1)
         int dragging = -1;              // the opening being dragged
         double grabAlong = 0.0, grabUp = 0.0;  // where it was held, from its middle and bottom
-        std::shared_ptr<const Mesh> walls, roofMesh, marker, posts;
+        std::shared_ptr<const Mesh> walls, roofMesh, piecesMesh, marker, posts;
         int corner = -1;         // the footprint's corner being dragged (slice 115)
         int tower = -1;          // the tower being dragged (slice 117)
         double towerZ = 0.0;     // the height it was grabbed at (model mm)

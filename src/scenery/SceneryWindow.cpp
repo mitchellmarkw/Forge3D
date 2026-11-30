@@ -663,7 +663,8 @@ void SceneryWindow::refreshScene()
             m_objects->addItem(QString::fromStdString(m_doc.find(id)->name));
             if (id == m_selected)
                 m_objects->setCurrentRow(m_objects->count() - 1);
-            if ((m_build.active && (id == m_build.editing || id == m_build.roof)) ||
+            if ((m_build.active && (id == m_build.editing || id == m_build.roof ||
+                                    (m_build.editing != kInvalidId && m_doc.find(id)->roofOf == m_build.editing))) ||
                 (m_rock.active && id == m_rock.editing) || (m_terrain.active && id == m_terrain.editing) ||
                 (m_tree.active && id == m_tree.editing) ||
                 (m_boundary.active && id == m_boundary.editing)) {
@@ -707,6 +708,7 @@ void SceneryWindow::refreshScene()
                     1.0f);
             }
             add(m_build.roofMesh, 0xB0000002ull, QVector3D(0.45f, 0.38f, 0.36f), 1.0f);
+            add(m_build.piecesMesh, 0xB0000009ull, QVector3D(0.35f, 0.27f, 0.2f), 1.0f);
             add(m_build.marker, 0xB0000003ull, QVector3D(1.0f, 0.6f, 0.1f), 0.6f);
             add(m_build.posts, 0xB0000008ull, QVector3D(1.0f, 0.55f, 0.1f), 0.45f);
         }
@@ -1081,7 +1083,7 @@ void SceneryWindow::startBuilding(ObjectId editing)
     if (auto* scroll = qobject_cast<QScrollArea*>(m_panelDock->widget()))
         scroll->verticalScrollBar()->setValue(0);
     m_viewport->setFocus();
-    statusBar()->showMessage(tr("Building: set it up on the right; Add Door, Add Window or Add Slit, then click on a wall or a tower. Esc "
+    statusBar()->showMessage(tr("Building: set it up on the right; Add Door, Add Window, Add Slit or Add Gateway, then click on a wall or a tower. Esc "
                                 "cancels."));
     updateBuildingPreview(true);
     if (editing == kInvalidId)
@@ -1125,6 +1127,23 @@ void SceneryWindow::applyBuilding()
     statusBar()->showMessage(tr("Building made. Double-click it in Objects to change it."), 8000);
 }
 
+namespace {
+// A building's separate pieces (a portcullis...) as one mesh to show.
+std::shared_ptr<const Mesh> piecesOf(const building::Made& made)
+{
+    Mesh all;
+    for (const auto& [role, m] : made.pieces) {
+        const auto base = std::uint32_t(all.positions.size() / 3);
+        all.positions.insert(all.positions.end(), m.positions.begin(), m.positions.end());
+        for (std::uint32_t v : m.indices)
+            all.indices.push_back(base + v);
+    }
+    if (all.indices.empty())
+        return nullptr;
+    return std::make_shared<const Mesh>(meshkernel::displayMesh(meshkernel::fromTriangles(all.positions, all.indices)));
+}
+}  // namespace
+
 // The building as it's set up: quickly (plain walls) now, in full a moment later.
 void SceneryWindow::updateBuildingPreview(bool quick)
 {
@@ -1141,6 +1160,7 @@ void SceneryWindow::updateBuildingPreview(bool quick)
                 made.roof.empty() ? nullptr
                                   : std::make_shared<const Mesh>(meshkernel::displayMesh(
                                         meshkernel::fromTriangles(made.roof.positions, made.roof.indices)));
+            m_build.piecesMesh = piecesOf(made);
         }
         {
             // The posts at the footprint's corners, to drag.
@@ -1182,7 +1202,7 @@ void SceneryWindow::requestDetail()
     if (m_detail.valid())
         m_detail.wait();  // one at a time
     m_detail = std::async(std::launch::async, [self, spec, generation] {
-        std::shared_ptr<const Mesh> walls, roof;
+        std::shared_ptr<const Mesh> walls, roof, pieces;
         QStringList notes;
         QString problem;
         try {
@@ -1192,6 +1212,7 @@ void SceneryWindow::requestDetail()
             if (!made.roof.empty())
                 roof = std::make_shared<const Mesh>(
                     meshkernel::displayMesh(meshkernel::fromTriangles(made.roof.positions, made.roof.indices)));
+            pieces = piecesOf(made);
             for (const auto& n : made.notes)
                 notes << QString::fromStdString(n);
         } catch (const std::exception& e) {
@@ -1199,7 +1220,7 @@ void SceneryWindow::requestDetail()
         }
         QMetaObject::invokeMethod(
             qApp,
-            [self, generation, walls, roof, notes, problem] {
+            [self, generation, walls, roof, pieces, notes, problem] {
                 if (!self || !self->m_build.active || self->m_build.generation != generation)
                     return;  // changed since: a newer one is on its way
                 if (!problem.isEmpty()) {
@@ -1208,6 +1229,7 @@ void SceneryWindow::requestDetail()
                 }
                 self->m_build.walls = walls;
                 self->m_build.roofMesh = roof;
+                self->m_build.piecesMesh = pieces;
                 self->m_buildingPanel->setNotes(notes);
                 self->refreshScene();
             },
@@ -1422,7 +1444,7 @@ void SceneryWindow::onViewDragged(const QVector3D& origin, const QVector3D& dire
     BuildingOpening& o = spec.openings[std::size_t(m_build.dragging)];
     o.wall = spot->wall;  // onto another wall, if it's dragged round a corner
     o.along = spot->along - m_build.grabAlong;
-    if (o.kind != OpeningKind::Door)
+    if (!building::fromFloor(o.kind))
         o.bottom = spot->up - m_build.grabUp;
     o = building::keptIn(spec, o);
     if (building::clashes(spec, o, std::size_t(m_build.dragging)))
