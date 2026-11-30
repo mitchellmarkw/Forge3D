@@ -215,18 +215,18 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     auto* buttons = new QHBoxLayout;
     m_addDoor = new QPushButton(tr("Add Door"));
     m_addDoor->setCheckable(true);
-    m_addDoor->setToolTip(tr("Then click on a wall where the door goes"));
+    m_addDoor->setToolTip(tr("Then click on a wall or a tower where the door goes"));
     m_addWindow = new QPushButton(tr("Add Window"));
     m_addWindow->setCheckable(true);
-    m_addWindow->setToolTip(tr("Then click on a wall where the window goes"));
+    m_addWindow->setToolTip(tr("Then click on a wall or a tower where the window goes"));
     buttons->addWidget(m_addDoor);
     buttons->addWidget(m_addWindow);
     m_addSlit = new QPushButton(tr("Add Slit"));
     m_addSlit->setCheckable(true);
-    m_addSlit->setToolTip(tr("An arrow slit: then click on a wall where it goes"));
+    m_addSlit->setToolTip(tr("An arrow slit: then click on a wall or a tower where it goes"));
     buttons->addWidget(m_addSlit);
     open->addLayout(buttons);
-    m_placeHint = wrapped(tr("Click on a wall to put it there. Click one to pick it; drag it to move it."));
+    m_placeHint = wrapped(tr("Click on a wall or a tower to put it there. Click one to pick it; drag it to move it."));
     open->addWidget(m_placeHint);
     m_openings = new QListWidget;
     m_openings->setMaximumHeight(110);
@@ -367,9 +367,11 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     connect(removeTower, &QPushButton::clicked, this, [this] {
         if (m_tower < 0 || m_tower >= int(m_spec.towers.size()))
             return;
-        m_spec.towers.erase(m_spec.towers.begin() + m_tower);
+        m_spec = building::withoutTower(m_spec, std::size_t(m_tower));  // its doors and windows too
         m_tower = std::min(m_tower, int(m_spec.towers.size()) - 1);
+        m_selected = -1;
         fillTowers();
+        fillOpenings();
         showParapet();
         emit changed();
         emit towerSelectionChanged(m_tower);
@@ -704,11 +706,11 @@ void BuildingPanel::fillOpenings()
     m_loading = true;
     m_openings->clear();
     for (const auto& o : m_spec.openings)
-        m_openings->addItem(tr("%1, %2 wall, %3 x %4 mm")
+        m_openings->addItem(tr("%1, %2, %3 x %4 mm")
                                 .arg(o.arch == ArchShape::Flat ? tr(building::title(o.kind))
                                                                : tr("%1 (%2)").arg(tr(building::title(o.kind)),
                                                                                    tr(building::title(o.arch)).section(' ', 0, 0).toLower()),
-                                     QString::fromStdString(building::wallName(m_spec, o.wall)))
+                                     QString::fromStdString(building::placeName(m_spec, o.wall)))
                                 .arg(o.width, 0, 'f', 0)
                                 .arg(o.height, 0, 'f', 0));
     if (m_selected >= int(m_spec.openings.size()))

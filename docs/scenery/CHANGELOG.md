@@ -1,5 +1,16 @@
 # Forge3D Scenery changelog
 
+## 0.12.0 Beta — Doors, windows and slits on towers (2026-11-30)
+
+- **Add Door, Add Window and Add Slit work on towers** too: click a tower's outside. Every choice is there (the
+  kind, the arched top, the arch stones). The list says which tower ("Window (round), tower 1, ...").
+- On a **round tower** the frame, sill and arch stones follow its curve. On a **square tower** an opening stays
+  on one side, clear of the corners.
+- Towers are solid, so an opening in one is set back into it as deep as the tower's wall (it prints with no
+  hollow inside). A slit there has no inside embrasure.
+- Drag an opening round its tower. It moves with the tower when you drag the tower. **Remove Tower** takes its
+  openings with it.
+
 ## 0.11.0 Beta — Arched doors and windows, arrow slits (2026-11-29)
 
 - **Top** for every door, window and slit: **flat** (a lintel), a **round arch**, a **pointed (Gothic) arch** or a

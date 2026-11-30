@@ -3,6 +3,7 @@
 #include "forge/core/Reshape.h"
 #include "forge/core/MaskSplit.h"
 
+#include "forge/core/Building.h"
 #include "forge/core/Document.h"
 #include "forge/core/Hollow.h"
 #include "forge/core/Stamp.h"
@@ -283,7 +284,6 @@ json bodyToJson(const Body& b)
             static const char* kinds[] = {"door", "window", "arrowSlit", "crossSlit"};
             static const char* arches[] = {"flat", "round", "pointed", "segmental"};
             json oj{{"kind", kinds[std::clamp(int(o.kind), 0, 3)]},
-                    {"wall", o.wall},
                     {"along", o.along},
                     {"bottom", o.bottom},
                     {"width", o.width},
@@ -292,6 +292,10 @@ json bodyToJson(const Body& b)
                 oj["arch"] = arches[std::clamp(int(o.arch), 0, 3)];
             if (o.voussoirs)
                 oj["voussoirs"] = true;
+            if (building::onTower(o))
+                oj["tower"] = o.wall - building::kTowerWall;
+            else
+                oj["wall"] = o.wall;
             openings.push_back(oj);
         }
         static const char* shapes[] = {"rectangle", "L", "T", "U", "courtyard"};
@@ -855,7 +859,7 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                              : arch == "segmental" ? ArchShape::Segmental
                                                    : ArchShape::Flat;
                     o.voussoirs = oj.value("voussoirs", false);
-                    o.wall = oj.value("wall", 0);
+                    o.wall = oj.contains("tower") ? building::kTowerWall + oj.value("tower", 0) : oj.value("wall", 0);
                     o.along = oj.value("along", o.along);
                     o.bottom = oj.value("bottom", o.bottom);
                     o.width = oj.value("width", o.width);
