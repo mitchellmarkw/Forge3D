@@ -14,7 +14,11 @@ section; move an item to the roadmap when it's picked up.
 
 - **Building parts, for castles, fortresses, factories, shops and other structures:**
   - (Arched doors and windows — round, pointed, segmental — with voussoirs; arrow and cross slits: done, S11;
-    on towers too: S12.) Maybe: hollow towers to see into, with floors.
+    on towers too: S12.)
+  - **Hollow towers** (asked for, 2026-11-30): towers you can see into, open at the top and through their
+    doors and windows (now recesses into a solid tower); floors inside at storey heights, stairs or ladders.
+    Openings then go right through, and slits get their inside embrasures. They must still print: an
+    open top, or the floors bridged or printed separately.
   - **Drawbridges:** a gateway in a wall or gatehouse with a lowering bridge, its chains or beams; a
     portcullis. Asked for: **both** a separate bridge on a pin hinge (raised and lowered after printing) and a
     fixed one printed down or up, picked per drawbridge.
