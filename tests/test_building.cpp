@@ -818,3 +818,40 @@ TEST_CASE("Buildings: gateways, passages, portcullises and the gatehouse", "[bui
     stack.undo();
     CHECK(piecesOf().size() == 1);
 }
+
+TEST_CASE("Buildings: a passage through rough stone leaves its far end clear", "[building]")
+{
+    for (WallMaterial m : {WallMaterial::RoughStone, WallMaterial::Fieldstone}) {
+        INFO(building::title(m));
+        BuildingSpec s = building::defaults(m);
+        s.roof = RoofKind::None;
+        s.width = 6000;
+        s.depth = 5000;
+        s.height = 4500;
+        int front = 0;
+        for (int w = 0; w < 4; ++w)
+            if (building::wallName(s, w) == "front")
+                front = w;
+        BuildingOpening g = building::openingAt(s, OpeningKind::Gateway, {front, building::face(s, front).length * s.scale / 2, 0});
+        g.passage = true;
+        g.voussoirs = false;
+        s.openings = {g};
+        const auto made = building::make(s, false);
+        const MeshSolid walls = meshkernel::fromTriangles(made.walls.positions, made.walls.indices);
+        const double k = 1.0 / s.scale, T = s.wallThickness * k;
+        // Within the gateway, just outside each end (the front's face is at -depth/2, the back's at +depth/2):
+        // nothing left standing in it.
+        const double hw = 0.4 * g.width * k, z0 = 0.1 * g.height * k, z1 = 0.6 * g.height * k;
+        for (double y : {s.depth / 2 * k, -s.depth / 2 * k}) {
+            const double y0 = y > 0 ? y - 0.2 * T : y - 0.5 * T, y1 = y > 0 ? y + 0.5 * T : y + 0.2 * T;
+            const std::vector<float> v{float(-hw), float(y0), float(z0), float(hw), float(y0), float(z0), float(hw), float(y1), float(z0),
+                                       float(-hw), float(y1), float(z0), float(-hw), float(y0), float(z1), float(hw), float(y0), float(z1),
+                                       float(hw), float(y1), float(z1), float(-hw), float(y1), float(z1)};
+            const std::vector<std::uint32_t> f{0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
+                                               1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7};
+            const MeshSolid probe = meshkernel::fromTriangles(v, f);
+            REQUIRE(meshkernel::volume(probe) > 0);
+            CHECK(meshkernel::volume(meshkernel::intersected({walls, probe})) < 1e-3);
+        }
+    }
+}

@@ -1,5 +1,11 @@
 # Forge3D Scenery changelog
 
+## 0.13.1 Beta — Clear passages through rough stone (2026-11-30)
+
+- Fixed: a gateway's passage right through a rough-hewn stone or fieldstone building left bits of the back wall's
+  stone face in the hole at its far end (the stones stand out further than the gateway's hole reached). The
+  gateway now cuts well clear of both walls' faces.
+
 ## 0.13.0 Beta — Gateways, portcullises and gatehouses (2026-11-30)
 
 - **Add Gateway**: a big way in from the ground (3000 mm wide to start, round-arched with arch stones), on a
