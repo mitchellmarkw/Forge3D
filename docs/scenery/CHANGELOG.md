@@ -1,5 +1,18 @@
 # Forge3D Scenery changelog
 
+## 0.12.1 Beta — Stone corners; no corner post through a tower (2026-11-30)
+
+- **Rough-hewn stone and fieldstone corners are stone now.** Each wall's stone face used to end in a flat cut
+  where it passed the corner, leaving a smooth, flat strip down every outside corner (buildings and square
+  towers). Corners are now built of **quoins**: squared, rock-faced corner stones, long and short by turns on
+  each side, as real stone walls are. The two faces meet on a mitre, so the stones and their joints carry round
+  the corner.
+
+- Fixed: a corner's orange post (there to drag the footprint by) showed under a tower standing on that corner, and
+  stuck up through the tower's top when the roof was pitched. A corner a tower stands on now has no post; drag the
+  tower there instead. (The posts were never part of the building that's added.)
+- To do: slicing to fit the printer, for buildings and terrain several times the bed's size.
+
 ## 0.12.0 Beta — Doors, windows and slits on towers (2026-11-30)
 
 - **Add Door, Add Window and Add Slit work on towers** too: click a tower's outside. Every choice is there (the

@@ -830,10 +830,23 @@ double postSize(const BuildingSpec& s)
 
 }  // namespace
 
-Mesh cornerMarker(const BuildingSpec& s, std::size_t i)
+bool cornerUnderTower(const BuildingSpec& s, std::size_t i)
 {
     const auto c = corners(s);
     if (i >= c.size())
+        return false;
+    for (const BuildingTower& t : s.towers) {
+        const double dx = std::abs(c[i][0] - t.x), dy = std::abs(c[i][1] - t.y), r = t.size / 2;
+        if (t.shape == TowerShape::Round ? std::hypot(dx, dy) < r : std::max(dx, dy) < r)
+            return true;
+    }
+    return false;
+}
+
+Mesh cornerMarker(const BuildingSpec& s, std::size_t i)
+{
+    const auto c = corners(s);
+    if (i >= c.size() || cornerUnderTower(s, i))
         return {};
     const double k = 1.0 / s.scale, r = postSize(s);
     const double x = c[i][0] * k, y = c[i][1] * k;
@@ -856,7 +869,7 @@ std::optional<std::size_t> pickedCorner(const BuildingSpec& s, const std::array<
         double near = std::hypot(px - cx, py - cy), zz = z;
         if (dd <= 1e-12)
             zz = top;
-        if (t < 0 || near > r || zz < 0 || zz > top || t >= bestT)
+        if (t < 0 || near > r || zz < 0 || zz > top || t >= bestT || cornerUnderTower(s, i))
             continue;
         bestT = t;
         best = i;
@@ -1422,6 +1435,52 @@ Made make(const BuildingSpec& s, bool quick)
             return -recess + (recess + relief) * dome * (0.8 + (field ? 0.25 : 0.45) * rough);
         };
     };
+    // Quoins (slice 123 fix): squared corner stones at a face's outside corners, long and short
+    // by turns (the next face's the other way), so a corner is stone all round, not the flat
+    // end of the face's skin. Their face stands `q` out: as far as each skin runs past the corner,
+    // so the one face's end meets the other's quoins flush.
+    const auto quoined = [&](std::function<double(double, double)> base, double length, bool atStart, bool atEnd,
+                             double uh, double jw, double q, double recess, double size) -> std::function<double(double, double)> {
+        if (!atStart && !atEnd)
+            return base;
+        const double qh = uh;
+        const double longer = std::min(1.7 * std::max(qh, 0.8 * size), 0.45 * length), shorter = std::min(qh * 0.95, 0.3 * length);
+        const double ramp = 0.3 * std::min(qh, shorter);
+        return [=](double u, double v) {
+            const int n = int(std::floor(v / qh));
+            const double vb = n * qh, vt = vb + qh;
+            for (int side = 0; side < 2; ++side) {
+                if (side == 0 ? !atStart : !atEnd)
+                    continue;
+                const double d = side == 0 ? u : length - u;  // from that corner, along the face (< 0: past it)
+                const bool isLong = ((n + (side == 0 ? 1 : 0)) % 2 + 2) % 2 == 0;
+                const double lq = isLong ? longer : shorter;
+                if (d > lq + jw / 2)
+                    continue;
+                const double edge = std::min({v - vb, vt - v, lq - d}) - jw / 2;
+                if (edge <= 0)
+                    return -recess;  // the joints round it
+                // Rock-faced like the rest, but smooth along the arris itself, where the two
+                // faces' corner stones meet.
+                const double blend = std::clamp(d / (0.3 * qh), 0.0, 1.0);
+                const double rough = 0.5 * noise2(u / (0.18 * size), v / (0.18 * size), 31u) +
+                                     0.25 * noise2(u / (0.07 * size), v / (0.07 * size), 37u);
+                return -recess + (recess + q) * std::sqrt(std::clamp(edge / ramp, 0.0, 1.0)) * (1.0 + blend * 0.35 * rough);
+            }
+            return base(u, v);
+        };
+    };
+    // A face's skin mitred at its outside corners (square ones): it keeps to its side of the
+    // diagonal, the next face's skin to the other, so they meet stone to stone.
+    const auto mitred = [&](MeshSolid skin, const Face& f, bool atStart, bool atEnd) {
+        const V3 along{f.along[0], f.along[1], f.along[2]}, out{f.out[0], f.out[1], f.out[2]};
+        const V3 start{f.start[0], f.start[1], f.start[2]};
+        if (atStart)
+            skin = meshkernel::trimmed(skin, start, add(out, along));
+        if (atEnd)
+            skin = meshkernel::trimmed(skin, add(start, mul(along, f.length)), add(out, mul(along, -1.0)));
+        return skin;
+    };
     // How a material's faces are laid at this scale (with notes for the building's own).
     struct Laying {
         bool pattern = false;
@@ -1521,9 +1580,12 @@ Made make(const BuildingSpec& s, bool quick)
         for (const Wall& wl : wallList) {
             const Face& f = wl.f;
             const std::uint32_t seed = s.seed * 7919u + std::uint32_t(wallNo++) * 104729u;
-            parts.push_back(faceSkin(f, wl.convexStart ? l.relief : 0.0, wl.convexEnd ? l.relief : 0.0, f.height,
-                                     -std::min(0.5 * T, 2 * l.relief + l.recess), l.step,
-                                     stoneFace(field, ul, uh, l.jw, l.relief, l.recess, f.length, f.height, seed, 0.0)));
+            const double q = 0.9 * l.relief, e = 1.5 * l.relief + l.recess;
+            parts.push_back(mitred(faceSkin(f, wl.convexStart ? e : 0.0, wl.convexEnd ? e : 0.0, f.height,
+                                            -std::min(0.5 * T, 2 * l.relief + l.recess), l.step,
+                                            quoined(stoneFace(field, ul, uh, l.jw, l.relief, l.recess, f.length, f.height, seed, 0.0),
+                                                    f.length, wl.convexStart, wl.convexEnd, uh, l.jw, q, l.recess, ul)),
+                                   f, wl.convexStart, wl.convexEnd));
         }
         break;
     }
@@ -1651,9 +1713,11 @@ Made make(const BuildingSpec& s, bool quick)
             } else {
                 int faceNo = 0;
                 for (const Wall& w : squareFaces(g))
-                    parts.push_back(faceSkin(w.f, l.relief, l.relief, g.topZ, back, l.step,
-                                             stoneFace(field, mul, muh, l.jw, l.relief, l.recess, w.f.length, g.topZ,
-                                                       seed + std::uint32_t(faceNo++) * 17u, 0.0)));
+                    parts.push_back(mitred(faceSkin(w.f, 1.5 * l.relief + l.recess, 1.5 * l.relief + l.recess, g.topZ, back, l.step,
+                                                    quoined(stoneFace(field, mul, muh, l.jw, l.relief, l.recess, w.f.length, g.topZ,
+                                                                      seed + std::uint32_t(faceNo++) * 17u, 0.0),
+                                                            w.f.length, true, true, muh, l.jw, 0.9 * l.relief, l.recess, mul)),
+                                           w.f, true, true));
             }
         }
     }

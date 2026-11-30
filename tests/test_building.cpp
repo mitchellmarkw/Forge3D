@@ -690,3 +690,23 @@ TEST_CASE("Buildings: doors, windows and slits on towers", "[building]")
     REQUIRE(other.find(id)->building);
     CHECK(other.find(id)->building->openings == doc.find(id)->building->openings);
 }
+
+TEST_CASE("Buildings: no corner post where a tower stands", "[building]")
+{
+    BuildingSpec s = building::defaults(WallMaterial::Stone);
+    s.roof = RoofKind::Gable;
+    const auto c = building::corners(s);
+    REQUIRE(c.size() == 4);
+    for (std::size_t i = 0; i < c.size(); ++i) {
+        CHECK_FALSE(building::cornerUnderTower(s, i));
+        CHECK(building::cornerMarker(s, i).triangleCount() > 0);
+    }
+    s.towers = {building::tower(s, TowerShape::Round, c[2][0], c[2][1])};
+    CHECK(building::cornerUnderTower(s, 2));
+    CHECK(building::cornerMarker(s, 2).triangleCount() == 0);
+    CHECK(building::cornerMarker(s, 0).triangleCount() > 0);
+    // Aimed straight down at that corner: no post picked (the tower is, instead).
+    const double k = 1.0 / s.scale;
+    CHECK_FALSE(building::pickedCorner(s, {c[2][0] * k, c[2][1] * k, 1000}, {0, 0, -1}).has_value());
+    CHECK(building::pickedCorner(s, {c[0][0] * k, c[0][1] * k, 1000}, {0, 0, -1}) == std::optional<std::size_t>(0));
+}
