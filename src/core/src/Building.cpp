@@ -82,6 +82,161 @@ MeshSolid wallBox(const Face& f, double a, double b, double z0, double z1, doubl
                  out);
 }
 
+// A shape drawn on a wall's face (`outline`: along, up; anticlockwise, convex), from `out0` to
+// `out1` out of the face (slice 121).
+MeshSolid faceShape(const Face& f, const std::vector<std::array<double, 2>>& outline, double out0, double out1)
+{
+    const V3 along{f.along[0], f.along[1], f.along[2]}, out{f.out[0], f.out[1], f.out[2]};
+    const V3 start{f.start[0], f.start[1], f.start[2]};
+    // u = along, v = up: u x v = along x up = out.
+    return prism(outline, add(start, mul(out, out0)), mul(out, out1 - out0), along, {0, 0, 1});
+}
+
+// An opening's top, from its right springer (a1, spring) over to its left (a0, spring) (along,
+// up): a flat lintel's line, a round, pointed or segmental arch rising `rise`.
+std::vector<std::array<double, 2>> archTop(ArchShape shape, double a0, double a1, double spring, double rise)
+{
+    std::vector<std::array<double, 2>> p;
+    const double w = a1 - a0, c = (a0 + a1) / 2;
+    if (shape == ArchShape::Flat || rise <= 1e-9 || w <= 1e-9) {
+        p.push_back({a1, spring + rise});
+        p.push_back({a0, spring + rise});
+        return p;
+    }
+    const int n = 24;
+    switch (shape) {
+    case ArchShape::Round: {
+        const double sy = rise / (w / 2);
+        for (int i = 0; i <= n; ++i) {
+            const double t = kPi * i / n;
+            p.push_back({c + w / 2 * std::cos(t), spring + w / 2 * std::sin(t) * sy});
+        }
+        break;
+    }
+    case ArchShape::Pointed: {
+        // Two arcs of radius w, each centred on the other springer, meeting at the top.
+        const double sy = rise / (w * std::sqrt(3.0) / 2);
+        for (int i = 0; i <= n / 2; ++i) {
+            const double t = kPi / 3 * i / (n / 2);
+            p.push_back({a0 + w * std::cos(t), spring + w * std::sin(t) * sy});
+        }
+        for (int i = 1; i <= n / 2; ++i) {
+            const double t = 2 * kPi / 3 + kPi / 3 * i / (n / 2);
+            p.push_back({a1 + w * std::cos(t), spring + w * std::sin(t) * sy});
+        }
+        break;
+    }
+    case ArchShape::Segmental: {
+        const double R = (w * w / 4 + rise * rise) / (2 * rise), cy = spring + rise - R;
+        const double half = std::asin(std::clamp(w / 2 / R, 0.0, 1.0));
+        for (int i = 0; i <= n; ++i) {
+            const double t = kPi / 2 - half + 2 * half * i / n;
+            p.push_back({c + R * std::cos(t), cy + R * std::sin(t)});
+        }
+        p.front() = {a1, spring};
+        p.back() = {a0, spring};
+        break;
+    }
+    case ArchShape::Flat: break;
+    }
+    return p;
+}
+
+// The whole opening's outline (along, up), anticlockwise from its bottom left.
+std::vector<std::array<double, 2>> archOutline(ArchShape shape, double a0, double a1, double bottom, double spring,
+                                               double rise)
+{
+    std::vector<std::array<double, 2>> p{{a0, bottom}, {a1, bottom}};
+    for (const auto& q : archTop(shape, a0, a1, spring, rise))
+        p.push_back(q);
+    return p;
+}
+
+// Voussoirs (slice 121): wedge stones `depth` deep fanned round `top` (an arch's line, right to
+// left), an odd number with a keystone in the middle, `gap` apart; standing `proud` out of the
+// face. A flat top's stones splay out like a jack arch's.
+void voussoirs(std::vector<MeshSolid>& into, const Face& f, std::vector<std::array<double, 2>> top, bool flat,
+               double depth, double gap, double back, double proud, double keyProud)
+{
+    // Even spacing along it.
+    std::vector<double> at{0.0};
+    for (std::size_t i = 1; i < top.size(); ++i)
+        at.push_back(at.back() + std::hypot(top[i][0] - top[i - 1][0], top[i][1] - top[i - 1][1]));
+    const double length = at.back();
+    if (length <= 1e-9)
+        return;
+    const int M = 96;
+    std::vector<std::array<double, 2>> p;
+    for (int i = 0, j = 0; i <= M; ++i) {
+        const double d = length * i / M;
+        while (j + 2 < int(at.size()) && at[std::size_t(j) + 1] < d)
+            ++j;
+        const double t = std::clamp((d - at[std::size_t(j)]) / std::max(1e-12, at[std::size_t(j) + 1] - at[std::size_t(j)]), 0.0, 1.0);
+        p.push_back({top[std::size_t(j)][0] + (top[std::size_t(j) + 1][0] - top[std::size_t(j)][0]) * t,
+                     top[std::size_t(j)][1] + (top[std::size_t(j) + 1][1] - top[std::size_t(j)][1]) * t});
+    }
+    const double c = (top.front()[0] + top.back()[0]) / 2, half = std::abs(top.front()[0] - top.back()[0]) / 2;
+    std::vector<std::array<double, 2>> nrm;
+    for (int i = 0; i <= M; ++i) {
+        const auto& a = p[std::size_t(std::max(0, i - 1))];
+        const auto& b = p[std::size_t(std::min(M, i + 1))];
+        double tx = b[0] - a[0], ty = b[1] - a[1];
+        const double l = std::max(1e-12, std::hypot(tx, ty));
+        nrm.push_back({ty / l, -tx / l});  // to the right of its way round: outwards
+    }
+    const auto outer = [&](int i, double d) {
+        std::array<double, 2> q{p[std::size_t(i)][0] + nrm[std::size_t(i)][0] * d, p[std::size_t(i)][1] + nrm[std::size_t(i)][1] * d};
+        if (flat && half > 1e-9)
+            q[0] = c + (q[0] - c) * (1.0 + 0.6 * depth / half);
+        return q;
+    };
+    // As many stones as fit along its middle line, each about as wide as 3/4 of its depth.
+    double middle = 0;
+    for (int i = 1; i <= M; ++i) {
+        const auto a = outer(i - 1, depth / 2), b = outer(i, depth / 2);
+        middle += std::hypot(b[0] - a[0], b[1] - a[1]);
+    }
+    int n = std::max(3, int(std::lround(middle / std::max(1e-9, 0.75 * depth))));
+    if (n % 2 == 0)
+        ++n;
+    for (int s = 0; s < n; ++s) {
+        const int j0 = int(std::lround(double(s) * M / n)), j1 = int(std::lround(double(s + 1) * M / n));
+        const bool key = s == n / 2;
+        const double d = key ? depth * 1.15 : depth;
+        std::array<double, 2> p0 = p[std::size_t(j0)], p1 = p[std::size_t(j1)];
+        // Its inner edge a chord: out by the curve's sag, so it stays off the opening.
+        const auto& m = p[std::size_t((j0 + j1) / 2)];
+        const double cx = p1[0] - p0[0], cy = p1[1] - p0[1], cl = std::max(1e-12, std::hypot(cx, cy));
+        const double sag = std::max(0.0, ((m[0] - p0[0]) * cy - (m[1] - p0[1]) * cx) / cl);
+        p0 = {p0[0] + nrm[std::size_t(j0)][0] * sag, p0[1] + nrm[std::size_t(j0)][1] * sag};
+        p1 = {p1[0] + nrm[std::size_t(j1)][0] * sag, p1[1] + nrm[std::size_t(j1)][1] * sag};
+        std::array<double, 2> q0 = outer(j0, d), q1 = outer(j1, d);
+        // The joints: each end drawn in by half the gap.
+        const auto in = [&](std::array<double, 2>& a, const std::array<double, 2>& b) {
+            const double ex = b[0] - a[0], ey = b[1] - a[1], el = std::hypot(ex, ey);
+            if (el > gap)
+                a = {a[0] + ex / el * gap / 2, a[1] + ey / el * gap / 2};
+        };
+        if (s > 0) {
+            in(p0, p1);
+            in(q0, q1);
+        }
+        if (s < n - 1) {
+            in(p1, p0);
+            in(q1, q0);
+        }
+        std::vector<std::array<double, 2>> quad{p0, p1, q1, q0};
+        double area = 0;
+        for (std::size_t i = 0; i < 4; ++i)
+            area += quad[i][0] * quad[(i + 1) % 4][1] - quad[(i + 1) % 4][0] * quad[i][1];
+        if (std::abs(area) < 1e-12)
+            continue;
+        if (area < 0)
+            std::reverse(quad.begin(), quad.end());
+        into.push_back(faceShape(f, quad, back, key ? keyProud : proud));
+    }
+}
+
 // A wall's face made rough (slice 116): a slab from `back` (out of the face; negative: in
 // it) to `out(u, v)` (model mm out of the face), u from -e0 to the length + e1, v from 0 to
 // `height`, on a grid `step` apart.
@@ -443,6 +598,40 @@ const char* title(TowerShape t)
     return t == TowerShape::Square ? "Square" : "Round";
 }
 
+const char* title(OpeningKind k)
+{
+    switch (k) {
+    case OpeningKind::Door: return "Door";
+    case OpeningKind::Window: return "Window";
+    case OpeningKind::ArrowSlit: return "Arrow slit";
+    case OpeningKind::CrossSlit: return "Cross slit";
+    }
+    return "";
+}
+
+const char* title(ArchShape a)
+{
+    switch (a) {
+    case ArchShape::Flat: return "Flat (lintel)";
+    case ArchShape::Round: return "Round arch";
+    case ArchShape::Pointed: return "Pointed (Gothic) arch";
+    case ArchShape::Segmental: return "Segmental (shallow) arch";
+    }
+    return "";
+}
+
+double archRise(const BuildingOpening& o)
+{
+    double r = 0;
+    switch (o.arch) {
+    case ArchShape::Flat: r = 0; break;
+    case ArchShape::Round: r = o.width / 2; break;
+    case ArchShape::Pointed: r = o.width * std::sqrt(3.0) / 2; break;
+    case ArchShape::Segmental: r = o.width / 6; break;
+    }
+    return std::min(r, 0.75 * o.height);  // a squat opening's arch flattened to fit
+}
+
 const char* title(TowerTop t)
 {
     switch (t) {
@@ -794,6 +983,9 @@ BuildingOpening keptIn(const BuildingSpec& s, BuildingOpening o)
     if (o.kind == OpeningKind::Door) {
         o.bottom = 0;
         o.height = std::clamp(o.height, 100.0, std::max(100.0, s.height - 150.0));
+    } else if (o.kind == OpeningKind::ArrowSlit || o.kind == OpeningKind::CrossSlit) {
+        o.height = std::clamp(o.height, 100.0, std::max(100.0, s.height - 300.0));
+        o.bottom = std::clamp(o.bottom, 150.0, std::max(150.0, s.height - o.height - 150.0));
     } else {
         o.height = std::clamp(o.height, 100.0, std::max(100.0, s.height - 300.0));
         o.bottom = std::clamp(o.bottom, 150.0, std::max(150.0, s.height - o.height - 150.0));
@@ -809,6 +1001,9 @@ BuildingOpening openingAt(const BuildingSpec& s, OpeningKind kind, const Spot& s
     o.along = spot.along;
     if (kind == OpeningKind::Door) {
         o.width = 900, o.height = 2000, o.bottom = 0;
+    } else if (kind == OpeningKind::ArrowSlit || kind == OpeningKind::CrossSlit) {
+        o.width = 120, o.height = 1500;
+        o.bottom = spot.up - o.height / 2;
     } else {
         o.width = 900, o.height = 1200;
         o.bottom = spot.up - o.height / 2;
@@ -1317,32 +1512,75 @@ Made make(const BuildingSpec& s, bool quick)
     const double fw = std::max(70.0 * k, 1.5 * sm), fp = std::max(30.0 * k, sm) + faceOut;
     const double inside = s.material == WallMaterial::Logs ? T : T;
     const double fi = 0.5 * inside;
+    std::vector<MeshSolid> stones;  // voussoirs: trimmed to the walls' top
     for (const BuildingOpening& raw : s.openings) {
         const BuildingOpening o = keptIn(s, raw);
         const Face f = face(s, o.wall);
         const double c = o.along * k, w = o.width * k, b = o.bottom * k, h = o.height * k;
         const double a0 = c - w / 2, a1 = c + w / 2;
-        holes.push_back(wallBox(f, a0, a1, b, b + h, -inside - 1.0, fp + 1.0));
-        const double fb = o.kind == OpeningKind::Door ? b : b - fw;
-        fittings.push_back(wallBox(f, a0 - fw, a0, fb, b + h + fw, -fi, fp));
-        fittings.push_back(wallBox(f, a1, a1 + fw, fb, b + h + fw, -fi, fp));
-        fittings.push_back(wallBox(f, a0 - fw, a1 + fw, b + h, b + h + fw, -fi, fp));
-        if (o.kind == OpeningKind::Window) {
-            const double sillH = std::max(50.0 * k, sm), sillOut = fp + std::max(50.0 * k, sm);
-            const double ext = std::max(40.0 * k, sm);
-            fittings.push_back(wallBox(f, a0 - fw - ext, a1 + fw + ext, b - fw - sillH, b - fw + 0.01, -fi, sillOut));
-            fittings.push_back(wallBox(f, a0 - fw, a1 + fw, b - fw, b, -fi, fp));
-            const double bar = 30.0 * k;
-            if (bar >= sm) {
-                const double g0 = -std::min(0.5 * inside, 80.0 * k) - bar, g1 = g0 + bar;
-                fittings.push_back(wallBox(f, c - bar / 2, c + bar / 2, b, b + h, g0, g1));
-                fittings.push_back(wallBox(f, a0, a1, b + h / 2 - bar / 2, b + h / 2 + bar / 2, g0, g1));
+        const double rise = archRise(o) * k, spring = b + h - rise;
+        const bool slit = o.kind == OpeningKind::ArrowSlit || o.kind == OpeningKind::CrossSlit;
+        const auto shape = archOutline(o.arch, a0, a1, b, spring, rise);
+        // The stones' line: round the frame's outside (a slit has none: round the slit).
+        std::vector<std::array<double, 2>> stoneLine;
+        if (slit) {
+            // Narrow outside; inside, a wide embrasure (splayed in a step) to shoot from.
+            const double cut = -0.4 * inside;
+            holes.push_back(faceShape(f, shape, cut - 0.01, fp + 1.0));
+            double arm = 0;
+            if (o.kind == OpeningKind::CrossSlit) {
+                arm = std::min(0.45 * h, std::max(4 * w, 450.0 * k));
+                const double z = b + 0.62 * (h - rise);
+                holes.push_back(faceShape(f, {{c - arm / 2, z - w / 2}, {c + arm / 2, z - w / 2}, {c + arm / 2, z + w / 2}, {c - arm / 2, z + w / 2}},
+                                          cut - 0.01, fp + 1.0));
             }
+            const double W = std::max({3 * w, arm + w, 500.0 * k});
+            BuildingOpening wide = o;
+            wide.width = W * s.scale;
+            const double er = archRise(wide) * k;
+            const double eb = std::max(0.0, b - 0.1 * h);
+            holes.push_back(faceShape(f, archOutline(o.arch, c - W / 2, c + W / 2, eb, b + h - er + 0.05 * h, er), -inside - 1.0, cut));
+            stoneLine = archTop(o.arch, a0, a1, spring, rise);
         } else {
-            const double inset = std::min(50.0 * k, 0.3 * inside), leaf = std::min(std::max(40.0 * k, 2 * sm), inside - inset);
-            fittings.push_back(wallBox(f, a0, a1, b, b + h, -inset - leaf, -inset));
+            holes.push_back(faceShape(f, shape, -inside - 1.0, fp + 1.0));
+            // The frame: the opening's shape grown by the frame's width, less the opening.
+            const double fb = o.kind == OpeningKind::Door ? b : b - fw;
+            const double gr = o.arch == ArchShape::Flat ? 0.0 : rise + fw;
+            const auto outer = archOutline(o.arch, a0 - fw, a1 + fw, fb, spring, gr);
+            stoneLine = archTop(o.arch, a0 - fw, a1 + fw, spring, gr);
+            if (o.arch == ArchShape::Flat)
+                for (auto& q : stoneLine)
+                    q[1] = b + h + fw;
+            auto outline = outer;
+            if (o.arch == ArchShape::Flat) {
+                outline = {{a0 - fw, fb}, {a1 + fw, fb}, {a1 + fw, b + h + fw}, {a0 - fw, b + h + fw}};
+            }
+            fittings.push_back(meshkernel::subtracted(faceShape(f, outline, -fi, fp), {faceShape(f, shape, -fi - 1.0, fp + 1.0)}));
+            if (o.kind == OpeningKind::Window) {
+                const double sillH = std::max(50.0 * k, sm), sillOut = fp + std::max(50.0 * k, sm);
+                const double ext = std::max(40.0 * k, sm);
+                fittings.push_back(wallBox(f, a0 - fw - ext, a1 + fw + ext, b - fw - sillH, b - fw + 0.01, -fi, sillOut));
+                const double bar = 30.0 * k;
+                if (bar >= sm) {
+                    const double g0 = -std::min(0.5 * inside, 80.0 * k) - bar, g1 = g0 + bar;
+                    fittings.push_back(wallBox(f, c - bar / 2, c + bar / 2, b, b + h, g0, g1));
+                    const double z = std::min(b + h / 2, spring);
+                    fittings.push_back(wallBox(f, a0, a1, z - bar / 2, z + bar / 2, g0, g1));
+                }
+            } else {
+                const double inset = std::min(50.0 * k, 0.3 * inside), leaf = std::min(std::max(40.0 * k, 2 * sm), inside - inset);
+                fittings.push_back(faceShape(f, shape, -inset - leaf, -inset));
+            }
+        }
+        if (o.voussoirs) {
+            const double depth = std::max((slit ? std::clamp(o.width, 100.0, 250.0) : std::clamp(0.28 * o.width, 250.0, 600.0)) * k, 3 * sm);
+            const double gap = std::max(s.mortar ? s.joint * k : 0.0, sm);
+            const double proud = fp + std::max(20.0 * k, 0.5 * sm), keyProud = proud + std::max(20.0 * k, 0.5 * sm);
+            voussoirs(stones, f, stoneLine, o.arch == ArchShape::Flat, depth, gap, -fi, proud, keyProud);
         }
     }
+    if (!stones.empty())
+        fittings.push_back(meshkernel::trimmed(meshkernel::merged(stones), {0, 0, H}, {0, 0, -1}));
     // Crenels: notches along the parapets' tops, merlons at the corners.
     {
         const double mw = s.merlonWidth * k, cw = s.crenelWidth * k;

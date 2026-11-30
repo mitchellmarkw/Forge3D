@@ -14,6 +14,7 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S8 (Forge3D 117) | Battlements along wall tops; towers (round or square; flat, battlements or a roof) placed at corners or on walls, dragged; each tower in its own material (0.8.1) | Done (0.10.0) |
 | S9 (Forge3D 119) | Walls (brick or stone; piers, coping, battlements) and fences (picket, post and rail, wattle, chain-link, barbed wire), drawn by clicking points | Done (0.10.0) |
 | S10 (Forge3D 120) | More trees: weeping willow, birch, cypress, fruit tree (with fruit), bush; alien trees (pods, spiral, tendrils, giant mushroom); hedges (clipped or wild) along a clicked line | Done (0.10.0) |
+| S11 (Forge3D 121) | Arched doors and windows (round, pointed, segmental), voussoirs with a keystone (each opening's choice), arrow and cross slits splayed inside | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

@@ -2217,6 +2217,21 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Arches and slits (slice 121, Forge3D 0.129.0, Scenery 0.11.0)
+
+- `BuildingOpening` gains `ArchShape arch` (flat, round, pointed, segmental) and `voussoirs`; `OpeningKind` gains
+  `ArrowSlit` and `CrossSlit`. File format 65. `archRise` is the arch's rise for the width (round w/2, pointed
+  w·√3/2, segmental w/6), at most 3/4 of the height (the arch squashed to fit).
+- In `make`, an opening is a `faceShape` (a convex outline on a wall's face, along x up, pushed through it):
+  `archOutline` is its rectangle up to the springing plus `archTop`. The frame is the outline grown by the frame's
+  width less the opening; a door's leaf is the outline. A slit: the narrow outline through the outer 40% of the
+  wall (a cross slit's bar too) and a wider embrasure (at least 3x) through the rest.
+- `voussoirs`: the arch's line (the frame's outside) resampled evenly, normals outwards, cut into an odd number
+  of wedge quads (inner edge a chord pushed out by its sag; ends drawn in by the joint); the keystone deeper and
+  prouder; over a flat top the outer ends splay (a jack arch). Merged and trimmed to the walls' top.
+- Scenery: Add Slit; the opening's Kind, Top and Arch stones in the panel. `kPlaceTower` moved to 100, clear of
+  the opening kinds.
+
 ## Walls and fences (slice 119, Forge3D 0.127.0, Scenery 0.9.0)
 
 - `BoundarySpec` (core, BoundarySpec.h): its kind, its line's points (real mm from its own origin) and whether it

@@ -153,7 +153,7 @@ SceneryWindow::SceneryWindow()
         statusBar()->showMessage(kind < 0                              ? QString()
                                  : kind == BuildingPanel::kPlaceTower ? tr("Click a corner's post or a wall where the tower goes.")
                                                                       : tr("Click on a wall where the %1 goes.")
-                                                                            .arg(kind == int(OpeningKind::Door) ? tr("door") : tr("window")));
+                                                                            .arg(tr(building::title(OpeningKind(kind))).toLower()));
     });
     connect(m_buildingPanel, &BuildingPanel::towerSelectionChanged, this, [this](int i) {
         if (i >= 0)
@@ -1081,7 +1081,7 @@ void SceneryWindow::startBuilding(ObjectId editing)
     if (auto* scroll = qobject_cast<QScrollArea*>(m_panelDock->widget()))
         scroll->verticalScrollBar()->setValue(0);
     m_viewport->setFocus();
-    statusBar()->showMessage(tr("Building: set it up on the right; Add Door or Add Window, then click on a wall. Esc "
+    statusBar()->showMessage(tr("Building: set it up on the right; Add Door, Add Window or Add Slit, then click on a wall. Esc "
                                 "cancels."));
     updateBuildingPreview(true);
     if (editing == kInvalidId)
@@ -1400,7 +1400,7 @@ void SceneryWindow::onViewDragged(const QVector3D& origin, const QVector3D& dire
     BuildingOpening& o = spec.openings[std::size_t(m_build.dragging)];
     o.wall = spot->wall;  // onto another wall, if it's dragged round a corner
     o.along = spot->along - m_build.grabAlong;
-    if (o.kind == OpeningKind::Window)
+    if (o.kind != OpeningKind::Door)
         o.bottom = spot->up - m_build.grabUp;
     o = building::keptIn(spec, o);
     if (building::clashes(spec, o, std::size_t(m_build.dragging)))

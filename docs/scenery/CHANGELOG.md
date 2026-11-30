@@ -1,5 +1,17 @@
 # Forge3D Scenery changelog
 
+## 0.11.0 Beta — Arched doors and windows, arrow slits (2026-11-29)
+
+- **Top** for every door, window and slit: **flat** (a lintel), a **round arch**, a **pointed (Gothic) arch** or a
+  **segmental (shallow) arch**. Its height is to the top of the arch; a squat opening's arch is flattened to fit.
+  The frame (and a door's leaf) follows the arch.
+- **Arch stones** (a tick box on each opening): wedge stones (voussoirs) fanned round its top with a keystone in
+  the middle, standing a little proud of the wall, their joints as wide as the mortar (or the smallest detail).
+  Over a flat top they splay out like a jack arch. Kept under the wall's top.
+- **Add Slit** puts an **arrow slit** in a wall: narrow outside, splayed wide inside (an embrasure to shoot from).
+  **Kind** (each opening) turns it into a **cross slit** (a bar across it), a window or a door, and back.
+- Fixed: the arrow slit's placing no longer gets mixed up with Add Tower.
+
 ## 0.10.0 Beta — More trees, alien ones, and hedges (2026-11-29)
 
 - **New tree kinds:** **weeping willow** (arching branches with long hanging strands), **birch** (a slender

@@ -279,12 +279,21 @@ json bodyToJson(const Body& b)
         static const char* roofs[] = {"none", "flat", "gable", "hip"};
         json openings = json::array();
         for (const auto& o : s.openings)
-            openings.push_back({{"kind", o.kind == OpeningKind::Door ? "door" : "window"},
-                                {"wall", o.wall},
-                                {"along", o.along},
-                                {"bottom", o.bottom},
-                                {"width", o.width},
-                                {"height", o.height}});
+        {
+            static const char* kinds[] = {"door", "window", "arrowSlit", "crossSlit"};
+            static const char* arches[] = {"flat", "round", "pointed", "segmental"};
+            json oj{{"kind", kinds[std::clamp(int(o.kind), 0, 3)]},
+                    {"wall", o.wall},
+                    {"along", o.along},
+                    {"bottom", o.bottom},
+                    {"width", o.width},
+                    {"height", o.height}};
+            if (o.arch != ArchShape::Flat)
+                oj["arch"] = arches[std::clamp(int(o.arch), 0, 3)];
+            if (o.voussoirs)
+                oj["voussoirs"] = true;
+            openings.push_back(oj);
+        }
         static const char* shapes[] = {"rectangle", "L", "T", "U", "courtyard"};
         static const char* tops[] = {"flat", "battlements", "roof"};
         json towers = json::array();
@@ -835,7 +844,17 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             if (const auto os = bj->find("openings"); os != bj->end() && os->is_array())
                 for (const auto& oj : *os) {
                     BuildingOpening o;
-                    o.kind = oj.value("kind", std::string("window")) == "door" ? OpeningKind::Door : OpeningKind::Window;
+                    const std::string kind = oj.value("kind", std::string("window"));
+                    o.kind = kind == "door"        ? OpeningKind::Door
+                             : kind == "arrowSlit" ? OpeningKind::ArrowSlit
+                             : kind == "crossSlit" ? OpeningKind::CrossSlit
+                                                   : OpeningKind::Window;
+                    const std::string arch = oj.value("arch", std::string("flat"));
+                    o.arch = arch == "round"       ? ArchShape::Round
+                             : arch == "pointed"   ? ArchShape::Pointed
+                             : arch == "segmental" ? ArchShape::Segmental
+                                                   : ArchShape::Flat;
+                    o.voussoirs = oj.value("voussoirs", false);
                     o.wall = oj.value("wall", 0);
                     o.along = oj.value("along", o.along);
                     o.bottom = oj.value("bottom", o.bottom);
