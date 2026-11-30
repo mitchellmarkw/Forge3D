@@ -42,6 +42,10 @@ BuildingSpec kept(BuildingSpec s);
 // Towers (slice 117).
 const char* title(TowerShape t);
 const char* title(TowerTop t);
+const char* title(OpeningKind k);  // "Door", "Window", "Arrow slit", "Cross slit"
+const char* title(ArchShape a);    // "Flat (lintel)", "Round arch"...
+// How high its arch rises above the springing line (real mm), for its width and height.
+double archRise(const BuildingOpening& o);
 // A tower for this building at (x, y) real mm: sized to it, and snapped (see snapTower).
 BuildingTower tower(const BuildingSpec& s, TowerShape shape, double x, double y);
 // (x, y) snapped: onto a corner of the footprint if near one, else onto a wall's middle line if

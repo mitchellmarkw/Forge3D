@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.129.0 Beta — Slice 121: opens Scenery's arches and slits (2026-11-29)
+
+- Forge3D opens Scenery 0.11's buildings with arched doors and windows, voussoirs and arrow or cross slits.
+- File format 65 (an opening's arch, voussoirs and the slit kinds).
+
 ## 0.128.0 Beta — Slice 120: opens Scenery's new trees and hedges (2026-11-29)
 
 - Forge3D opens Scenery 0.10's willow, birch, cypress, fruit, bush and alien trees, and its hedges.

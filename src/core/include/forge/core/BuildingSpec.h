@@ -15,7 +15,12 @@ namespace forge {
 // rounded stones of every shape set in wide mortar (a "giraffe" stone house). (Slice 116.)
 enum class WallMaterial { Brick, Stone, Logs, Planks, RoughStone, Fieldstone };
 enum class RoofKind { None, Flat, Gable, Hip };
-enum class OpeningKind { Door, Window };
+// Slits (slice 121): an arrow slit, or a cross slit (a cross bar through it); narrow outside,
+// splayed wide inside.
+enum class OpeningKind { Door, Window, ArrowSlit, CrossSlit };
+// An opening's top (slice 121): flat (a lintel), a round (semicircular) arch, a pointed (Gothic,
+// equilateral) arch or a segmental (shallow) arch. Its height is to the top of the arch.
+enum class ArchShape { Flat, Round, Pointed, Segmental };
 // The footprint (slice 115). L: a wing along the front and one up the left side. T: a bar
 // along the back and a stem down the middle to the front. U: a bar along the back and an
 // arm down each side, open to the front. Courtyard: wings all round an open middle.
@@ -49,6 +54,8 @@ struct BuildingOpening {
     double bottom = 900.0;
     double width = 900.0;
     double height = 1200.0;
+    ArchShape arch = ArchShape::Flat;
+    bool voussoirs = false;  // wedge stones fanned round the top, a keystone in the middle
     bool operator==(const BuildingOpening&) const = default;
 };
 

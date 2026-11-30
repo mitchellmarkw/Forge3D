@@ -121,7 +121,9 @@ namespace forge::file {
 //  63  Forge3D Scenery's walls and fences: a shape's "boundary" (its line and description)
 //  64  More tree kinds (willow, birch, cypress, fruit, bush, alien), a tree's "alien" style and
 //      "fruit"; a "hedge" boundary
-inline constexpr int kFormatVersion = 64;
+//  65  A building's openings: "arrowSlit" and "crossSlit" kinds, an "arch" (flat, round,
+//      pointed, segmental) and "voussoirs"
+inline constexpr int kFormatVersion = 65;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";

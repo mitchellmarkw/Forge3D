@@ -150,6 +150,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 118 | Scenery: towers in their own material; round towers in rough stone and fieldstone (Scenery 0.8.1, file format 62) | Done (0.128.0) |
 | 119 | Scenery's walls and fences (Scenery 0.9.0, file format 63) | Done (0.128.0) |
 | 120 | Scenery's more trees (willow, birch, cypress, fruit, bush, alien) and hedges (Scenery 0.10.0, file format 64) | Done (0.128.0) |
+| 121 | Scenery's arched doors and windows (round, pointed, segmental), voussoirs, arrow and cross slits (Scenery 0.11.0, file format 65) | **Delivered for testing** |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

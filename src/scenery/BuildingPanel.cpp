@@ -221,6 +221,10 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     m_addWindow->setToolTip(tr("Then click on a wall where the window goes"));
     buttons->addWidget(m_addDoor);
     buttons->addWidget(m_addWindow);
+    m_addSlit = new QPushButton(tr("Add Slit"));
+    m_addSlit->setCheckable(true);
+    m_addSlit->setToolTip(tr("An arrow slit: then click on a wall where it goes"));
+    buttons->addWidget(m_addSlit);
     open->addLayout(buttons);
     m_placeHint = wrapped(tr("Click on a wall to put it there. Click one to pick it; drag it to move it."));
     open->addWidget(m_placeHint);
@@ -230,6 +234,20 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     m_openingDetails = new QWidget;
     auto* openForm = new QFormLayout(m_openingDetails);
     openForm->setContentsMargins(0, 0, 0, 0);
+    m_openKind = new QComboBox;
+    for (OpeningKind k : {OpeningKind::Door, OpeningKind::Window, OpeningKind::ArrowSlit, OpeningKind::CrossSlit})
+        m_openKind->addItem(tr(building::title(k)));
+    m_openKind->setToolTip(tr("What it is: a door (from the floor), a window (frame, sill and bars), or a slit "
+                              "(narrow outside, splayed wide inside; a cross slit has a bar across)"));
+    openForm->addRow(labelled(tr("Kind:"), m_openKind));
+    m_arch = new QComboBox;
+    for (ArchShape a : {ArchShape::Flat, ArchShape::Round, ArchShape::Pointed, ArchShape::Segmental})
+        m_arch->addItem(tr(building::title(a)));
+    m_arch->setToolTip(tr("Its top: flat under a lintel, or an arch. Its height is to the top of the arch"));
+    openForm->addRow(labelled(tr("Top:"), m_arch));
+    m_voussoirs = new QCheckBox(tr("Arch stones round it (voussoirs, a keystone)"));
+    m_voussoirs->setToolTip(tr("Wedge stones fanned round its top, standing a little proud of the wall"));
+    openForm->addRow(m_voussoirs);
     m_openWidth = spin(100, 20000, 0, 50, real, tr("The opening's width"));
     openForm->addRow(tr("Width:"), m_openWidth);
     m_openHeight = spin(100, 20000, 0, 50, real, tr("The opening's height"));
@@ -364,6 +382,37 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
         setPlacing(on ? int(OpeningKind::Window) : -1);
         emit placeRequested(on ? int(OpeningKind::Window) : -1);
     });
+    connect(m_addSlit, &QPushButton::clicked, this, [this](bool on) {
+        setPlacing(on ? int(OpeningKind::ArrowSlit) : -1);
+        emit placeRequested(on ? int(OpeningKind::ArrowSlit) : -1);
+    });
+    const auto openingChanged = [this] {
+        if (m_loading || m_selected < 0 || m_selected >= int(m_spec.openings.size()))
+            return;
+        BuildingOpening& o = m_spec.openings[std::size_t(m_selected)];
+        const OpeningKind kind = OpeningKind(m_openKind->currentIndex());
+        if (kind != o.kind) {
+            // Another kind: its usual size (a door down on the floor), where it was.
+            const bool slitNow = kind == OpeningKind::ArrowSlit || kind == OpeningKind::CrossSlit;
+            const bool slitWas = o.kind == OpeningKind::ArrowSlit || o.kind == OpeningKind::CrossSlit;
+            const double middle = o.bottom + o.height / 2;
+            if (slitNow != slitWas || kind == OpeningKind::Door || o.kind == OpeningKind::Door) {
+                BuildingOpening fresh = building::openingAt(m_spec, kind, {o.wall, o.along, middle});
+                fresh.arch = o.arch;
+                fresh.voussoirs = o.voussoirs;
+                o = fresh;
+            }
+            o.kind = kind;
+        }
+        o.arch = ArchShape(m_arch->currentIndex());
+        o.voussoirs = m_voussoirs->isChecked();
+        o = building::keptIn(m_spec, o);
+        fillOpenings();
+        emit changed();
+    };
+    connect(m_openKind, &QComboBox::currentIndexChanged, this, openingChanged);
+    connect(m_arch, &QComboBox::currentIndexChanged, this, openingChanged);
+    connect(m_voussoirs, &QCheckBox::toggled, this, openingChanged);
     connect(m_openings, &QListWidget::currentRowChanged, this, [this](int row) {
         if (m_loading)
             return;
@@ -378,7 +427,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
             BuildingOpening& o = m_spec.openings[std::size_t(m_selected)];
             o.width = m_openWidth->value();
             o.height = m_openHeight->value();
-            if (o.kind == OpeningKind::Window)
+            if (o.kind != OpeningKind::Door)
                 o.bottom = m_sill->value();
             o = building::keptIn(m_spec, o);
             fillOpenings();
@@ -446,9 +495,10 @@ void BuildingPanel::selectOpening(int index)
 
 void BuildingPanel::setPlacing(int kind)
 {
-    const QSignalBlocker a(m_addDoor), b(m_addWindow), c(m_addTower);
+    const QSignalBlocker a(m_addDoor), b(m_addWindow), c(m_addTower), d(m_addSlit);
     m_addDoor->setChecked(kind == int(OpeningKind::Door));
     m_addWindow->setChecked(kind == int(OpeningKind::Window));
+    m_addSlit->setChecked(kind == int(OpeningKind::ArrowSlit));
     m_addTower->setChecked(kind == kPlaceTower);
 }
 
@@ -655,7 +705,9 @@ void BuildingPanel::fillOpenings()
     m_openings->clear();
     for (const auto& o : m_spec.openings)
         m_openings->addItem(tr("%1, %2 wall, %3 x %4 mm")
-                                .arg(o.kind == OpeningKind::Door ? tr("Door") : tr("Window"),
+                                .arg(o.arch == ArchShape::Flat ? tr(building::title(o.kind))
+                                                               : tr("%1 (%2)").arg(tr(building::title(o.kind)),
+                                                                                   tr(building::title(o.arch)).section(' ', 0, 0).toLower()),
                                      QString::fromStdString(building::wallName(m_spec, o.wall)))
                                 .arg(o.width, 0, 'f', 0)
                                 .arg(o.height, 0, 'f', 0));
@@ -678,8 +730,12 @@ void BuildingPanel::showOpening()
     m_openWidth->setValue(o.width);
     m_openHeight->setValue(o.height);
     m_sill->setValue(o.bottom);
-    m_sillLabel->setVisible(o.kind == OpeningKind::Window);
-    m_sill->setVisible(o.kind == OpeningKind::Window);
+    m_sillLabel->setVisible(o.kind != OpeningKind::Door);
+    m_sill->setVisible(o.kind != OpeningKind::Door);
+    m_sillLabel->setText(o.kind == OpeningKind::Window ? tr("Sill height:") : tr("Bottom's height:"));
+    m_openKind->setCurrentIndex(int(o.kind));
+    m_arch->setCurrentIndex(int(o.arch));
+    m_voussoirs->setChecked(o.voussoirs);
     m_loading = was;
 }
 

@@ -6,10 +6,10 @@ section; move an item to the roadmap when it's picked up.
 ## Buildings
 
 - **Building parts, for castles, fortresses, factories, shops and other structures:**
-  - **Arched doors and windows** (round, pointed/Gothic, segmental arches; arrow slits and cross slits),
-    with stone voussoirs round the arch in stone and brick walls.
-  - **Drawbridges:** a gateway in a wall or gatehouse with a lowering bridge (printed separately, hinged or
-    pinned), its chains or beams; a portcullis.
+  - (Arched doors and windows — round, pointed, segmental — with voussoirs; arrow and cross slits: done, S11.)
+  - **Drawbridges:** a gateway in a wall or gatehouse with a lowering bridge, its chains or beams; a
+    portcullis. Asked for: **both** a separate bridge on a pin hinge (raised and lowered after printing) and a
+    fixed one printed down or up, picked per drawbridge.
   - **Other castle and medieval architecture:** gatehouses with a passage and flanking towers, curtain walls
     between towers, a keep, buttresses, machicolations and overhanging hoardings, a moat edge, wall walks
     and stairs, timber-framed (half-timbered) houses with jettied upper storeys, a well, a chapel's pointed

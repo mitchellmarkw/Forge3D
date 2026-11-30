@@ -10,6 +10,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <chrono>
+#include <map>
 #include <filesystem>
 
 using namespace forge;
@@ -486,4 +487,93 @@ TEST_CASE("Buildings: the walls' crenels don't cut into towers", "[building]")
         const double inside = meshkernel::volume(meshkernel::intersected({walls, probe}));
         CHECK_THAT(inside, WithinRel(meshkernel::volume(probe), 1e-3));
     }
+}
+
+TEST_CASE("Buildings: arched doors and windows, slits and voussoirs", "[building]")
+{
+    BuildingSpec s = building::defaults(WallMaterial::Stone);
+    s.roof = RoofKind::None;
+    s.width = 8000;
+    s.height = 4000;
+    const auto wallsWith = [&](BuildingOpening o) {
+        BuildingSpec t = s;
+        t.openings = {o};
+        return volumeOf(building::make(t, true).walls);
+    };
+    BuildingOpening win = building::openingAt(s, OpeningKind::Window, {0, 4000, 1800});
+    win.width = 1000;
+    win.height = 1800;
+    win.bottom = 900;
+    // The arch leaves the corners above its springing in the wall: less taken out than a flat top.
+    std::map<ArchShape, double> v;
+    for (ArchShape a : {ArchShape::Flat, ArchShape::Segmental, ArchShape::Round, ArchShape::Pointed}) {
+        BuildingOpening o = win;
+        o.arch = a;
+        INFO(building::title(a));
+        v[a] = wallsWith(o);
+    }
+    CHECK(v[ArchShape::Segmental] > v[ArchShape::Flat]);
+    CHECK(v[ArchShape::Round] > v[ArchShape::Segmental]);
+    CHECK(v[ArchShape::Pointed] > v[ArchShape::Flat]);
+    CHECK_THAT(building::archRise([] { BuildingOpening o; o.width = 1000; o.height = 1800; o.arch = ArchShape::Round; return o; }()), WithinAbs(500, 1e-9));
+    // A squat opening's arch is flattened to fit.
+    CHECK(building::archRise([] { BuildingOpening o; o.width = 2000; o.height = 600; o.arch = ArchShape::Pointed; return o; }()) <= 450.0 + 1e-9);
+
+    // Voussoirs add stones round it, whatever its top.
+    for (ArchShape a : {ArchShape::Flat, ArchShape::Round, ArchShape::Pointed, ArchShape::Segmental}) {
+        INFO(building::title(a));
+        BuildingOpening o = win;
+        o.arch = a;
+        const double plain = wallsWith(o);
+        o.voussoirs = true;
+        CHECK(wallsWith(o) > plain);
+        // A door, too.
+        BuildingOpening d = building::openingAt(s, OpeningKind::Door, {0, 2000, 0});
+        d.arch = a;
+        d.voussoirs = true;
+        CHECK(volumeOf(building::make([&] { BuildingSpec t = s; t.openings = {d}; return t; }(), true).walls) > 0);
+    }
+    // ... kept under the walls' top.
+    {
+        BuildingOpening o = win;
+        o.arch = ArchShape::Round;
+        o.voussoirs = true;
+        o.bottom = 4000;  // as high as it goes
+        BuildingSpec t = s;
+        t.openings = {o};
+        const Bounds b = boundsOf(building::make(t, true).walls);
+        CHECK(b.max[2] <= float(s.height / s.scale + 0.01));
+    }
+
+    // Slits: narrow outside, splayed inside; a cross slit takes out more.
+    const double none = volumeOf(building::make(s, true).walls);
+    BuildingOpening arrow = building::openingAt(s, OpeningKind::ArrowSlit, {0, 4000, 2000});
+    CHECK(arrow.width == 120);
+    CHECK(arrow.height == 1500);
+    const double va = wallsWith(arrow);
+    CHECK(va < none);
+    BuildingOpening cross = arrow;
+    cross.kind = OpeningKind::CrossSlit;
+    CHECK(wallsWith(cross) < va);
+    arrow.arch = ArchShape::Round;
+    arrow.voussoirs = true;
+    CHECK(wallsWith(arrow) > va);
+
+    // Saved and read back.
+    BuildingSpec t = s;
+    t.openings = {win, cross, arrow};
+    t.openings[0].arch = ArchShape::Pointed;
+    t.openings[0].voussoirs = true;
+    t.openings[1].arch = ArchShape::Segmental;
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId id = building::add(stack, doc, t, "Chapel", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_arches.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    REQUIRE(other.find(id));
+    REQUIRE(other.find(id)->building);
+    CHECK(other.find(id)->building->openings == doc.find(id)->building->openings);
 }

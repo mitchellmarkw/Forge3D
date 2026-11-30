@@ -31,7 +31,7 @@ public:
     int selectedOpening() const { return m_selected; }
     void selectOpening(int index);
     void setPlacing(int kind);  // -1: not placing; else OpeningKind, or kPlaceTower
-    static constexpr int kPlaceTower = 2;
+    static constexpr int kPlaceTower = 100;  // past every OpeningKind
     int selectedTower() const { return m_tower; }
     void selectTower(int index);
     void setNotes(const QStringList& notes);
@@ -99,6 +99,10 @@ private:
     QWidget* m_roofDetails = nullptr;
     QPushButton* m_addDoor = nullptr;
     QPushButton* m_addWindow = nullptr;
+    QPushButton* m_addSlit = nullptr;
+    QComboBox* m_openKind = nullptr;
+    QComboBox* m_arch = nullptr;
+    QCheckBox* m_voussoirs = nullptr;
     QLabel* m_placeHint = nullptr;
     QListWidget* m_openings = nullptr;
     QWidget* m_openingDetails = nullptr;
