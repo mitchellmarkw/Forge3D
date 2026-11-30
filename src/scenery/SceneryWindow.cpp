@@ -152,7 +152,7 @@ SceneryWindow::SceneryWindow()
         m_build.placing = kind;
         statusBar()->showMessage(kind < 0                              ? QString()
                                  : kind == BuildingPanel::kPlaceTower ? tr("Click a corner's post or a wall where the tower goes.")
-                                                                      : tr("Click on a wall where the %1 goes.")
+                                                                      : tr("Click on a wall or a tower where the %1 goes.")
                                                                             .arg(tr(building::title(OpeningKind(kind))).toLower()));
     });
     connect(m_buildingPanel, &BuildingPanel::towerSelectionChanged, this, [this](int i) {
@@ -1081,7 +1081,7 @@ void SceneryWindow::startBuilding(ObjectId editing)
     if (auto* scroll = qobject_cast<QScrollArea*>(m_panelDock->widget()))
         scroll->verticalScrollBar()->setValue(0);
     m_viewport->setFocus();
-    statusBar()->showMessage(tr("Building: set it up on the right; Add Door, Add Window or Add Slit, then click on a wall. Esc "
+    statusBar()->showMessage(tr("Building: set it up on the right; Add Door, Add Window or Add Slit, then click on a wall or a tower. Esc "
                                 "cancels."));
     updateBuildingPreview(true);
     if (editing == kInvalidId)
@@ -1242,7 +1242,7 @@ void SceneryWindow::onViewClicked(const QVector3D& origin, const QVector3D& dire
         std::optional<std::array<double, 2>> at;
         if (const auto c = building::pickedCorner(spec, o, d))
             at = building::corners(spec)[*c];
-        else if (spot) {
+        else if (spot && spot->wall < building::kTowerWall) {
             const building::Face f = building::face(spec, spot->wall);
             at = std::array<double, 2>{(f.start[0] + f.along[0] * spot->along / spec.scale) * spec.scale,
                                        (f.start[1] + f.along[1] * spot->along / spec.scale) * spec.scale};
@@ -1264,7 +1264,7 @@ void SceneryWindow::onViewClicked(const QVector3D& origin, const QVector3D& dire
     }
     if (m_build.placing >= 0) {
         if (!spot) {
-            statusBar()->showMessage(tr("That's not on a wall: click on the outside of one."), 5000);
+            statusBar()->showMessage(tr("That's not on a wall or a tower: click on the outside of one."), 5000);
             return;
         }
         const BuildingOpening o = building::openingAt(spec, OpeningKind(m_build.placing), *spot);
@@ -1276,10 +1276,19 @@ void SceneryWindow::onViewClicked(const QVector3D& origin, const QVector3D& dire
         m_build.placing = -1;
         m_buildingPanel->setPlacing(-1);
         m_buildingPanel->setSpec(spec);
+        m_buildingPanel->selectTower(-1);
         m_buildingPanel->selectOpening(int(spec.openings.size()) - 1);
         statusBar()->showMessage(tr("Placed. Drag it to move it; set its size on the right."), 6000);
         updateBuildingPreview(true);
         m_detailTimer->start();
+        return;
+    }
+    // A door or window on a tower first (slice 122): then the tower itself.
+    if (const auto picked = spot ? building::pickedOpening(spec, *spot) : std::nullopt;
+        picked && building::onTower(spec.openings[*picked])) {
+        m_buildingPanel->selectTower(-1);
+        m_buildingPanel->selectOpening(int(*picked));
+        updateBuildingPreview(false);
         return;
     }
     if (const auto t = building::pickedTower(spec, o, d)) {
@@ -1304,6 +1313,19 @@ void SceneryWindow::onViewPressed(const QVector3D& origin, const QVector3D& dire
     }
     if (!m_build.active || m_build.placing >= 0)
         return;
+    if (const auto spot = spotFromRay(origin, direction); spot && spot->wall >= building::kTowerWall) {
+        // A door or window on a tower: drag it round the tower (before dragging the tower).
+        const BuildingSpec spec = m_buildingPanel->spec();
+        if (const auto picked = building::pickedOpening(spec, *spot)) {
+            const BuildingOpening& o = spec.openings[*picked];
+            m_build.dragging = int(*picked);
+            m_build.grabAlong = spot->along - o.along;
+            m_build.grabUp = spot->up - o.bottom;
+            m_buildingPanel->selectTower(-1);
+            m_buildingPanel->selectOpening(int(*picked));
+            return;
+        }
+    }
     {
         // A tower: drag it (it snaps to corners and walls).
         const BuildingSpec spec = m_buildingPanel->spec();

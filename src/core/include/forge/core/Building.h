@@ -30,6 +30,15 @@ std::vector<std::vector<std::array<double, 2>>> outlines(const BuildingSpec& s);
 int wallCount(const BuildingSpec& s);
 // A name for a wall ("front", "right"..., or "inner front"...).
 std::string wallName(const BuildingSpec& s, int wall);
+// Openings on towers (slice 122): `wall` from kTowerWall up is tower (wall - kTowerWall), and
+// `along` is round its outside (real mm): from due east anticlockwise for a round tower; along
+// its front, right, back then left side for a square one.
+inline constexpr int kTowerWall = 1000;
+inline bool onTower(const BuildingOpening& o) { return o.wall >= kTowerWall; }
+// Where an opening is, for people: "front wall", "tower 2".
+std::string placeName(const BuildingSpec& s, int wall);
+// Without tower i: its openings gone too, the later towers' renumbered.
+BuildingSpec withoutTower(const BuildingSpec& s, std::size_t i);
 // The wings (real mm: x0, y0, x1, y1), rectangles that make up the footprint: each gets its
 // own roof.
 std::vector<std::array<double, 4>> wings(const BuildingSpec& s);

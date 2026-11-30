@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.130.0 Beta — Slice 122: opens Scenery's towers with doors and windows (2026-11-30)
+
+- Forge3D opens Scenery 0.12's buildings with doors, windows and slits on their towers.
+- File format 66 (an opening's "tower" in place of its "wall").
+
 ## 0.129.0 Beta — Slice 121: opens Scenery's arches and slits (2026-11-29)
 
 - Forge3D opens Scenery 0.11's buildings with arched doors and windows, voussoirs and arrow or cross slits.

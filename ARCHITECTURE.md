@@ -2217,6 +2217,22 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Openings on towers (slice 122, Forge3D 0.130.0, Scenery 0.12.0)
+
+- No new list: `BuildingOpening::wall` from `kTowerWall` (1000) up means tower (wall − 1000), and `along` is
+  round its outside in real mm (a round tower: from due east, anticlockwise; a square one: its four sides in turn,
+  from the front). File format 66 saves `"tower"` in place of `"wall"`. `withoutTower` drops a tower's openings
+  and renumbers the rest; `kept` and `check` accept tower walls. `placeName` names either ("front wall", "tower 2").
+- `towerSpot` gives the opening a local `Face`: a square tower's side, or a round tower's tangent plane (`c` 0).
+  `spotAt` meets rays with towers too (a cylinder, or the four sides). `keptIn` wraps a round tower's place
+  and keeps a square one's within its side. `clashes` and `pickedOpening` measure the shorter way round.
+- In `make` a tower opening uses the shared opening code with: the wall's depth = the tower's `wall` (a recess:
+  towers are solid), no slit embrasure, its stones trimmed at the tower's top. On a round tower the face is the
+  chord plane behind the frame's edges (`ext` = its sag). Frames, sills and stones are built out past the curve,
+  then intersected with columns of the tower's radius plus each part's reach, so they wrap the curve. The
+  stones reach back by their own larger sag.
+- Scenery: an opening on a tower is picked and dragged before the tower itself.
+
 ## Arches and slits (slice 121, Forge3D 0.129.0, Scenery 0.11.0)
 
 - `BuildingOpening` gains `ArchShape arch` (flat, round, pointed, segmental) and `voussoirs`; `OpeningKind` gains

@@ -6,7 +6,8 @@ section; move an item to the roadmap when it's picked up.
 ## Buildings
 
 - **Building parts, for castles, fortresses, factories, shops and other structures:**
-  - (Arched doors and windows — round, pointed, segmental — with voussoirs; arrow and cross slits: done, S11.)
+  - (Arched doors and windows — round, pointed, segmental — with voussoirs; arrow and cross slits: done, S11;
+    on towers too: S12.) Maybe: hollow towers to see into, with floors.
   - **Drawbridges:** a gateway in a wall or gatehouse with a lowering bridge, its chains or beams; a
     portcullis. Asked for: **both** a separate bridge on a pin hinge (raised and lowered after printing) and a
     fixed one printed down or up, picked per drawbridge.

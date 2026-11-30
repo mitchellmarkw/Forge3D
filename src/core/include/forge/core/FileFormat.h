@@ -123,7 +123,8 @@ namespace forge::file {
 //      "fruit"; a "hedge" boundary
 //  65  A building's openings: "arrowSlit" and "crossSlit" kinds, an "arch" (flat, round,
 //      pointed, segmental) and "voussoirs"
-inline constexpr int kFormatVersion = 65;
+//  66  A building's openings on its towers: "tower" (its index) in place of "wall"
+inline constexpr int kFormatVersion = 66;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";

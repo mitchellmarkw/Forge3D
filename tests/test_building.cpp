@@ -577,3 +577,116 @@ TEST_CASE("Buildings: arched doors and windows, slits and voussoirs", "[building
     REQUIRE(other.find(id)->building);
     CHECK(other.find(id)->building->openings == doc.find(id)->building->openings);
 }
+
+TEST_CASE("Buildings: doors, windows and slits on towers", "[building]")
+{
+    constexpr double kPi = 3.14159265358979323846;
+    BuildingSpec s = building::defaults(WallMaterial::Stone);
+    s.roof = RoofKind::None;
+    s.width = 8000;
+    s.depth = 6000;
+    s.height = 4000;
+    // A round tower out at one corner, a square one at another.
+    s.towers = {building::tower(s, TowerShape::Round, -4000, -3000), building::tower(s, TowerShape::Square, 4000, 3000)};
+    s.towers[0].height = s.towers[1].height = 6000;
+    const double plain = volumeOf(building::make(s, true).walls);
+    const auto with = [&](std::vector<BuildingOpening> os) {
+        BuildingSpec t = s;
+        t.openings = std::move(os);
+        return volumeOf(building::make(t, true).walls);
+    };
+    // Facing outwards: south-west on the round one (225 degrees round from east).
+    BuildingOpening w;
+    w.kind = OpeningKind::Window;
+    w.wall = building::kTowerWall;
+    w.along = 1.25 * kPi * s.towers[0].size / 2;
+    w.bottom = 2500;
+    w.width = 700;
+    w.height = 1400;
+    w.arch = ArchShape::Round;
+    CHECK(building::onTower(w));
+    CHECK(building::placeName(s, w.wall) == "tower 1");
+    CHECK(building::placeName(s, 0).find("wall") != std::string::npos);
+    const double v = with({w});
+    CHECK(v != plain);
+    BuildingOpening stoned = w;
+    stoned.voussoirs = true;
+    CHECK(with({stoned}) > v);
+    // Its stones stay on the tower's curve: nothing far out from it.
+    {
+        BuildingSpec t = s;
+        t.openings = {stoned};
+        const Bounds b = boundsOf(building::make(t, true).walls);
+        const double k = 1.0 / s.scale, R = s.towers[0].size * k / 2;
+        CHECK(b.min[0] >= float(s.towers[0].x * k - R - 2.0));
+        CHECK(b.min[1] >= float(s.towers[0].y * k - R - 2.0));
+    }
+    // A slit and a door on the square one; a slit on its back too.
+    BuildingOpening slit = w;
+    slit.kind = OpeningKind::CrossSlit;
+    slit.wall = building::kTowerWall + 1;
+    slit.along = s.towers[1].size * 1.5;  // the middle of its right side
+    slit.width = 120;
+    slit.arch = ArchShape::Pointed;
+    BuildingOpening door = slit;
+    door.kind = OpeningKind::Door;
+    door.width = 900;
+    door.height = 2000;
+    door.along = s.towers[1].size * 2.5;  // its back
+    CHECK(with({slit, door}) < plain);
+
+    // Kept on the tower: round one's place wraps round; within a square one's side.
+    BuildingOpening far = w;
+    far.along += kPi * s.towers[0].size;
+    CHECK_THAT(building::keptIn(s, far).along, WithinAbs(w.along, 1e-6));
+    BuildingOpening edge = slit;
+    edge.along = s.towers[1].size * 1.0 + 10;  // right at a corner
+    CHECK(building::keptIn(s, edge).along > s.towers[1].size * 1.0 + 60);
+    BuildingOpening tall = slit;
+    tall.height = 9000;
+    CHECK(building::keptIn(s, tall).height <= s.towers[1].height - 300 + 1e-9);
+
+    // A ray at the round tower finds its outside, round from east.
+    {
+        const double k = 1.0 / s.scale;
+        const double cx = s.towers[0].x * k, cy = s.towers[0].y * k;
+        const auto spot = building::spotAt(s, {cx - 1000, cy, 3000 * k}, {1, 0, 0});
+        REQUIRE(spot);
+        CHECK(spot->wall == building::kTowerWall);
+        CHECK_THAT(spot->along, WithinAbs(kPi * s.towers[0].size / 2, 1.0));  // due west: half way round
+        const BuildingOpening placed = building::openingAt(s, OpeningKind::Window, *spot);
+        BuildingSpec t = s;
+        t.openings = {placed};
+        CHECK(building::pickedOpening(t, *spot) == std::optional<std::size_t>(0));
+        CHECK_FALSE(building::clashes(t, placed, 0));
+        CHECK(building::clashes(t, placed));
+        CHECK(building::openingMarker(t, placed).triangleCount() > 0);
+    }
+
+    // Removing a tower takes its openings; the later tower's are renumbered.
+    {
+        BuildingSpec t = s;
+        t.openings = {w, slit};
+        const BuildingSpec less = building::withoutTower(t, 0);
+        REQUIRE(less.towers.size() == 1);
+        REQUIRE(less.openings.size() == 1);
+        CHECK(less.openings[0].wall == building::kTowerWall);
+        CHECK(less.openings[0].kind == OpeningKind::CrossSlit);
+        CHECK(building::kept(less).openings.size() == 1);
+    }
+
+    // Saved and read back.
+    BuildingSpec t = s;
+    t.openings = {stoned, slit, door};
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId id = building::add(stack, doc, t, "Keep", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_tower_openings.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    REQUIRE(other.find(id));
+    REQUIRE(other.find(id)->building);
+    CHECK(other.find(id)->building->openings == doc.find(id)->building->openings);
+}
