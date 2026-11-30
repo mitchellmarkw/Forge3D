@@ -830,10 +830,23 @@ double postSize(const BuildingSpec& s)
 
 }  // namespace
 
-Mesh cornerMarker(const BuildingSpec& s, std::size_t i)
+bool cornerUnderTower(const BuildingSpec& s, std::size_t i)
 {
     const auto c = corners(s);
     if (i >= c.size())
+        return false;
+    for (const BuildingTower& t : s.towers) {
+        const double dx = std::abs(c[i][0] - t.x), dy = std::abs(c[i][1] - t.y), r = t.size / 2;
+        if (t.shape == TowerShape::Round ? std::hypot(dx, dy) < r : std::max(dx, dy) < r)
+            return true;
+    }
+    return false;
+}
+
+Mesh cornerMarker(const BuildingSpec& s, std::size_t i)
+{
+    const auto c = corners(s);
+    if (i >= c.size() || cornerUnderTower(s, i))
         return {};
     const double k = 1.0 / s.scale, r = postSize(s);
     const double x = c[i][0] * k, y = c[i][1] * k;
@@ -856,7 +869,7 @@ std::optional<std::size_t> pickedCorner(const BuildingSpec& s, const std::array<
         double near = std::hypot(px - cx, py - cy), zz = z;
         if (dd <= 1e-12)
             zz = top;
-        if (t < 0 || near > r || zz < 0 || zz > top || t >= bestT)
+        if (t < 0 || near > r || zz < 0 || zz > top || t >= bestT || cornerUnderTower(s, i))
             continue;
         bestT = t;
         best = i;

@@ -3,6 +3,13 @@
 Ideas and follow-ups not yet scheduled on the roadmap (docs/scenery/ROADMAP.md). Newest at the top of each
 section; move an item to the roadmap when it's picked up.
 
+## Printing
+
+- **Slice to fit the printer** (asked for, 2026-11-30), like Forge3D's Split to Fit: cut a piece too big for the
+  bed (a building, a terrain base, a long wall 3x or more the bed's size) into pieces that each fit. Show the
+  cuts first and let them be moved. Pegs or keys line the pieces up, and the pieces are laid out on plates.
+  Cut buildings along walls between openings and terrain on a grid; keep a roof its own piece.
+
 ## Buildings
 
 - **Building parts, for castles, fortresses, factories, shops and other structures:**
@@ -16,7 +23,7 @@ section; move an item to the roadmap when it's picked up.
     and stairs, timber-framed (half-timbered) houses with jettied upper storeys, a well, a chapel's pointed
     windows and bell cote.
   - (Battlements, and round or square towers with flat, battlemented or conical/pyramid tops: done, S8.)
-  - Polygonal towers; doors and windows (arrow slits) in towers; stairs and walkways inside; machicolations.
+  - Polygonal towers; stairs and walkways inside; machicolations. (Doors, windows and slits in towers: done, S12.)
   - Other footprints: any polygon drawn on the plate; curved walls. (L, T, U and courtyard: done, S6.)
   - Joining buildings and walls together (a curtain wall between towers; a gatehouse with an arch).
   - Storeys: floors, storey heights, upper windows lined up, a floor slab inside to stand figures on.

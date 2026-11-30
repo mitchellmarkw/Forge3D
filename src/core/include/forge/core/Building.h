@@ -72,7 +72,10 @@ std::vector<std::array<double, 2>> corners(const BuildingSpec& s);
 // The spec with corner `i` dragged to (x, y), real mm (kept buildable).
 BuildingSpec movedCorner(const BuildingSpec& s, std::size_t i, double x, double y);
 // A see-through post at a corner, up past the roof (model mm): to grab and drag.
+// None for a corner a tower stands over (slice 123): it'd stick up through the tower, and
+// the tower is picked there instead.
 Mesh cornerMarker(const BuildingSpec& s, std::size_t i);
+bool cornerUnderTower(const BuildingSpec& s, std::size_t i);
 // Which corner's post a ray (model mm) passes, if any, and how high (model mm).
 std::optional<std::size_t> pickedCorner(const BuildingSpec& s, const std::array<double, 3>& origin,
                                         const std::array<double, 3>& direction, double* height = nullptr);
