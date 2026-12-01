@@ -50,6 +50,12 @@ enum class BuildingShape { Rectangle, L, T, U, Courtyard };
 // round one, a pyramid on a square one).
 enum class TowerShape { Round, Square };
 enum class TowerTop { Flat, Battlements, Roof };
+// A hollow tower's insides (slice 127): open to the top, or floors (each its own piece) dropped
+// onto ledges at each storey; and between them a spiral stair up the wall, ladders up through
+// hatches, or just hatches.
+enum class TowerFloors { Open, DropIn };
+enum class TowerStairs { Spiral, Ladders, Hatches };
+
 struct BuildingTower {
     TowerShape shape = TowerShape::Round;
     double x = 0.0, y = 0.0;
@@ -58,6 +64,12 @@ struct BuildingTower {
     TowerTop top = TowerTop::Battlements;
     // Its own wall material (slice 118); none: the building's.
     std::optional<WallMaterial> material{};
+    // Hollow (slice 127): its doors, windows and slits go right through; its top (a roof, or the
+    // walkway) lifts off.
+    bool hollow = false;
+    TowerFloors floors = TowerFloors::DropIn;
+    TowerStairs stairs = TowerStairs::Ladders;
+    double storey = 3000.0;  // floor to floor
     bool operator==(const BuildingTower&) const = default;
 };
 

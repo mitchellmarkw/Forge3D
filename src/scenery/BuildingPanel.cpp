@@ -205,6 +205,31 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     m_towerMaterial->setToolTip(tr("The tower's own wall material, in that material's usual sizes (logs and planks: "
                                    "plain)"));
     towerLayout->addWidget(labelled(tr("Tower material:"), m_towerMaterial));
+    m_towerHollow = new QCheckBox(tr("Hollow (to see inside)"));
+    m_towerHollow->setToolTip(tr("Its doors, windows and slits go right through; its roof or walkway lifts off"));
+    towerLayout->addWidget(m_towerHollow);
+    m_towerInside = new QWidget;
+    auto* inside = new QVBoxLayout(m_towerInside);
+    inside->setContentsMargins(0, 0, 0, 0);
+    m_towerFloors = new QComboBox;
+    for (TowerFloors f : {TowerFloors::Open, TowerFloors::DropIn})
+        m_towerFloors->addItem(tr(building::title(f)));
+    m_towerFloors->setToolTip(tr("Open to the top, or a floor at each storey (and the walkway): each its own piece, "
+                                 "standing on legs on the one below, dropped in from the top in turn"));
+    inside->addWidget(labelled(tr("Floors:"), m_towerFloors));
+    m_towerStairs = new QComboBox;
+    for (TowerStairs st : {TowerStairs::Spiral, TowerStairs::Ladders, TowerStairs::Hatches})
+        m_towerStairs->addItem(tr(building::title(st)));
+    m_towerStairs->setToolTip(tr("A spiral stair up the inside wall (the floors fill its middle), ladders up through "
+                                 "hatches (each on the floor below), or just the hatches"));
+    m_towerStairsRow = labelled(tr("Between floors:"), m_towerStairs);
+    inside->addWidget(m_towerStairsRow);
+    auto* storeyForm = new QFormLayout;
+    storeyForm->setContentsMargins(0, 0, 0, 0);
+    m_towerStorey = spin(1500, 20000, 0, 100, real, tr("Floor to floor"));
+    storeyForm->addRow(tr("Storey height:"), m_towerStorey);
+    inside->addLayout(storeyForm);
+    towerLayout->addWidget(m_towerInside);
     auto* removeTower = new QPushButton(tr("Remove Tower"));
     towerLayout->addWidget(removeTower);
     castle->addWidget(m_towerDetails);
@@ -401,14 +426,19 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
         t.top = TowerTop(m_towerTop->currentIndex());
         const int mi = m_towerMaterial->currentIndex();
         t.material = mi <= 0 ? std::nullopt : std::optional<WallMaterial>(WallMaterial(mi - 1));
+        t.hollow = m_towerHollow->isChecked();
+        t.floors = TowerFloors(m_towerFloors->currentIndex());
+        t.stairs = TowerStairs(m_towerStairs->currentIndex());
+        t.storey = m_towerStorey->value();
         fillTowers();
         showParapet();
         emit changed();
     };
-    for (QDoubleSpinBox* b : {m_towerSize, m_towerHeight})
+    for (QDoubleSpinBox* b : {m_towerSize, m_towerHeight, m_towerStorey})
         connect(b, &QDoubleSpinBox::valueChanged, this, towerEdited);
-    for (QComboBox* c : {m_towerShape, m_towerTop, m_towerMaterial})
+    for (QComboBox* c : {m_towerShape, m_towerTop, m_towerMaterial, m_towerFloors, m_towerStairs})
         connect(c, &QComboBox::currentIndexChanged, this, towerEdited);
+    connect(m_towerHollow, &QCheckBox::toggled, this, towerEdited);
     connect(removeTower, &QPushButton::clicked, this, [this] {
         if (m_tower < 0 || m_tower >= int(m_spec.towers.size()))
             return;
@@ -601,12 +631,13 @@ void BuildingPanel::fillTowers()
     m_loading = true;
     m_towers->clear();
     for (const auto& t : m_spec.towers)
-        m_towers->addItem(tr("%1 tower, %2 mm across, %3 mm high, %4%5")
+        m_towers->addItem(tr("%1 tower, %2 mm across, %3 mm high, %4%5%6")
                               .arg(tr(building::title(t.shape)))
                               .arg(t.size, 0, 'f', 0)
                               .arg(t.height, 0, 'f', 0)
                               .arg(tr(building::title(t.top)).toLower())
-                              .arg(t.material ? tr(", %1").arg(tr(building::title(*t.material)).toLower()) : QString()));
+                              .arg(t.material ? tr(", %1").arg(tr(building::title(*t.material)).toLower()) : QString())
+                              .arg(t.hollow ? tr(", hollow") : QString()));
     if (m_tower >= int(m_spec.towers.size()))
         m_tower = -1;
     m_towers->setCurrentRow(m_tower);
@@ -628,6 +659,11 @@ void BuildingPanel::showTower()
     m_towerHeight->setValue(t.height);
     m_towerTop->setCurrentIndex(int(t.top));
     m_towerMaterial->setCurrentIndex(t.material ? int(*t.material) + 1 : 0);
+    m_towerHollow->setChecked(t.hollow);
+    m_towerFloors->setCurrentIndex(int(t.floors));
+    m_towerStairs->setCurrentIndex(int(t.stairs));
+    m_towerStorey->setValue(t.storey);
+    m_towerInside->setVisible(t.hollow);
     m_loading = was;
 }
 

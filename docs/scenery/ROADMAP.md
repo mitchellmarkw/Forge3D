@@ -21,7 +21,8 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S13.1 | Fix: a passage through rough stone or fieldstone clear at its far end | Done |
 | S14 (next) | Drawbridges: fixed down or up, or separate (hinged on a filament pin, a printed pin or snap-in pegs); chains as holes for real chain, modelled links, or none | Done |
 | S15 (Forge3D 126) | Gateways in free-standing walls: in a block of their own, every gateway option, turned either way | Done |
-| S15.1 | Fixes: battlements on solid walls; separate portcullis slots open through coping and roofs; snap-in pegs drop in from above | **Delivered for testing** |
+| S15.1 | Fixes: battlements on solid walls; separate portcullis slots open through coping and roofs; snap-in pegs drop in from above | Done |
+| S16 (Forge3D 127) | Hollow towers: openings right through, embrasures inside; open, or drop-in floors on legs; spiral stair, ladders through hatches, or hatches only; a lift-off top | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

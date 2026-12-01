@@ -1062,3 +1062,114 @@ TEST_CASE("Buildings: a snap-peg drawbridge drops in from above and clicks home"
     CHECK(most < 4.0);    // ...just the pegs pressing the knuckles' sides apart (mm³)
     CHECK(meshkernel::volume(meshkernel::intersected({w, meshkernel::transformed(br, Transform::translation({0, 0, 8.0}))})) < 1e-3);
 }
+
+TEST_CASE("Buildings: hollow towers, their floors and ways up", "[building]")
+{
+    for (TowerShape shape : {TowerShape::Round, TowerShape::Square}) {
+        INFO(building::title(shape));
+        BuildingSpec s = building::defaults(WallMaterial::Stone);
+        s.roof = RoofKind::None;
+        s.width = 8000;
+        s.depth = 6000;
+        s.height = 4000;
+        BuildingTower t = building::tower(s, shape, -4000, -3000);
+        t.height = 10000;
+        t.size = 4000;
+        s.towers = {t};
+        const double k = 1.0 / s.scale;
+        const double solidVolume = volumeOf(building::make(s, true).walls);
+        const auto withTower = [&](const BuildingTower& tt) {
+            BuildingSpec u = s;
+            u.towers = {tt};
+            return building::make(u, true);
+        };
+        const auto roles = [](const building::Made& m) {
+            std::vector<std::string> r;
+            for (const auto& [role, mesh] : m.pieces)
+                r.push_back(role);
+            return r;
+        };
+        // Open to the top: much less of it; no pieces.
+        BuildingTower open = t;
+        open.hollow = true;
+        open.floors = TowerFloors::Open;
+        open.stairs = TowerStairs::Hatches;
+        const auto mOpen = withTower(open);
+        CHECK(volumeOf(mOpen.walls) < 0.8 * solidVolume);
+        CHECK(mOpen.pieces.empty());
+        // Drop-in floors: storeys of 3 m in a 10 m tower: floors at about 3, 6 (and 9 is too near the top), and the walkway.
+        for (TowerStairs stairs : {TowerStairs::Ladders, TowerStairs::Hatches, TowerStairs::Spiral}) {
+            INFO(building::title(stairs));
+            BuildingTower h = t;
+            h.hollow = true;
+            h.floors = TowerFloors::DropIn;
+            h.stairs = stairs;
+            const auto m = withTower(h);
+            CHECK(roles(m) == std::vector<std::string>{"tower1-floor1", "tower1-floor2", "tower1-floor3"});
+            const MeshSolid w = meshkernel::fromTriangles(m.walls.positions, m.walls.indices);
+            for (const auto& [role, mesh] : m.pieces) {
+                INFO(role);
+                CHECK(volumeOf(mesh) > 0);
+                // Each floor's free of the tower, and lifts straight up out of the top past everything.
+                const MeshSolid f = meshkernel::fromTriangles(mesh.positions, mesh.indices);
+                const double rise = m.walls.bounds().max[2] - mesh.bounds().min[2] + 1.0;
+                for (int i = 0; i <= 20; ++i) {
+                    INFO("lifted " << rise * i / 20);
+                    CHECK(meshkernel::volume(meshkernel::intersected({w, meshkernel::transformed(f, Transform::translation({0, 0, rise * i / 20}))})) < 1e-3);
+                }
+            }
+            // Each stands on the one below (the first on the tower's foot): lowered a little, it meets it.
+            for (std::size_t i = 0; i < m.pieces.size(); ++i) {
+                INFO(m.pieces[i].first << " rests");
+                const MeshSolid f = meshkernel::transformed(meshkernel::fromTriangles(m.pieces[i].second.positions, m.pieces[i].second.indices),
+                                                            Transform::translation({0, 0, -0.5}));
+                const MeshSolid under = i == 0 ? w : meshkernel::fromTriangles(m.pieces[i - 1].second.positions, m.pieces[i - 1].second.indices);
+                CHECK(meshkernel::volume(meshkernel::intersected({under, f})) > 1e-3);
+                if (i > 0) {
+                    const MeshSolid at = meshkernel::fromTriangles(m.pieces[i].second.positions, m.pieces[i].second.indices);
+                    CHECK(meshkernel::volume(meshkernel::intersected({under, at})) < 1e-2);  // just touching
+                }
+            }
+            // The walkway floor at the walk's height.
+            CHECK_THAT(double(m.pieces.back().second.bounds().max[2]), WithinAbs(t.height * k, 0.05));
+        }
+        // A roofed hollow tower: its roof lifts off.
+        BuildingTower roofed = t;
+        roofed.hollow = true;
+        roofed.top = TowerTop::Roof;
+        roofed.floors = TowerFloors::Open;
+        const auto mr = withTower(roofed);
+        REQUIRE(roles(mr) == std::vector<std::string>{"tower1-roof"});
+        CHECK(mr.pieces[0].second.bounds().min[2] >= float(t.height * k - 0.01));
+        // A window in a hollow tower goes right through; a slit opens out inside.
+        BuildingSpec u = s;
+        u.towers = {open};
+        BuildingOpening win;
+        win.kind = OpeningKind::Window;
+        win.wall = building::kTowerWall;
+        win.along = shape == TowerShape::Round ? 1.25 * 3.14159265358979 * t.size / 2 : t.size * 0.5;  // facing outward
+        win.bottom = 2500;
+        win.width = 800;
+        win.height = 1200;
+        u.openings = {win};
+        const double withWindow = volumeOf(building::make(u, true).walls);
+        CHECK(withWindow < volumeOf(mOpen.walls));
+    }
+    // Saved and read back.
+    BuildingSpec s = building::defaults(WallMaterial::Stone);
+    BuildingTower t = building::tower(s, TowerShape::Round, 0, 0);
+    t.hollow = true;
+    t.floors = TowerFloors::DropIn;
+    t.stairs = TowerStairs::Spiral;
+    t.storey = 2500;
+    s.towers = {t};
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId id = building::add(stack, doc, s, "Keep", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_hollow.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(other.find(id)->building->towers == doc.find(id)->building->towers);
+}

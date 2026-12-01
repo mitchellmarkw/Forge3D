@@ -130,7 +130,9 @@ namespace forge::file {
 //      "chains" (none, holes, modelled); its separate "drawbridge" and "pin" pieces
 //  69  A wall's "gates" (each a gateway's fields with its "segment", "at" and "leftSide"),
 //      their separate pieces linked to it by "roofOf"
-inline constexpr int kFormatVersion = 69;
+//  70  A building's towers: "hollow", "floors" (open, dropIn), "stairs" (spiral, ladders,
+//      hatches), "storey"; their floors and lift-off roofs as separate pieces
+inline constexpr int kFormatVersion = 70;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";

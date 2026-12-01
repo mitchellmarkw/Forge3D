@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.134.0 Beta — Slice 127: opens Scenery's hollow towers (2026-12-01)
+
+- Forge3D opens Scenery 0.16's hollow towers, and their floor and top pieces.
+- File format 70 (a tower's "hollow", "floors", "stairs" and "storey").
+
 ## 0.133.0 Beta — Slice 126: opens Scenery's walls with gateways (2026-11-30)
 
 - Forge3D opens Scenery 0.15's free-standing walls with gateways, and their separate pieces.
