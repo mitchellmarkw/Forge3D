@@ -119,6 +119,8 @@ private:
     QWidget* m_hingeRow = nullptr;
     QComboBox* m_hinge = nullptr;
     QWidget* m_chainsRow = nullptr;
+    QWidget* m_fitRow = nullptr;  // slice 129
+    QComboBox* m_fit = nullptr;
     QComboBox* m_chains = nullptr;
     QComboBox* m_openKind = nullptr;
     QComboBox* m_arch = nullptr;

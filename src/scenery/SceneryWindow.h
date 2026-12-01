@@ -59,6 +59,7 @@ private:
     app::Viewport* m_viewport = nullptr;
     QListWidget* m_objects = nullptr;
     QComboBox* m_scaleBox = nullptr;
+    QComboBox* m_lookBox = nullptr;  // Solid or See-through (slice 129)
     QLabel* m_status = nullptr;
     QNetworkAccessManager* m_network = nullptr;
     // The shape picked in Objects.

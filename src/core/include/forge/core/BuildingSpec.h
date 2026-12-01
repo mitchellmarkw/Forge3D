@@ -32,6 +32,9 @@ enum class Hinge { FilamentPin, PrintedPin, SnapPegs };
 // Its chains: none; holes (through the bridge's far end and the wall above the gateway) for
 // real chain or thread; or modelled links (fixed bridges only).
 enum class Chains { None, Holes, Modelled };
+// A window's fittings (slice 129): its frame with the bars across it (stiles and rails), the
+// frame alone, or just the hole.
+enum class WindowFit { FrameAndBars, FrameOnly, Opening };
 // An opening's top (slice 121): flat (a lintel), a round (semicircular) arch, a pointed (Gothic,
 // equilateral) arch or a segmental (shallow) arch. Its height is to the top of the arch.
 enum class ArchShape { Flat, Round, Pointed, Segmental };
@@ -89,6 +92,7 @@ struct BuildingOpening {
     Drawbridge drawbridge = Drawbridge::None;  // slice 125: as long as the gateway's tall
     Hinge hinge = Hinge::FilamentPin;
     Chains chains = Chains::Holes;
+    WindowFit fit = WindowFit::FrameAndBars;  // windows
     bool operator==(const BuildingOpening&) const = default;
 };
 

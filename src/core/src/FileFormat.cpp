@@ -283,6 +283,8 @@ BuildingOpening openingFromJson(const json& oj)
                                                           : Drawbridge::None;
                     const std::string hinge = oj.value("hinge", std::string("filament"));
                     o.hinge = hinge == "pin" ? Hinge::PrintedPin : hinge == "pegs" ? Hinge::SnapPegs : Hinge::FilamentPin;
+                    const std::string fit = oj.value("fit", std::string("frameAndBars"));
+                    o.fit = fit == "frameOnly" ? WindowFit::FrameOnly : fit == "opening" ? WindowFit::Opening : WindowFit::FrameAndBars;
                     const std::string chains = oj.value("chains", std::string("holes"));
                     o.chains = chains == "none" ? Chains::None : chains == "modelled" ? Chains::Modelled : Chains::Holes;
                     o.wall = oj.contains("tower") ? building::kTowerWall + oj.value("tower", 0) : oj.value("wall", 0);
@@ -306,6 +308,8 @@ json openingToJson(const BuildingOpening& o)
                 oj["arch"] = arches[std::clamp(int(o.arch), 0, 3)];
             if (o.voussoirs)
                 oj["voussoirs"] = true;
+            if (o.fit != WindowFit::FrameAndBars)
+                oj["fit"] = o.fit == WindowFit::FrameOnly ? "frameOnly" : "opening";
             if (o.passage)
                 oj["passage"] = true;
             if (o.portcullis != Portcullis::None) {

@@ -56,6 +56,7 @@ const char* title(ArchShape a);    // "Flat (lintel)", "Round arch"...
 const char* title(Portcullis p);   // "None", "Raised (fixed)"...
 const char* title(Drawbridge d);   // "None", "Down (fixed)", "Up (fixed)", "Its own piece (hinged)"
 const char* title(Hinge h);        // "Hole for 1.75 mm filament", "Printed pin", "Snap-in pegs"
+const char* title(WindowFit f);    // "Frame and bars", "Frame, no bars", "Just the opening"
 const char* title(Chains c);       // "None", "Holes for real chain or thread", "Modelled links"
 const char* title(TowerFloors f);  // "Open to the top", "Drop-in floors on ledges"
 const char* title(TowerStairs s);  // "Spiral stair", "Ladders through hatches", "Hatches only"
@@ -122,8 +123,12 @@ struct Spot {
     int wall = 0;
     double along = 0.0, up = 0.0;
 };
+// (A playset's open walls are passed through; through its open back, a wall's inside face is
+// met too, slice 129.)
 std::optional<Spot> spotAt(const BuildingSpec& s, const std::array<double, 3>& origin,
                            const std::array<double, 3>& direction);
+// A playset's wall left off: an outside wall facing the back (slice 128).
+bool openWall(const BuildingSpec& s, int wall);
 // An opening of this kind, its middle at the spot (a door standing on the floor), kept
 // inside its wall.
 BuildingOpening openingAt(const BuildingSpec& s, OpeningKind kind, const Spot& spot);

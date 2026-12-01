@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.136.0 Beta — Slice 129: opens Scenery's windows without bars (2026-12-01)
+
+- Forge3D opens Scenery 0.18's windows with a frame only, or just the opening.
+- File format 72 (a window's "fit").
+
 ## 0.135.0 Beta — Slice 128: opens Scenery's playsets (2026-12-01)
 
 - Forge3D opens Scenery 0.17's playset buildings and towers, and their slide-in floors.

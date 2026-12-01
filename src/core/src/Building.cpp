@@ -760,6 +760,16 @@ const char* title(Hinge h)
     return "";
 }
 
+const char* title(WindowFit f)
+{
+    switch (f) {
+    case WindowFit::FrameAndBars: return "Frame and bars (stiles and rails)";
+    case WindowFit::FrameOnly: return "Frame, no bars";
+    case WindowFit::Opening: return "Just the opening (no frame or sill)";
+    }
+    return "";
+}
+
 const char* title(Chains c)
 {
     switch (c) {
@@ -1202,12 +1212,19 @@ std::optional<Spot> spotAt(const BuildingSpec& s, const std::array<double, 3>& o
     std::optional<Spot> best;
     double bestT = 1e300;
     const std::vector<Wall> walls = wallsOf(s);
+    const double T = thicknessOf(s) / s.scale;
     for (int w = 0; w < int(walls.size()); ++w) {
+        if (openWall(s, w))
+            continue;  // not there
         const Face& f = walls[std::size_t(w)].f;
         const double facing = dot(direction, f.out);
-        if (facing >= -1e-9)
+        // From outside onto its face; or, a playset's, from inside (through its open back) onto
+        // its inside face.
+        const bool fromInside = s.playset && !s.solid && facing > 1e-9;
+        if (facing >= -1e-9 && !fromInside)
             continue;  // from inside, or along it
-        const V3 rel{f.start[0] - origin[0], f.start[1] - origin[1], f.start[2] - origin[2]};
+        const double back = fromInside ? T : 0.0;
+        const V3 rel{f.start[0] - f.out[0] * back - origin[0], f.start[1] - f.out[1] * back - origin[1], f.start[2] - origin[2]};
         const double t = dot(rel, f.out) / facing;
         if (t < 0 || t >= bestT)
             continue;
@@ -1234,8 +1251,8 @@ std::optional<Spot> spotAt(const BuildingSpec& s, const std::array<double, 3>& o
             if (t < 0 || t >= bestT)
                 continue;
             const V3 p = add(origin, mul(direction, t));
-            if (p[2] < 0 || p[2] > top)
-                continue;
+            if (p[2] < 0 || p[2] > top || (tw.hollow && tw.playset && p[1] > cy))
+                continue;  // (a playset tower's back half isn't there)
             bestT = t;
             best = Spot{kTowerWall + int(ti), wrapped(std::atan2(p[1] - cy, p[0] - cx), 2 * kPi) * tw.size / 2, p[2] * s.scale};
         } else {
@@ -1252,7 +1269,7 @@ std::optional<Spot> spotAt(const BuildingSpec& s, const std::array<double, 3>& o
                 const V3 p = add(origin, mul(direction, t));
                 const V3 q{p[0] - f.start[0], p[1] - f.start[1], p[2] - f.start[2]};
                 const double along = dot(q, f.along);
-                if (along < 0 || along > f.length || p[2] < 0 || p[2] > top)
+                if (along < 0 || along > f.length || p[2] < 0 || p[2] > top || (tw.hollow && tw.playset && p[1] > cy + 1e-6))
                     continue;
                 bestT = t;
                 best = Spot{kTowerWall + int(ti), side * tw.size + along * s.scale, p[2] * s.scale};
@@ -1260,6 +1277,18 @@ std::optional<Spot> spotAt(const BuildingSpec& s, const std::array<double, 3>& o
         }
     }
     return best;
+}
+
+bool openWall(const BuildingSpec& s, int wall)
+{
+    if (!s.playset || s.solid || wall < 0 || wall >= kTowerWall)
+        return false;
+    const auto rings = outlines(s);
+    if (rings.empty() || wall >= int(rings[0].size()))
+        return false;
+    const auto a = rings[0][std::size_t(wall)], b = rings[0][std::size_t(wall + 1) % rings[0].size()];
+    const double len = std::hypot(b[0] - a[0], b[1] - a[1]);
+    return len > 0 && -(b[0] - a[0]) / len > 0.5;  // its outside (along turned right) faces +Y
 }
 
 BuildingOpening keptIn(const BuildingSpec& s, BuildingOpening o)
@@ -1896,6 +1925,8 @@ Made make(const BuildingSpec& s, bool quick)
     const double fw = std::max(70.0 * k, 1.5 * sm), fp = std::max(30.0 * k, sm) + faceOut;
     const double inside = T;
     for (const BuildingOpening& raw : s.openings) {
+        if (openWall(s, raw.wall))
+            continue;  // a playset's wall left off: nothing to put it in (it's kept, for if it's closed again)
         const BuildingOpening o = keptIn(s, raw);
         const double w = o.width * k, b = o.bottom * k, h = o.height * k;
         const bool slit = o.kind == OpeningKind::ArrowSlit || o.kind == OpeningKind::CrossSlit;
@@ -2185,13 +2216,23 @@ Made make(const BuildingSpec& s, bool quick)
                     q[1] = b + h + fw;
                 outline = {{a0 - fw, fb}, {a1 + fw, fb}, {a1 + fw, b + h + fw}, {a0 - fw, b + h + fw}};
             }
-            frames.push_back(meshkernel::subtracted(faceShape(f, outline, -fi, fp2), {faceShape(f, shape, -fi - 1.0, fp2 + 1.0)}));
-            if (o.kind == OpeningKind::Window) {
+            const bool bare = o.kind == OpeningKind::Window && o.fit == WindowFit::Opening;
+            if (bare) {
+                stoneLine = archTop(o.arch, a0, a1, spring, rise);  // the stones straight round the hole
+                if (o.arch == ArchShape::Flat)
+                    for (auto& q : stoneLine)
+                        q[1] = b + h;
+            } else {
+                frames.push_back(meshkernel::subtracted(faceShape(f, outline, -fi, fp2), {faceShape(f, shape, -fi - 1.0, fp2 + 1.0)}));
+            }
+            if (bare) {
+                // nothing more: a plain hole
+            } else if (o.kind == OpeningKind::Window) {
                 const double sillH = std::max(50.0 * k, sm), sillOut = fp2 + std::max(50.0 * k, sm);
                 const double se = std::max(40.0 * k, sm);
                 sills.push_back(wallBox(f, a0 - fw - se, a1 + fw + se, b - fw - sillH, b - fw + 0.01, -fi, sillOut));
                 const double bar = 30.0 * k;
-                if (bar >= sm) {
+                if (bar >= sm && o.fit == WindowFit::FrameAndBars) {
                     const double g0 = -std::min(0.5 * in, 80.0 * k) - bar, g1 = g0 + bar;
                     fittings.push_back(wallBox(f, c - bar / 2, c + bar / 2, b, b + h, g0, g1));
                     const double z = std::min(b + h / 2, spring);
@@ -2278,7 +2319,7 @@ Made make(const BuildingSpec& s, bool quick)
     // walls left (stepped under, to print).
     const bool playset = s.playset && !s.solid;
     const std::size_t outerWalls = rings.empty() ? 0 : rings[0].size();
-    const auto opened = [&](std::size_t i) { return playset && i < outerWalls && wallList[i].f.out[1] > 0.5; };
+    const auto opened = [&](std::size_t i) { return playset && i < outerWalls && openWall(s, int(i)); };
     const double bft = std::max({150.0 * k, 2 * sm, 1.2}), blw = std::max({100.0 * k, 2 * sm, 1.5}), bcl = 0.3;
     std::vector<double> storeys;
     if (playset) {

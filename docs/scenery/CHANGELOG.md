@@ -1,5 +1,16 @@
 # Forge3D Scenery changelog
 
+## 0.18.0 Beta — Windows without bars, a see-through view (2026-12-01)
+
+- **Window** (a window's own setting): **Frame and bars (stiles and rails)** as before, **Frame, no bars** (the
+  frame and sill), or **Just the opening** (a plain hole; arch stones, if it has them, sit straight round it).
+- **View: Solid or See-through**, in the ribbon (and the View menu; Ctrl+T switches). See-through draws every
+  shape half clear, to place a door or window by what's inside or behind. It's remembered.
+- Fixed: on a playset, clicking where the back wall would be put a window on it, though it isn't there. Clicks now
+  go through the open back, onto the inside of the walls left (the front wall's, say), and a playset tower's open
+  half can't be clicked either. A door or window already on the back wall stays in the list but isn't made, and
+  comes back if the back is closed again.
+
 ## 0.17.0 Beta — Playsets, and moving shapes (2026-12-01)
 
 - **Move**: pick a shape (in Objects, or click it in the view) and drag one of its arrows to move it along X, Y or Z.

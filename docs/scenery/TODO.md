@@ -12,6 +12,12 @@ section; move an item to the roadmap when it's picked up.
 
 ## Buildings
 
+- **Fairy houses and other mythical houses** (asked for, 2026-12-01): tree-stump houses (a hollowed stump, bark,
+  roots, a round door and windows), toadstool houses (a stem with a door, a spotted cap for a roof), and others in
+  the same spirit (a snail-shell house, a hollow-log cottage, a gnome house in a hill). Round, crooked doors and
+  windows; chimneys; leaf or shingle roofs.
+- **Thatched roofs** (asked for, 2026-12-01): thick, rounded thatch with a ridge, eaves cut straight or wavy,
+  and the straw textured along the slope; for houses, and to top fairy and toadstool houses too.
 - **Building parts, for castles, fortresses, factories, shops and other structures:**
   - (Arched doors and windows — round, pointed, segmental — with voussoirs; arrow and cross slits: done, S11;
     on towers too: S12.)
