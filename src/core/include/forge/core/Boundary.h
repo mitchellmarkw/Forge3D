@@ -31,7 +31,22 @@ double thinnest(const BoundarySpec& s);
 
 // In model mm, its points at their places (real mm / scale), standing on Z = 0. `notes`:
 // what was changed to print. `quick`: plainer.
-Mesh make(const BoundarySpec& s, bool quick = false, std::vector<std::string>* notes = nullptr);
+// `pieces` (slice 126): its gates' separate pieces ("portcullis", "drawbridge", "pin"), each
+// in place in the same terms.
+Mesh make(const BoundarySpec& s, bool quick = false, std::vector<std::string>* notes = nullptr,
+          std::vector<std::pair<std::string, Mesh>>* pieces = nullptr);
+
+// Gates (slice 126). A new one, as wide and high as `gate`, where a ray (model mm, from its
+// origin) passes nearest a wall's run (if near enough); the gate picked by a ray; one kept
+// within its run (clear of its ends and the gates either side are its caller's lookout).
+std::optional<BoundaryGate> gateAt(const BoundarySpec& s, const std::array<double, 3>& origin,
+                                   const std::array<double, 3>& direction);
+std::optional<std::size_t> pickedGate(const BoundarySpec& s, const std::array<double, 3>& origin,
+                                      const std::array<double, 3>& direction);
+BoundaryGate keptIn(const BoundarySpec& s, BoundaryGate g);
+// How wide the block round a gate is, and how high (real mm).
+double gateBlockWidth(const BoundarySpec& s, const BoundaryGate& g);
+double gateBlockHeight(const BoundarySpec& s, const BoundaryGate& g);
 
 // Posts at its points, to see and drag them (model mm); the picked one's taller.
 Mesh pointMarkers(const BoundarySpec& s, int picked = -1);

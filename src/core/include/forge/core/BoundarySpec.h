@@ -18,6 +18,17 @@ namespace forge {
 // Hedge (slice 120): a hedge along the line, clipped neat or grown wild.
 enum class BoundaryKind { Wall, Picket, PostRail, Wattle, ChainLink, BarbedWire, Hedge };
 
+// A gateway in a wall (slice 126): in a block of the wall's own, taller than the wall if it
+// needs to be, round its arch. Its front (the drawbridge's, the portcullis's way) is on the
+// right of the wall's line, going from point to point, or on its left.
+struct BoundaryGate {
+    int segment = 0;       // the run it's in: from point `segment` to the next
+    double along = 0.0;    // its middle, from that run's start (real mm)
+    bool leftSide = false;  // its front on the line's left
+    BuildingOpening gate;   // a gateway's: width, height, top, arch stones, portcullis, drawbridge, hinge, chains
+    bool operator==(const BoundaryGate&) const = default;
+};
+
 struct BoundarySpec {
     double scale = 35.0;
     BoundaryKind kind = BoundaryKind::Wall;
@@ -34,6 +45,7 @@ struct BoundarySpec {
     bool coping = true;          // a cap along its top
     bool battlements = false;
     double parapetHeight = 900.0, merlonWidth = 700.0, crenelWidth = 500.0;
+    std::vector<BoundaryGate> gates;  // slice 126
     // A fence's.
     double postSpacing = 2000.0;
     int rails = 3;       // post-and-rail rails; barbed-wire strands

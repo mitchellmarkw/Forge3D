@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <set>
 #include <stdexcept>
 
@@ -38,6 +39,13 @@ Vec3 unit3(const Vec3& a)
 }
 
 // The segments of its line (model mm): from, to.
+Mesh meshOf(const MeshSolid& m)
+{
+    Mesh out;
+    meshkernel::triangles(m, out.positions, out.indices);
+    return out;
+}
+
 std::vector<std::pair<P2, P2>> segments(const BoundarySpec& s)
 {
     const double k = 1.0 / s.scale;
@@ -253,7 +261,86 @@ void check(const BoundarySpec& s)
         throw std::invalid_argument("The smallest detail must be from 0.02 to 2 mm.");
 }
 
-Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes)
+double gateBlockWidth(const BoundarySpec& s, const BoundaryGate& g)
+{
+    return g.gate.width + 2 * std::max(s.thickness, 600.0);
+}
+
+double gateBlockHeight(const BoundarySpec& s, const BoundaryGate& g)
+{
+    return std::max(s.height, g.gate.height + std::max(600.0, 0.25 * g.gate.width));
+}
+
+BoundaryGate keptIn(const BoundarySpec& s, BoundaryGate g)
+{
+    g.gate.kind = OpeningKind::Gateway;
+    g.gate.bottom = 0;
+    g.gate.passage = true;
+    g.gate.width = std::clamp(g.gate.width, 300.0, 20000.0);
+    g.gate.height = std::clamp(g.gate.height, 300.0, 20000.0);
+    const auto segs = segments(s);
+    if (g.segment < 0 || g.segment >= int(segs.size()))
+        return g;
+    const auto [a, b] = segs[std::size_t(g.segment)];
+    const double L = std::hypot(b[0] - a[0], b[1] - a[1]) * s.scale;
+    g.gate.width = std::min(g.gate.width, std::max(300.0, L - 2 * std::max(s.thickness, 600.0) - 2 * s.thickness));
+    const double half = gateBlockWidth(s, g) / 2;
+    g.along = std::clamp(g.along, std::min(half, L / 2), std::max(L - half, L / 2));
+    return g;
+}
+
+std::optional<BoundaryGate> gateAt(const BoundarySpec& s, const std::array<double, 3>& o, const std::array<double, 3>& d)
+{
+    if (s.kind != BoundaryKind::Wall)
+        return std::nullopt;
+    const double k = 1.0 / s.scale, z = s.height * k / 2, reach = std::max(s.thickness * k * 1.5, 3.0);
+    const auto segs = segments(s);
+    double best = 1e300;
+    std::optional<BoundaryGate> out;
+    for (std::size_t i = 0; i < segs.size(); ++i) {
+        const auto [a, b] = segs[i];
+        // The nearest the ray comes to the run's middle line, half way up.
+        const Vec3 p{a[0], a[1], z}, u{b[0] - a[0], b[1] - a[1], 0};
+        const double uu = dot3(u, u), ud = dot3(u, d), dd = dot3(d, d);
+        const Vec3 w = sub3(o, p);
+        const double den = uu * dd - ud * ud;
+        if (den < 1e-12)
+            continue;
+        double sU = (dd * dot3(u, w) - ud * dot3(d, w)) / den;
+        sU = std::clamp(sU, 0.0, 1.0);
+        const double t = std::max(0.0, -dot3(d, add3(w, mul3(u, -sU))) / dd);  // along the ray to there
+        const Vec3 q = add3(o, mul3(d, t)), r = add3(p, mul3(u, sU));
+        const double gap = std::sqrt(dot3(sub3(q, r), sub3(q, r)));
+        if (gap > reach || gap >= best)
+            continue;
+        best = gap;
+        BoundaryGate g;
+        g.segment = int(i);
+        g.along = sU * std::sqrt(uu) * s.scale;
+        g.gate.kind = OpeningKind::Gateway;
+        g.gate.width = std::min(3000.0, std::max(900.0, s.height * 0.8));
+        g.gate.height = std::max(1800.0, std::min(4000.0, s.height + 600.0));
+        g.gate.arch = ArchShape::Round;
+        g.gate.voussoirs = true;
+        out = keptIn(s, g);
+    }
+    return out;
+}
+
+std::optional<std::size_t> pickedGate(const BoundarySpec& s, const std::array<double, 3>& o, const std::array<double, 3>& d)
+{
+    const auto spot = gateAt(s, o, d);
+    if (!spot)
+        return std::nullopt;
+    for (std::size_t i = 0; i < s.gates.size(); ++i) {
+        const BoundaryGate& g = s.gates[i];
+        if (g.segment == spot->segment && std::abs(g.along - spot->along) <= gateBlockWidth(s, g) / 2)
+            return i;
+    }
+    return std::nullopt;
+}
+
+Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, std::vector<std::pair<std::string, Mesh>>* pieces)
 {
     check(s);
     const double k = 1.0 / s.scale, sm = s.smallest, thin = thinnest(s);
@@ -321,27 +408,99 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes)
         const double top = (s.height + (s.battlements ? s.parapetHeight : 0.0)) * k;
         const double pier = 1.5 * T, pierTop = top + std::max(0.08 * H, 2 * sm);
         const double cap = std::max(60.0 * k, 2 * sm), over = std::max(0.12 * T, sm);
+        // Its gates, kept in their runs; the stretches of wall between them (model mm along each run).
+        std::vector<BoundaryGate> gates;
+        for (const BoundaryGate& g0 : s.gates)
+            if (g0.segment >= 0 && g0.segment < int(segs.size()))
+                gates.push_back(keptIn(s, g0));
+        std::sort(gates.begin(), gates.end(), [](const BoundaryGate& x, const BoundaryGate& y) {
+            return x.segment != y.segment ? x.segment < y.segment : x.along < y.along;
+        });
+        std::map<std::string, std::vector<MeshSolid>> gatePieces;
         for (std::size_t i = 0; i < segs.size(); ++i) {
             const auto [a, b] = segs[i];
             const double L = std::hypot(b[0] - a[0], b[1] - a[1]), ang = angleOf(a, b);
             // Into the next run at a corner (with no pier there), so the corner's filled.
             const bool cornerStart = s.closed || i > 0, cornerEnd = s.closed || i + 1 < segs.size();
             const double e0 = !s.piers && cornerStart ? T / 2 : 0.0, e1 = !s.piers && cornerEnd ? T / 2 : 0.0;
-            BuildingSpec r = run;
-            r.width = (L + e0 + e1) * s.scale;
-            r.depth = s.thickness;
-            r.seed = s.seed + std::uint32_t(i) * 101u;
-            const building::Made made = building::make(r, quick);
-            for (const auto& nt : made.notes)
-                note(nt);
-            std::vector<MeshSolid> piece{meshkernel::fromTriangles(made.walls.positions, made.walls.indices)};
-            if (s.coping && !s.battlements)
-                piece.push_back(boxAt({-(L + e0 + e1) / 2 - over * 0.5, -T / 2 - over, top}, {(L + e0 + e1) / 2 + over * 0.5, T / 2 + over, top + cap}, 0, {0, 0, 0}));
-            const double mid = (L + e1 - e0) / 2;  // along it, from a
-            const Vec3 at{a[0] + std::cos(ang) * mid, a[1] + std::sin(ang) * mid, 0};
-            const Transform tr = Transform::translation(at) * Transform::rotationXYZ(0, 0, ang * 180.0 / kPi);
-            parts.push_back(meshkernel::transformed(piece.size() == 1 ? piece[0] : meshkernel::merged(piece), tr));
+            // The stretches: [u0, u1] along it, into a gate's block a little either side.
+            std::vector<std::pair<double, double>> stretches;
+            double from = -e0;
+            for (const BoundaryGate& g : gates) {
+                if (g.segment != int(i))
+                    continue;
+                const double c = g.along * k, half = gateBlockWidth(s, g) * k / 2;
+                if (c - half - from > 1e-6)
+                    stretches.push_back({from, c - half + std::min(T / 2, half / 4)});
+                from = c + half - std::min(T / 2, half / 4);
+            }
+            if (L + e1 - from > 1e-6)
+                stretches.push_back({from, L + e1});
+            const auto place = [&](const MeshSolid& m, double mid) {
+                const Vec3 at{a[0] + std::cos(ang) * mid, a[1] + std::sin(ang) * mid, 0};
+                const Transform tr = Transform::translation(at) * Transform::rotationXYZ(0, 0, ang * 180.0 / kPi);
+                return meshkernel::transformed(m, tr);
+            };
+            for (std::size_t j = 0; j < stretches.size(); ++j) {
+                const auto [u0, u1] = stretches[j];
+                BuildingSpec r = run;
+                r.width = (u1 - u0) * s.scale;
+                r.depth = s.thickness;
+                r.seed = s.seed + std::uint32_t(i) * 101u + std::uint32_t(j) * 7u;
+                const building::Made made = building::make(r, quick);
+                for (const auto& nt : made.notes)
+                    note(nt);
+                std::vector<MeshSolid> piece{meshkernel::fromTriangles(made.walls.positions, made.walls.indices)};
+                if (s.coping && !s.battlements)
+                    piece.push_back(boxAt({-(u1 - u0) / 2 - over * 0.5, -T / 2 - over, top}, {(u1 - u0) / 2 + over * 0.5, T / 2 + over, top + cap}, 0, {0, 0, 0}));
+                parts.push_back(place(piece.size() == 1 ? piece[0] : meshkernel::merged(piece), (u0 + u1) / 2));
+            }
+            // Each gate in a block of its own, as high as it needs, a little thicker than the wall.
+            for (const BoundaryGate& g : gates) {
+                if (g.segment != int(i))
+                    continue;
+                BuildingSpec gb = run;
+                gb.width = gateBlockWidth(s, g);
+                gb.depth = s.thickness * 1.2;
+                gb.wallThickness = gb.depth / 2;
+                gb.unitDepth = gb.depth / 2;
+                gb.height = gateBlockHeight(s, g);
+                gb.seed = s.seed + 50000u + std::uint32_t(i) * 31u + std::uint32_t(std::lround(g.along));
+                // Its front: the right of the line (the block's own -Y) or its left.
+                int front = 0;
+                double bestY = 0;
+                for (int w = 0; w < building::wallCount(gb); ++w) {
+                    const building::Face f = building::face(gb, w);
+                    const double y = f.out[1] * (g.leftSide ? 1.0 : -1.0);
+                    if (y > bestY) {
+                        bestY = y;
+                        front = w;
+                    }
+                }
+                BuildingOpening o = g.gate;
+                o.kind = OpeningKind::Gateway;
+                o.wall = front;
+                o.along = building::face(gb, front).length * s.scale / 2;
+                o.bottom = 0;
+                o.passage = true;
+                gb.openings = {building::keptIn(gb, o)};
+                const building::Made made = building::make(gb, quick);
+                for (const auto& nt : made.notes)
+                    note(nt);
+                const double gtop = (gb.height + (gb.battlements ? gb.parapetHeight : 0.0)) * k;
+                std::vector<MeshSolid> piece{meshkernel::fromTriangles(made.walls.positions, made.walls.indices)};
+                if (s.coping && !s.battlements) {
+                    const double bw = gb.width * k, bd = gb.depth * k;
+                    piece.push_back(boxAt({-bw / 2 - over, -bd / 2 - over, gtop}, {bw / 2 + over, bd / 2 + over, gtop + cap * 1.3}, 0, {0, 0, 0}));
+                }
+                parts.push_back(place(piece.size() == 1 ? piece[0] : meshkernel::merged(piece), g.along * k));
+                for (const auto& [role, m] : made.pieces)
+                    gatePieces[role].push_back(place(meshkernel::fromTriangles(m.positions, m.indices), g.along * k));
+            }
         }
+        if (pieces)
+            for (auto& [role, ms] : gatePieces)
+                pieces->push_back({role, meshOf(meshkernel::merged(ms))});
         if (s.piers) {
             // At every point, and along the runs no more than the spacing apart.
             BuildingSpec p = run;
@@ -353,8 +512,15 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes)
                 const auto [a, b] = segs[i];
                 const double L = std::hypot(b[0] - a[0], b[1] - a[1]), ang = angleOf(a, b);
                 const int m = std::max(1, int(std::ceil(L / (s.pierSpacing * k) - 1e-9)));
-                for (int j = 0; j < m; ++j)
-                    spots.push_back({{a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m}, ang});
+                for (int j = 0; j < m; ++j) {
+                    // Not in a gate's block (its own sides stand in for piers there).
+                    const double u = L * j / m;
+                    bool inGate = false;
+                    for (const BoundaryGate& g : gates)
+                        inGate = inGate || (g.segment == int(i) && std::abs(u - g.along * k) < gateBlockWidth(s, g) * k / 2 + pier / 2);
+                    if (!inGate)
+                        spots.push_back({{a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m}, ang});
+                }
                 if (i + 1 == segs.size() && !s.closed)
                     spots.push_back({b, ang});
             }
@@ -603,12 +769,56 @@ Body body(const BoundarySpec& spec, const Mesh& made, const std::string& name, d
     return b;
 }
 
+namespace {
+// Its gates' separate pieces as bodies, linked to it (as a building's roof is).
+std::vector<Body> pieceBodies(const std::vector<std::pair<std::string, Mesh>>& pieces, const std::string& name, ObjectId of,
+                              double x, double y)
+{
+    std::vector<Body> out;
+    for (const auto& [role, mesh] : pieces) {
+        if (mesh.indices.empty())
+            continue;
+        Body p = hinge::pieceBody(mesh, name + " " + role);
+        p.colour = 0x5A4632;
+        p.roofOf = of;
+        p.placement.x += x;
+        p.placement.y += y;
+        out.push_back(std::move(p));
+    }
+    return out;
+}
+
+std::string roleOf(const std::string& name)
+{
+    const auto sp = name.rfind(' ');
+    return sp == std::string::npos ? name : name.substr(sp + 1);
+}
+}  // namespace
+
 ObjectId add(CommandStack& stack, Document& doc, BoundarySpec s, const std::string& name, double x, double y)
 {
-    Body b = body(s, make(s), doc.uniqueName(name), x, y);
+    std::vector<std::pair<std::string, Mesh>> pieces;
+    const Mesh made = make(s, false, nullptr, &pieces);
+    Body b = body(s, made, doc.uniqueName(name), x, y);
     b.id = doc.allocateId();
     const ObjectId id = b.id;
-    stack.execute(std::make_unique<AddBodyCommand>(std::move(b)));
+    const std::vector<Body> parts = pieceBodies(pieces, b.name, id, x, y);
+    if (parts.empty()) {
+        stack.execute(std::make_unique<AddBodyCommand>(std::move(b)));
+        return id;
+    }
+    stack.beginMacro("Add Wall");
+    try {
+        stack.execute(std::make_unique<AddBodyCommand>(std::move(b)));
+        for (Body p : parts) {
+            p.id = doc.allocateId();
+            stack.execute(std::make_unique<AddBodyCommand>(std::move(p)));
+        }
+    } catch (...) {
+        stack.abortMacro();
+        throw;
+    }
+    stack.endMacro();
     return id;
 }
 
@@ -620,13 +830,47 @@ void update(CommandStack& stack, Document& doc, ObjectId id, BoundarySpec s)
     const double bx = old->placement.x - old->boundary->offset[0];
     const double by = old->placement.y - old->boundary->offset[1];
     const Body before = *old;
-    Body after = body(s, make(s), before.name, bx, by);
+    std::vector<std::pair<std::string, Mesh>> pieces;
+    Body after = body(s, make(s, false, nullptr, &pieces), before.name, bx, by);
     after.id = id;
     after.placement.z = before.placement.z - before.boundary->offset[2] + after.boundary->offset[2];
     after.placement.rotationX = before.placement.rotationX;
     after.placement.rotationY = before.placement.rotationY;
     after.placement.rotationZ = before.placement.rotationZ;
-    stack.execute(std::make_unique<EditBodyCommand>(before, after, "Change Wall or Fence"));
+    std::vector<ObjectId> oldPieces;
+    for (ObjectId o : doc.topLevelIds())
+        if (const Body* p = doc.find(o); p && p->roofOf == id)
+            oldPieces.push_back(o);
+    stack.beginMacro("Change Wall or Fence");
+    try {
+        stack.execute(std::make_unique<EditBodyCommand>(before, after, "Change Wall or Fence"));
+        std::vector<ObjectId> kept;
+        for (Body p : pieceBodies(pieces, before.name, id, bx, by)) {
+            p.placement.z += before.placement.z - before.boundary->offset[2];
+            ObjectId match = kInvalidId;
+            for (ObjectId o : oldPieces)
+                if (std::find(kept.begin(), kept.end(), o) == kept.end() && roleOf(doc.find(o)->name) == roleOf(p.name))
+                    match = o;
+            if (match != kInvalidId) {
+                const Body was = *doc.find(match);
+                p.id = match;
+                p.name = was.name;
+                p.colour = was.colour;
+                kept.push_back(match);
+                stack.execute(std::make_unique<EditBodyCommand>(was, p, "Change Wall or Fence"));
+            } else {
+                p.id = doc.allocateId();
+                stack.execute(std::make_unique<AddBodyCommand>(std::move(p)));
+            }
+        }
+        for (ObjectId o : oldPieces)
+            if (std::find(kept.begin(), kept.end(), o) == kept.end())
+                stack.execute(std::make_unique<RemoveBodyCommand>(o));
+    } catch (...) {
+        stack.abortMacro();
+        throw;
+    }
+    stack.endMacro();
 }
 
 }  // namespace forge::boundary

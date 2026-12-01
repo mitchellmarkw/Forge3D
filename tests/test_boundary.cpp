@@ -11,6 +11,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <map>
 
 using namespace forge;
 using Catch::Matchers::WithinAbs;
@@ -20,6 +21,10 @@ namespace {
 double volumeOf(const Mesh& m)
 {
     return meshkernel::volume(meshkernel::fromTriangles(m.positions, m.indices));
+}
+Bounds boundsOf(const Mesh& m)
+{
+    return m.bounds();
 }
 BoundarySpec lShaped(BoundaryKind kind)
 {
@@ -175,4 +180,76 @@ TEST_CASE("Hedges: clipped or wild, along the line", "[boundary]")
     other.replaceAll(file::load(path));
     std::filesystem::remove(path);
     CHECK(other.find(id)->boundary == doc.find(id)->boundary);
+}
+
+TEST_CASE("Walls: gateways in them, with their portcullises and drawbridges", "[boundary]")
+{
+    BoundarySpec s = boundary::defaults(BoundaryKind::Wall);
+    s.points = {{0, 0}, {12000, 0}};
+    s.height = 3000;
+    const double k = 1.0 / s.scale;
+    const double plainTop = boundsOf(boundary::make(s, true)).max[2];
+    // Placed by a ray down at the wall's middle.
+    const auto g = boundary::gateAt(s, {6000 * k, -100, 1500 * k}, {0, 1, 0});
+    REQUIRE(g);
+    CHECK(g->segment == 0);
+    CHECK_THAT(g->along, WithinAbs(6000, 50));
+    CHECK(g->gate.kind == OpeningKind::Gateway);
+    CHECK_FALSE(boundary::gateAt(s, {6000 * k, -100, 1500 * k}, {1, 0, 0}));  // missing it
+    s.gates = {*g};
+    // Its block taller than the wall, to fit the arch; the wall's volume less the opening.
+    std::vector<std::pair<std::string, Mesh>> pieces;
+    const Mesh m = boundary::make(s, true, nullptr, &pieces);
+    CHECK(pieces.empty());
+    CHECK(boundsOf(m).max[2] > plainTop);
+    CHECK(boundary::gateBlockHeight(s, *g) >= g->gate.height + 600);
+    CHECK(boundary::pickedGate(s, {6000 * k, -100, 1500 * k}, {0, 1, 0}) == std::optional<std::size_t>(0));
+    CHECK_FALSE(boundary::pickedGate(s, {1000 * k, -100, 1500 * k}, {0, 1, 0}));
+    // Kept within its run.
+    BoundaryGate end = *g;
+    end.along = 100;
+    CHECK(boundary::keptIn(s, end).along >= boundary::gateBlockWidth(s, end) / 2 - 1e-9);
+
+    // A separate drawbridge: out in front, on the line's right (-Y) or, turned, its left.
+    s.gates[0].gate.drawbridge = Drawbridge::Separate;
+    s.gates[0].gate.portcullis = Portcullis::Separate;
+    pieces.clear();
+    boundary::make(s, true, nullptr, &pieces);
+    std::map<std::string, Mesh> byRole(pieces.begin(), pieces.end());
+    REQUIRE(byRole.count("drawbridge"));
+    REQUIRE(byRole.count("portcullis"));
+    CHECK(boundsOf(byRole["drawbridge"]).min[1] < -float(0.5 * g->gate.height * k));
+    s.gates[0].leftSide = true;
+    pieces.clear();
+    boundary::make(s, true, nullptr, &pieces);
+    byRole = std::map<std::string, Mesh>(pieces.begin(), pieces.end());
+    CHECK(boundsOf(byRole["drawbridge"]).max[1] > float(0.5 * g->gate.height * k));
+
+    // Added with its pieces linked; changed; saved and read back.
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId id = boundary::add(stack, doc, s, "Curtain wall", 0, 0);
+    const auto names = [&] {
+        std::vector<std::string> out;
+        for (ObjectId o : doc.topLevelIds())
+            if (doc.find(o)->roofOf == id)
+                out.push_back(doc.find(o)->name);
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+    CHECK(names() == std::vector<std::string>{"Curtain wall drawbridge", "Curtain wall portcullis"});
+    const auto path = std::filesystem::temp_directory_path() / "forge_wall_gates.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(other.find(id)->boundary->gates == doc.find(id)->boundary->gates);
+    s.gates[0].gate.portcullis = Portcullis::Lowered;
+    boundary::update(stack, doc, id, s);
+    CHECK(names() == std::vector<std::string>{"Curtain wall drawbridge"});
+    s.gates.clear();
+    boundary::update(stack, doc, id, s);
+    CHECK(names().empty());
+    stack.undo();
+    CHECK(names() == std::vector<std::string>{"Curtain wall drawbridge"});
 }

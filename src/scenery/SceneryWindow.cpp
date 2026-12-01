@@ -274,6 +274,10 @@ SceneryWindow::SceneryWindow()
             statusBar()->showMessage(on ? tr("Click on the plate to put the next point. Esc stops.")
                                         : tr("Drag a point's post to move it; click one and press Delete to take it out."));
     });
+    connect(m_boundaryPanel, &BoundaryPanel::placingGateChanged, this, [this](bool on) {
+        if (m_boundary.active && on)
+            statusBar()->showMessage(tr("Click on the wall where the gateway goes. Esc stops."));
+    });
     connect(m_boundaryPanel, &BoundaryPanel::applyRequested, this, [this] { applyBoundary(); });
     connect(m_boundaryPanel, &BoundaryPanel::cancelRequested, this, [this] { endBoundary(); });
     connect(m_viewport, &app::Viewport::clicked, this,
@@ -667,7 +671,8 @@ void SceneryWindow::refreshScene()
                                     (m_build.editing != kInvalidId && m_doc.find(id)->roofOf == m_build.editing))) ||
                 (m_rock.active && id == m_rock.editing) || (m_terrain.active && id == m_terrain.editing) ||
                 (m_tree.active && id == m_tree.editing) ||
-                (m_boundary.active && id == m_boundary.editing)) {
+                (m_boundary.active && (id == m_boundary.editing ||
+                                       (m_boundary.editing != kInvalidId && m_doc.find(id)->roofOf == m_boundary.editing)))) {
                 if (m_build.active)
                     triangles += mesh->triangleCount();
                 continue;  // shown as it's being changed instead
@@ -744,6 +749,14 @@ void SceneryWindow::refreshScene()
                 item.color = QVector3D(float((c >> 16) & 0xFF) / 255.0f, float((c >> 8) & 0xFF) / 255.0f, float(c & 0xFF) / 255.0f);
                 items.push_back(std::move(item));
                 triangles += m_boundary.mesh->triangleCount();
+            }
+            if (m_boundary.pieces && !m_boundary.pieces->empty()) {
+                app::DisplayItem item;
+                item.id = 0xB000000Bull;
+                item.mesh = m_boundary.pieces;
+                item.model = at;
+                item.color = QVector3D(0.35f, 0.27f, 0.2f);
+                items.push_back(std::move(item));
             }
             if (m_boundary.posts && !m_boundary.posts->empty()) {
                 app::DisplayItem item;
@@ -1128,11 +1141,11 @@ void SceneryWindow::applyBuilding()
 }
 
 namespace {
-// A building's separate pieces (a portcullis...) as one mesh to show.
-std::shared_ptr<const Mesh> piecesOf(const building::Made& made)
+// Separate pieces (a portcullis...) as one mesh to show.
+std::shared_ptr<const Mesh> joined(const std::vector<std::pair<std::string, Mesh>>& pieces)
 {
     Mesh all;
-    for (const auto& [role, m] : made.pieces) {
+    for (const auto& [role, m] : pieces) {
         const auto base = std::uint32_t(all.positions.size() / 3);
         all.positions.insert(all.positions.end(), m.positions.begin(), m.positions.end());
         for (std::uint32_t v : m.indices)
@@ -1160,7 +1173,7 @@ void SceneryWindow::updateBuildingPreview(bool quick)
                 made.roof.empty() ? nullptr
                                   : std::make_shared<const Mesh>(meshkernel::displayMesh(
                                         meshkernel::fromTriangles(made.roof.positions, made.roof.indices)));
-            m_build.piecesMesh = piecesOf(made);
+            m_build.piecesMesh = joined(made.pieces);
         }
         {
             // The posts at the footprint's corners, to drag.
@@ -1212,7 +1225,7 @@ void SceneryWindow::requestDetail()
             if (!made.roof.empty())
                 roof = std::make_shared<const Mesh>(
                     meshkernel::displayMesh(meshkernel::fromTriangles(made.roof.positions, made.roof.indices)));
-            pieces = piecesOf(made);
+            pieces = joined(made.pieces);
             for (const auto& n : made.notes)
                 notes << QString::fromStdString(n);
         } catch (const std::exception& e) {
@@ -2164,12 +2177,15 @@ void SceneryWindow::updateBoundaryPreview(bool quick)
     if (quick) {
         ++m_boundary.generation;
         m_boundary.mesh = nullptr;
+        m_boundary.pieces = nullptr;
         if (spec.points.size() >= 2) {
             try {
                 std::vector<std::string> notes;
-                const Mesh made = boundary::make(spec, true, &notes);
+                std::vector<std::pair<std::string, Mesh>> pieces;
+                const Mesh made = boundary::make(spec, true, &notes, &pieces);
                 m_boundary.mesh = std::make_shared<const Mesh>(
                     meshkernel::displayMesh(meshkernel::fromTriangles(made.positions, made.indices)));
+                m_boundary.pieces = joined(pieces);
                 m_boundaryPanel->setStatus({}, false);
             } catch (const std::exception& e) {
                 m_boundaryPanel->setStatus(QString::fromUtf8(e.what()), true);
@@ -2193,12 +2209,14 @@ void SceneryWindow::requestBoundaryDetail()
     if (m_boundaryDetail.valid())
         m_boundaryDetail.wait();  // one at a time
     m_boundaryDetail = std::async(std::launch::async, [self, spec, generation] {
-        std::shared_ptr<const Mesh> mesh;
+        std::shared_ptr<const Mesh> mesh, pieceMesh;
         QString problem;
         QStringList notes;
         try {
             std::vector<std::string> said;
-            const Mesh made = boundary::make(spec, false, &said);
+            std::vector<std::pair<std::string, Mesh>> pieces;
+            const Mesh made = boundary::make(spec, false, &said, &pieces);
+            pieceMesh = joined(pieces);
             for (const auto& n : said)
                 notes << QString::fromStdString(n);
             mesh = std::make_shared<const Mesh>(
@@ -2208,7 +2226,7 @@ void SceneryWindow::requestBoundaryDetail()
         }
         QMetaObject::invokeMethod(
             qApp,
-            [self, generation, mesh, problem, notes] {
+            [self, generation, mesh, pieceMesh, problem, notes] {
                 if (!self || !self->m_boundary.active || self->m_boundary.generation != generation)
                     return;
                 if (!problem.isEmpty()) {
@@ -2217,6 +2235,7 @@ void SceneryWindow::requestBoundaryDetail()
                 }
                 self->m_boundaryPanel->setNotes(notes);
                 self->m_boundary.mesh = mesh;
+                self->m_boundary.pieces = pieceMesh;
                 self->refreshScene();
             },
             Qt::QueuedConnection);
@@ -2245,8 +2264,27 @@ bool SceneryWindow::boundaryClicked(const QVector3D& origin, const QVector3D& di
         m_boundaryTimer->start();
         return true;
     }
+    if (m_boundaryPanel->placingGate()) {
+        // A gateway where the wall's clicked (slice 126).
+        const auto g = boundary::gateAt(spec, o, d);
+        if (!g) {
+            statusBar()->showMessage(tr("That's not on the wall: click on the wall itself."), 4000);
+            return true;
+        }
+        spec.gates.push_back(*g);
+        m_boundaryPanel->setPlacingGate(false);
+        statusBar()->showMessage(tr("Gateway put in: change it on the right. Click it again to pick it."), 6000);
+        m_boundaryPanel->setSpec(spec);
+        m_boundaryPanel->selectGate(int(spec.gates.size()) - 1);
+        updateBoundaryPreview(true);
+        m_boundaryTimer->start();
+        return true;
+    }
     const auto p = boundary::pickedPoint(spec, o, d);
     m_boundary.picked = p ? int(*p) : -1;
+    if (!p)
+        if (const auto g = boundary::pickedGate(spec, o, d))
+            m_boundaryPanel->selectGate(int(*g));
     updateBoundaryPreview(false);
     return true;
 }
@@ -2255,7 +2293,7 @@ bool SceneryWindow::boundaryPressed(const QVector3D& origin, const QVector3D& di
 {
     if (!m_boundary.active)
         return false;
-    if (m_boundaryPanel->adding())
+    if (m_boundaryPanel->adding() || m_boundaryPanel->placingGate())
         return true;
     const BoundarySpec spec = m_boundaryPanel->spec();
     if (const auto p = boundary::pickedPoint(
