@@ -2217,6 +2217,21 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Floors at the foot; playset fixes (slice 130, Forge3D 0.137.0, Scenery 0.19.0)
+
+- `BuildingSpec::floor`, `floorMaterial` (`FloorMaterial`: Planks, Stone, RoughStone, Fieldstone, Brick, Smooth);
+  file format 73 saves "floor" as the material's name when there is one.
+- `floorRegion(z0, z1, gap)`: the inside rings offset by T + gap, plus boxes out to where a playset's open walls
+  were. The foot's floor is that from 0 to the floor thickness (gap −0.05, into the walls), its joints (`courses`
+  of rows and butt joints; fieldstone a jittered grid's edges) engraved, merged into the walls near the end.
+- The open walls' cut (`awayCut`) is now taken from the walls' own parts and units before the towers are
+  merged, so a tower's skin or courses stay where the wall met it; it's cut again late (towers' columns left)
+  for fittings added since. A playset tower's back-half cut spares only the walls still there.
+- Playset floors: the main floor is cut by each tower's column and the band straight in front of it
+  (y ≤ the tower's centre). The floor in front of a tower (band ∩ floor, y ≤ cy − R − gap) is a piece
+  "floorN-fillM", with top-half lips either side over the floor, whose edges are rebated (top half off) under
+  them. It goes in by sliding −X (or +X) past the tower and then −Y; left out, with a note, if there's no room.
+
 ## Windows' fittings, see-through, placing on playsets (slice 129, Forge3D 0.136.0, Scenery 0.18.0)
 
 - `BuildingOpening::fit` (`WindowFit::FrameAndBars`, `FrameOnly`, `Opening`); file format 72 saves "fit" when

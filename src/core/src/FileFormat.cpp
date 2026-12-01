@@ -400,6 +400,10 @@ json bodyToJson(const Body& b)
                              {"seed", s.seed},
                              {"smallest", s.smallest},
                              {"offset", s.offset}};
+        if (s.floor) {
+            static const char* floors[] = {"planks", "stone", "rough", "fieldstone", "brick", "smooth"};
+            j["building"]["floor"] = floors[std::clamp(int(s.floorMaterial), 0, 5)];
+        }
         if (s.playset) {
             j["building"]["playset"] = true;
             j["building"]["storey"] = s.storey;
@@ -969,6 +973,13 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     s.towers.push_back(t);
                 }
             s.playset = bj->value("playset", false);
+            if (const auto fj = bj->find("floor"); fj != bj->end() && fj->is_string()) {
+                const std::string f = fj->get<std::string>();
+                s.floor = true;
+                s.floorMaterial = f == "stone" ? FloorMaterial::Stone : f == "rough" ? FloorMaterial::RoughStone
+                                : f == "fieldstone" ? FloorMaterial::Fieldstone : f == "brick" ? FloorMaterial::Brick
+                                : f == "smooth" ? FloorMaterial::Smooth : FloorMaterial::Planks;
+            }
             s.storey = bj->value("storey", s.storey);
             s.seed = bj->value("seed", s.seed);
             s.smallest = bj->value("smallest", s.smallest);

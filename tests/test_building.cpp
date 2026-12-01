@@ -1224,7 +1224,9 @@ TEST_CASE("Buildings: playsets, open at the back, floors sliding in", "[building
             for (const auto& [role, mesh] : m.pieces)
                 roles.push_back(role);
             // A 7 m building: a floor at 3 m (6 m is too near the eaves). An 11 m tower: 3, 6, 9 and its walk.
-            CHECK(roles == std::vector<std::string>{"tower1-floor1", "tower1-floor2", "tower1-floor3", "tower1-floor4", "floor1", "tower1-roof"});
+            // The building's floor goes round the tower; the part in front of it is an infill.
+            CHECK(roles == std::vector<std::string>{"tower1-floor1", "tower1-floor2", "tower1-floor3", "tower1-floor4", "floor1",
+                                                    "floor1-fill1", "tower1-roof"});
             // Nothing of the tower past its middle, at the back (the roof's cut in half too).
             const MeshSolid w = meshkernel::fromTriangles(m.walls.positions, m.walls.indices);
             const double cx = t.x * k, cy = t.y * k, R = t.size * k / 2;
@@ -1243,9 +1245,25 @@ TEST_CASE("Buildings: playsets, open at the back, floors sliding in", "[building
                 const MeshSolid others = meshkernel::merged(rest);
                 const MeshSolid fs = meshkernel::fromTriangles(f.positions, f.indices);
                 const double out = s.depth * k + 2 * R;
-                for (int n = 0; n <= 40; ++n) {
-                    INFO("slid " << out * n / 40);
-                    CHECK(meshkernel::volume(meshkernel::intersected({others, meshkernel::transformed(fs, Transform::translation({0, out * n / 40, 0}))})) < 1e-3);
+                if (m.pieces[i].first.find("-fill") != std::string::npos) {
+                    // An infill goes in first (so: past the walls alone): across from beside the
+                    // tower, then out at the back.
+                    const MeshSolid wallsOnly = w;
+                    const double across = f.bounds().max[0] - (cx - R - 0.3) + 0.01;
+                    for (int n = 0; n <= 20; ++n) {
+                        INFO("across " << across * n / 20);
+                        CHECK(meshkernel::volume(meshkernel::intersected({wallsOnly, meshkernel::transformed(fs, Transform::translation({-across * n / 20, 0, 0}))})) < 1e-3);
+                    }
+                    for (int n = 0; n <= 40; ++n) {
+                        INFO("out " << out * n / 40);
+                        CHECK(meshkernel::volume(meshkernel::intersected({wallsOnly, meshkernel::transformed(fs, Transform::translation({-across, out * n / 40, 0}))})) < 1e-3);
+                    }
+                    CHECK(meshkernel::volume(meshkernel::intersected({others, fs})) < 1e-3);  // and in place
+                } else {
+                    for (int n = 0; n <= 40; ++n) {
+                        INFO("slid " << out * n / 40);
+                        CHECK(meshkernel::volume(meshkernel::intersected({others, meshkernel::transformed(fs, Transform::translation({0, out * n / 40, 0}))})) < 1e-3);
+                    }
                 }
                 // and rests on something: lowered a little, it meets it.
                 CHECK(meshkernel::volume(meshkernel::intersected({others, meshkernel::transformed(fs, Transform::translation({0, 0, -0.5}))})) > 1e-3);
@@ -1325,4 +1343,59 @@ TEST_CASE("Buildings: windows' fittings, and a playset's open walls when placing
     BuildingSpec q = p;
     q.openings.clear();
     CHECK_THAT(volumeOf(building::make(p, true).walls), WithinRel(volumeOf(building::make(q, true).walls), 1e-6));
+}
+
+TEST_CASE("Buildings: a floor at the foot, its materials; a playset's towers keep their faces", "[building]")
+{
+    BuildingSpec s = building::defaults(WallMaterial::Stone);
+    s.roof = RoofKind::None;
+    s.width = 6000;
+    s.depth = 4000;
+    s.height = 3000;
+    const double k = 1.0 / s.scale;
+    const double bare = volumeOf(building::make(s, true).walls);
+    BuildingSpec smooth = s;
+    smooth.floor = true;
+    smooth.floorMaterial = FloorMaterial::Smooth;
+    const double withFloor = volumeOf(building::make(smooth, true).walls);
+    const double inside = (s.width * k - 2 * s.wallThickness * k) * (s.depth * k - 2 * s.wallThickness * k);
+    CHECK(withFloor - bare > 0.8 * inside * 1.2);  // at least 1.2 mm thick over the inside
+    for (FloorMaterial f : {FloorMaterial::Planks, FloorMaterial::Stone, FloorMaterial::RoughStone, FloorMaterial::Fieldstone,
+                            FloorMaterial::Brick}) {
+        INFO(building::title(f));
+        BuildingSpec u = smooth;
+        u.floorMaterial = f;
+        const double v = volumeOf(building::make(u, true).walls);
+        CHECK(v < withFloor);         // joints engraved
+        CHECK(v > withFloor - 0.2 * (withFloor - bare));
+    }
+    // On a playset, out to the open back; round a tower at the back corner, the floor fills
+    // all but the tower's own quarter.
+    BuildingSpec p = smooth;
+    p.playset = true;
+    p.height = 6500;
+    BuildingTower t = building::tower(p, TowerShape::Round, 3000, 2000);
+    t.height = 9000;
+    t.size = 3000;
+    p.towers = {t};
+    const auto m = building::make(p, true);
+    const MeshSolid w = meshkernel::fromTriangles(m.walls.positions, m.walls.indices);
+    const double d = s.depth * k / 2, T = s.wallThickness * k, R = t.size * k / 2;
+    // The floor right at the back, in the middle: there.
+    CHECK(meshkernel::volume(meshkernel::intersected({w, boxSolid({-5, d - 0.5 * T, 0.1}, {5, d - 0.1, 1.0})})) > 1.0);
+    // Beside the tower, in front of it along the right wall: there (the upper floor's infill too).
+    const double x = 3000 * k - T - 0.4 * (R - T);
+    CHECK(meshkernel::volume(meshkernel::intersected({w, boxSolid({x - 0.5, -d + T + 2, 0.1}, {x + 0.5, d - R - 1, 1.0})})) > 1.0);
+    // The tower's face where the back wall would have met it is its own (stones standing out
+    // past a smooth wall's line): what's there matches the same spot on its other side.
+    BuildingSpec rough = p;
+    rough.floor = false;
+    const auto mr = building::make(rough, true);
+    const MeshSolid wr = meshkernel::fromTriangles(mr.walls.positions, mr.walls.indices);
+    const double cx = 3000 * k, cy = 2000 * k;
+    const auto at = [&](double ax, double ay) {
+        return meshkernel::volume(meshkernel::intersected({wr, boxSolid({ax - 3, ay - 3, 10}, {ax + 3, ay + 3, 80})}));
+    };
+    // Just round from the back wall's line (west of the tower, at the back), against the mirror spot (north).
+    CHECK_THAT(at(cx - R, cy), WithinRel(at(cx, cy + R), 0.25));
 }
