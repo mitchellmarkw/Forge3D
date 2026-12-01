@@ -68,6 +68,7 @@ private:
     QComboBox* m_towerTop = nullptr;
     QComboBox* m_towerMaterial = nullptr;
     QCheckBox* m_towerHollow = nullptr;
+    QCheckBox* m_towerPlayset = nullptr;
     QWidget* m_towerInside = nullptr;
     QComboBox* m_towerFloors = nullptr;
     QWidget* m_towerStairsRow = nullptr;
@@ -102,6 +103,9 @@ private:
     QDoubleSpinBox* m_pitch = nullptr;
     QDoubleSpinBox* m_overhang = nullptr;
     QCheckBox* m_roofSeparate = nullptr;
+    QCheckBox* m_playset = nullptr;    // slice 128
+    QWidget* m_playFields = nullptr;
+    QDoubleSpinBox* m_playStorey = nullptr;
     QWidget* m_roofDetails = nullptr;
     QPushButton* m_addDoor = nullptr;
     QPushButton* m_addWindow = nullptr;

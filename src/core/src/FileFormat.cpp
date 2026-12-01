@@ -369,6 +369,8 @@ json bodyToJson(const Body& b)
                 tj["floors"] = t.floors == TowerFloors::Open ? "open" : "dropIn";
                 tj["stairs"] = stairs[std::clamp(int(t.stairs), 0, 2)];
                 tj["storey"] = t.storey;
+                if (t.playset)
+                    tj["playset"] = true;
             }
             towers.push_back(tj);
         }
@@ -394,6 +396,10 @@ json bodyToJson(const Body& b)
                              {"seed", s.seed},
                              {"smallest", s.smallest},
                              {"offset", s.offset}};
+        if (s.playset) {
+            j["building"]["playset"] = true;
+            j["building"]["storey"] = s.storey;
+        }
     }
     if (b.roofOf != kInvalidId)
         j["roofOf"] = b.roofOf;
@@ -955,8 +961,11 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     const std::string stairs = tj.value("stairs", std::string("ladders"));
                     t.stairs = stairs == "spiral" ? TowerStairs::Spiral : stairs == "hatches" ? TowerStairs::Hatches : TowerStairs::Ladders;
                     t.storey = tj.value("storey", t.storey);
+                    t.playset = tj.value("playset", false);
                     s.towers.push_back(t);
                 }
+            s.playset = bj->value("playset", false);
+            s.storey = bj->value("storey", s.storey);
             s.seed = bj->value("seed", s.seed);
             s.smallest = bj->value("smallest", s.smallest);
             if (const auto off = bj->find("offset"); off != bj->end() && off->is_array() && off->size() == 3)

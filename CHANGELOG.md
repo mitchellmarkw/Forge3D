@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.135.0 Beta — Slice 128: opens Scenery's playsets (2026-12-01)
+
+- Forge3D opens Scenery 0.17's playset buildings and towers, and their slide-in floors.
+- File format 71 (a building's "playset" and "storey"; a tower's "playset").
+
 ## 0.134.0 Beta — Slice 127: opens Scenery's hollow towers (2026-12-01)
 
 - Forge3D opens Scenery 0.16's hollow towers, and their floor and top pieces.

@@ -1,5 +1,24 @@
 # Forge3D Scenery changelog
 
+## 0.17.0 Beta — Playsets, and moving shapes (2026-12-01)
+
+- **Move**: pick a shape (in Objects, or click it in the view) and drag one of its arrows to move it along X, Y or Z.
+  A building, wall or fence takes its own pieces with it (roof, floors, portcullis, drawbridge); a piece picked on
+  its own moves alone, so a floor can be slid or lifted out to see it fits. Undo puts it back. Changing a building
+  puts its pieces back where they belong.
+- **Open back (playset)**, for a building (under Walls): the walls facing the back are left off, so it can be played
+  with from behind, like a toy castle. A floor at each **Storey height** (3 m to start; the walls need to be at
+  least a storey and a half high), each its own piece, slides in from the back onto ledges along the walls left
+  (stepped underneath, to print). A tower standing in the way of a floor sliding in keeps that part of the floor
+  clear. The roof stays a lid.
+- **Open back (playset)**, for each hollow tower: its back half is cut away down the middle (its top too).
+  - Drop-in floors become half floors that slide in from behind onto ledges.
+  - Its ladders stop just under the hatch above, so the floors can slide past them.
+  - A spiral stair can't go round a half tower: it goes back and forth along the front half instead, one flight
+    a storey, and the floors stand on legs beside it.
+- Building and tower playsets are separate choices; a playset building's towers stay whole unless they're set to
+  open too.
+
 ## 0.16.0 Beta — Hollow towers (2026-12-01)
 
 - **Hollow** (a tower's own setting, in the building's designer under Towers): the tower is a shell, its wall as

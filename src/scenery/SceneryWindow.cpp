@@ -10,6 +10,7 @@
 #include "Theme.h"
 #include "Viewport.h"
 #include "forge/core/Commands.h"
+#include "forge/core/Picking.h"
 #include "forge/core/Export.h"
 #include "forge/core/MeshKernel.h"
 #include "forge/core/FileFormat.h"
@@ -112,7 +113,8 @@ SceneryWindow::SceneryWindow()
     dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
     m_objects = new QListWidget;
     m_objects->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_objects->setToolTip(tr("Click a shape to pick it; double-click a building, rock, terrain or tree to change it"));
+    m_objects->setToolTip(tr("Click a shape to pick it (or click it in the view), then drag its arrows to move it; "
+                             "double-click a building, rock, terrain or tree to change it"));
     dock->setWidget(m_objects);
     addDockWidget(Qt::LeftDockWidgetArea, dock);
     connect(m_objects, &QListWidget::currentRowChanged, this, [this](int row) {
@@ -283,11 +285,20 @@ SceneryWindow::SceneryWindow()
     connect(m_viewport, &app::Viewport::clicked, this,
             [this](const QVector3D& o, const QVector3D& d, Qt::KeyboardModifiers) { onViewClicked(o, d); });
     connect(m_viewport, &app::Viewport::leftPressed, this,
-            [this](const QVector3D& o, const QVector3D& d, const view::GizmoHandle&, const QPointF&,
-                   Qt::KeyboardModifiers) { onViewPressed(o, d); });
+            [this](const QVector3D& o, const QVector3D& d, const view::GizmoHandle& h, const QPointF&,
+                   Qt::KeyboardModifiers) {
+                if (!movePressed(o, d, h))
+                    onViewPressed(o, d);
+            });
     connect(m_viewport, &app::Viewport::leftDragged, this,
-            [this](const QVector3D& o, const QVector3D& d, const QPointF&, Qt::KeyboardModifiers) { onViewDragged(o, d); });
-    connect(m_viewport, &app::Viewport::leftReleased, this, [this](bool) { onViewReleased(); });
+            [this](const QVector3D& o, const QVector3D& d, const QPointF&, Qt::KeyboardModifiers) {
+                if (!moveDragged(o, d))
+                    onViewDragged(o, d);
+            });
+    connect(m_viewport, &app::Viewport::leftReleased, this, [this](bool) {
+        if (!moveReleased())
+            onViewReleased();
+    });
     auto* escape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
     connect(escape, &QShortcut::activated, this, [this] {
         if (m_rock.active) {
@@ -450,7 +461,7 @@ QWidget* SceneryWindow::buildRibbon()
     connect(m_newBoundary, &QPushButton::clicked, this, [this] { startBoundary(kInvalidId); });
     connect(m_editBuilding, &QPushButton::clicked, this, [this] { changeSelected(); });
 
-    auto* coming = new QLabel(tr("Double-click a shape in Objects to change it."));
+    auto* coming = new QLabel(tr("Pick a shape and drag its arrows to move it; double-click it in Objects to change it."));
     coming->setWordWrap(true);
     coming->setStyleSheet(QStringLiteral("color: palette(mid);"));
     row->addSpacing(24);
@@ -795,6 +806,8 @@ void SceneryWindow::refreshScene()
         statusBar()->showMessage(tr("Something couldn't be shown: %1").arg(QString::fromUtf8(e.what())), 8000);
     }
     m_viewport->setItems(std::move(items));
+    if (!m_move)
+        m_viewport->setGizmo(designing() ? std::nullopt : moveGizmo(), view::GizmoMode::Move);
     refreshCommands();
     const int shapes = m_objects->count();
     m_status->setText((shapes == 1 ? tr("1 shape") : tr("%1 shapes").arg(shapes)) + QStringLiteral("  |  ") +
@@ -1266,6 +1279,8 @@ void SceneryWindow::onViewClicked(const QVector3D& origin, const QVector3D& dire
         return;
     }
     if (!m_build.active) {
+        if (!designing())
+            pickInView(origin, direction);
         return;
     }
     const auto spot = spotFromRay(origin, direction);
@@ -1493,6 +1508,109 @@ void SceneryWindow::onViewReleased()
         return;
     m_build.dragging = -1;
     m_detailTimer->start();
+}
+
+// ---- Moving a shape (slice 128) -------------------------------------------------------
+
+std::optional<view::GizmoTarget> SceneryWindow::moveGizmo() const
+{
+    if (m_selected == kInvalidId || !m_doc.find(m_selected))
+        return std::nullopt;
+    const Bounds b = m_doc.worldBounds(m_selected);
+    if (!b.valid)
+        return std::nullopt;
+    const auto c = b.center(), size = b.size();
+    view::GizmoTarget t;
+    t.centre = QVector3D(c[0], c[1], c[2]);
+    t.halfExtents = QVector3D(size[0] / 2, size[1] / 2, size[2] / 2);
+    t.resizable = false;
+    return t;
+}
+
+void SceneryWindow::pickInView(const QVector3D& origin, const QVector3D& direction)
+{
+    Ray ray;
+    ray.origin = {origin.x(), origin.y(), origin.z()};
+    ray.direction = {direction.x(), direction.y(), direction.z()};
+    ObjectId id = kInvalidId;
+    try {
+        if (const auto hit = pick(m_doc, ray))
+            id = hit->id;
+    } catch (const std::exception&) {
+    }
+    const auto row = std::find(m_rows.begin(), m_rows.end(), id);
+    m_objects->setCurrentRow(row == m_rows.end() ? -1 : int(row - m_rows.begin()));
+}
+
+bool SceneryWindow::movePressed(const QVector3D& origin, const QVector3D& direction, const view::GizmoHandle& handle)
+{
+    m_move.reset();
+    if (designing() || handle.kind != view::GizmoHandle::Kind::Arrow)
+        return false;
+    const auto target = moveGizmo();
+    if (!target)
+        return false;
+    MoveDrag d;
+    d.handle = handle;
+    d.centre = target->centre;
+    d.dir = QVector3D(handle.axis == 0, handle.axis == 1, handle.axis == 2);
+    const auto s = view::closestOnLine(origin, direction, d.centre, d.dir);
+    if (!s)
+        return false;
+    d.start = *s;
+    // The shape, and its pieces (a building's roof, floors, portcullis...) if it's not one itself.
+    d.before.push_back({m_selected, m_doc.find(m_selected)->placement});
+    for (ObjectId id : m_doc.topLevelIds())
+        if (const Body* b = m_doc.find(id); b && id != m_selected && b->roofOf == m_selected)
+            d.before.push_back({id, b->placement});
+    m_move = d;
+    m_viewport->setActiveHandle(handle);
+    return true;
+}
+
+bool SceneryWindow::moveDragged(const QVector3D& origin, const QVector3D& direction)
+{
+    if (!m_move)
+        return false;
+    const auto s = view::closestOnLine(origin, direction, m_move->centre, m_move->dir);
+    if (!s)
+        return true;
+    const double by = view::snapTo(*s - m_move->start, 0.1);
+    const int axis = m_move->handle.axis;
+    try {
+        for (auto [id, p] : m_move->before) {
+            (axis == 0 ? p.x : axis == 1 ? p.y : p.z) += by;
+            m_doc.setPlacement(id, p);
+        }
+    } catch (const std::exception&) {
+    }
+    m_move->moved = m_move->moved || std::abs(by) > 1e-9;
+    statusBar()->showMessage(tr("Moving %1 mm along %2").arg(by, 0, 'f', 1).arg(QChar("XYZ"[axis])));
+    refreshScene();
+    return true;
+}
+
+bool SceneryWindow::moveReleased()
+{
+    if (!m_move)
+        return false;
+    const MoveDrag d = *m_move;
+    m_move.reset();
+    m_viewport->setActiveHandle({});
+    if (d.moved) {
+        std::vector<Placement> after;
+        for (const auto& [id, p] : d.before) {
+            after.push_back(m_doc.find(id)->placement);
+            m_doc.setPlacement(id, p);
+        }
+        m_stack.beginMacro("Move");
+        for (std::size_t i = 0; i < d.before.size(); ++i)
+            m_stack.execute(std::make_unique<SetPlacementCommand>(d.before[i].first, after[i], false));
+        m_stack.endMacro();
+        statusBar()->showMessage(tr("Moved. (Undo puts it back; changing its building puts its pieces back in place.)"), 6000);
+    }
+    refreshScene();
+    return true;
 }
 
 void SceneryWindow::deleteSelected()
