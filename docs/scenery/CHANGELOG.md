@@ -1,5 +1,19 @@
 # Forge3D Scenery changelog
 
+## 0.15.1 Beta — Battlements, portcullis slots and snap-in pegs fixed (2026-12-01)
+
+- Fixed: **battlements** on a free-standing wall (and a gate block) were cut badly, leaving slivers and odd
+  triangles in the crenels and on the wall's face. The wall is solid: each crenel was cut from both of its faces,
+  and the two cuts, overlapping, were joined as if they couldn't. Overlapping cuts are joined properly now,
+  everywhere.
+- Fixed: a **separate portcullis** couldn't come out of its slot. The slot stopped just above the wall's top: a
+  wall gate's coping (or battlements), or a building's roof, closed it over. The slot now runs up through all of
+  them, so the portcullis slides up and out of the top.
+- Changed: **snap-in pegs** drop in from above now. Each of the wall's sockets is a slot open at the top: funnelled
+  in, then 0.3 mm narrower than the peg just above its round hole. Lower the bridge's near edge onto the knuckles
+  and press: the pegs click past the narrowing (the knuckle's sides give 0.15 mm each) and turn in the holes.
+  Before, they went into closed round sockets end-on, so a knuckle had to be bent aside to fit one.
+
 ## 0.15.0 Beta — Gateways in free-standing walls (2026-11-30)
 
 - **Add Gateway** in a wall's designer (New Wall or Fence, Kind: Wall, **Gateways**): click on the wall where it

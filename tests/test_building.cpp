@@ -5,6 +5,7 @@
 #include "forge/core/Document.h"
 #include "forge/core/FileFormat.h"
 #include "forge/core/MeshKernel.h"
+#include "forge/core/Transform.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -987,4 +988,77 @@ TEST_CASE("Buildings: a gatehouse's separate drawbridge clears its towers", "[bu
         CHECK(meshkernel::volume(br) > 0);
         CHECK(meshkernel::volume(meshkernel::intersected({w, br})) < 1e-3);
     }
+}
+
+namespace {
+// Whether a separate portcullis slides up its slot and out of the top, touching nothing.
+bool slidesOut(const Mesh& walls, const Mesh& portcullis)
+{
+    const MeshSolid w = meshkernel::fromTriangles(walls.positions, walls.indices);
+    const MeshSolid p = meshkernel::fromTriangles(portcullis.positions, portcullis.indices);
+    const float top = walls.bounds().max[2], height = portcullis.bounds().max[2] - portcullis.bounds().min[2];
+    const double rise = top - portcullis.bounds().min[2] + 1.0;
+    for (int i = 0; i <= 24; ++i) {
+        const double dz = rise * i / 24;
+        const MeshSolid at = meshkernel::transformed(p, Transform::translation({0, 0, dz}));
+        if (meshkernel::volume(meshkernel::intersected({w, at})) > 1e-3) {
+            UNSCOPED_INFO("caught " << dz << " mm up (of " << rise << "; it's " << height << " tall)");
+            return false;
+        }
+    }
+    return true;
+}
+}  // namespace
+
+TEST_CASE("Buildings: a separate portcullis slides up out of its slot", "[building]")
+{
+    for (int variant = 0; variant < 4; ++variant) {
+        INFO("variant " << variant);
+        BuildingSpec s = building::gatehouse(building::defaults(WallMaterial::Stone));
+        s.towers.clear();
+        s.openings[0].passage = false;
+        s.openings[0].portcullis = Portcullis::Separate;
+        s.battlements = variant == 1 || variant == 3;
+        s.roof = variant >= 2 ? RoofKind::Gable : RoofKind::None;
+        s.roofSeparate = false;
+        const auto m = building::make(s, true);
+        REQUIRE(m.pieces.size() == 1);
+        CHECK(slidesOut(m.walls, m.pieces[0].second));
+    }
+}
+
+TEST_CASE("Buildings: a snap-peg drawbridge drops in from above and clicks home", "[building]")
+{
+    BuildingSpec s = building::defaults(WallMaterial::Stone);
+    s.roof = RoofKind::None;
+    s.width = 6000;
+    s.depth = 5000;
+    s.height = 4500;
+    int front = 0;
+    for (int w = 0; w < 4; ++w)
+        if (building::wallName(s, w) == "front")
+            front = w;
+    BuildingOpening g = building::openingAt(s, OpeningKind::Gateway, {front, building::face(s, front).length * s.scale / 2, 0});
+    g.voussoirs = false;
+    g.drawbridge = Drawbridge::Separate;
+    g.hinge = Hinge::SnapPegs;
+    g.chains = Chains::None;
+    s.openings = {g};
+    const auto m = building::make(s, true);
+    REQUIRE(m.pieces.size() == 1);
+    const MeshSolid w = meshkernel::fromTriangles(m.walls.positions, m.walls.indices);
+    const MeshSolid br = meshkernel::fromTriangles(m.pieces[0].second.positions, m.pieces[0].second.indices);
+    double most = 0;
+    int touching = 0;
+    for (int i = 0; i <= 60; ++i) {
+        const double dz = 8.0 * i / 60;  // from 8 mm above, straight down into place
+        const double v = meshkernel::volume(meshkernel::intersected({w, meshkernel::transformed(br, Transform::translation({0, 0, dz}))}));
+        most = std::max(most, v);
+        touching += v > 1e-4 ? 1 : 0;
+        if (i == 0)
+            CHECK(v < 1e-3);  // home: free to turn
+    }
+    CHECK(touching > 0);  // it clicks past the narrowing on its way down...
+    CHECK(most < 4.0);    // ...just the pegs pressing the knuckles' sides apart (mm³)
+    CHECK(meshkernel::volume(meshkernel::intersected({w, meshkernel::transformed(br, Transform::translation({0, 0, 8.0}))})) < 1e-3);
 }
