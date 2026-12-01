@@ -18,8 +18,8 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S12 (Forge3D 122) | Doors, windows and slits on towers: round towers' fittings on the curve, square towers' on a side; recessed into the solid tower | Done |
 | S12.1 | Fixes: stone corners (quoins, mitred) for rough-hewn stone and fieldstone; no corner post under (and up through) a tower | Done |
 | S13 (Forge3D 124) | Gateways (round-arched, stones; a passage right through), portcullises (fixed raised or lowered, or a separate piece sliding in a slot), Make a Gatehouse | Done |
-| S13.1 | Fix: a passage through rough stone or fieldstone clear at its far end | **Delivered for testing** |
-| S14 (next) | Drawbridges: fixed down or up, or separate (hinged on a filament pin, a printed pin or snap-in pegs); chains as holes for real chain, modelled links, or none | Planned |
+| S13.1 | Fix: a passage through rough stone or fieldstone clear at its far end | Done |
+| S14 (next) | Drawbridges: fixed down or up, or separate (hinged on a filament pin, a printed pin or snap-in pegs); chains as holes for real chain, modelled links, or none | **Delivered for testing** |
 | S15 (next) | Gateways in free-standing walls (New Wall or Fence) | Planned |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is

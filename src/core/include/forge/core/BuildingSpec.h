@@ -23,6 +23,15 @@ enum class OpeningKind { Door, Window, ArrowSlit, CrossSlit, Gateway };
 // A gateway's portcullis: none; fixed raised (its spiked bottom showing) or lowered; or its
 // own piece, sliding in a slot up through the wall's top.
 enum class Portcullis { None, Raised, Lowered, Separate };
+// A gateway's drawbridge (slice 125): none; fixed down (lying out in front) or up (closing
+// the gateway); or its own piece, hinged at the gateway's foot to raise and lower.
+enum class Drawbridge { None, Down, Up, Separate };
+// What a separate drawbridge's hinge turns on: a length of 1.75 mm filament (or wire) through
+// holes; a printed pin (its own piece); or pegs on the bridge snapped into sockets.
+enum class Hinge { FilamentPin, PrintedPin, SnapPegs };
+// Its chains: none; holes (through the bridge's far end and the wall above the gateway) for
+// real chain or thread; or modelled links (fixed bridges only).
+enum class Chains { None, Holes, Modelled };
 // An opening's top (slice 121): flat (a lintel), a round (semicircular) arch, a pointed (Gothic,
 // equilateral) arch or a segmental (shallow) arch. Its height is to the top of the arch.
 enum class ArchShape { Flat, Round, Pointed, Segmental };
@@ -64,6 +73,9 @@ struct BuildingOpening {
     // A gateway's (slice 124).
     bool passage = false;  // tunnelled through to the wall opposite
     Portcullis portcullis = Portcullis::None;
+    Drawbridge drawbridge = Drawbridge::None;  // slice 125: as long as the gateway's tall
+    Hinge hinge = Hinge::FilamentPin;
+    Chains chains = Chains::Holes;
     bool operator==(const BuildingOpening&) const = default;
 };
 

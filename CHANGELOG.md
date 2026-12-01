@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.132.0 Beta — Slice 125: opens Scenery's drawbridges (2026-11-30)
+
+- Forge3D opens Scenery 0.14's gateways with drawbridges, and their separate bridge and pin pieces.
+- File format 68 (a gateway's "drawbridge", "hinge" and "chains").
+
 ## 0.131.0 Beta — Slice 124: opens Scenery's gateways and gatehouses (2026-11-30)
 
 - Forge3D opens Scenery 0.13's buildings with gateways, passages and portcullises, and their separate portcullis

@@ -126,7 +126,9 @@ namespace forge::file {
 //  66  A building's openings on its towers: "tower" (its index) in place of "wall"
 //  67  A building's "gateway" openings: "passage" (through), "portcullis" (raised, lowered,
 //      separate); its separate pieces ("<name> portcullis") linked by "roofOf" like its roof
-inline constexpr int kFormatVersion = 67;
+//  68  A gateway's "drawbridge" (down, up, separate), its "hinge" (filament, pin, pegs) and
+//      "chains" (none, holes, modelled); its separate "drawbridge" and "pin" pieces
+inline constexpr int kFormatVersion = 68;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";

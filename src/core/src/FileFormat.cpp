@@ -298,6 +298,14 @@ json bodyToJson(const Body& b)
                 static const char* gates[] = {"none", "raised", "lowered", "separate"};
                 oj["portcullis"] = gates[std::clamp(int(o.portcullis), 0, 3)];
             }
+            if (o.drawbridge != Drawbridge::None) {
+                static const char* bridges[] = {"none", "down", "up", "separate"};
+                static const char* hinges[] = {"filament", "pin", "pegs"};
+                static const char* chains[] = {"none", "holes", "modelled"};
+                oj["drawbridge"] = bridges[std::clamp(int(o.drawbridge), 0, 3)];
+                oj["hinge"] = hinges[std::clamp(int(o.hinge), 0, 2)];
+                oj["chains"] = chains[std::clamp(int(o.chains), 0, 2)];
+            }
             if (building::onTower(o))
                 oj["tower"] = o.wall - building::kTowerWall;
             else
@@ -872,6 +880,15 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                                    : gate == "lowered"  ? Portcullis::Lowered
                                    : gate == "separate" ? Portcullis::Separate
                                                         : Portcullis::None;
+                    const std::string bridge = oj.value("drawbridge", std::string("none"));
+                    o.drawbridge = bridge == "down"       ? Drawbridge::Down
+                                   : bridge == "up"       ? Drawbridge::Up
+                                   : bridge == "separate" ? Drawbridge::Separate
+                                                          : Drawbridge::None;
+                    const std::string hinge = oj.value("hinge", std::string("filament"));
+                    o.hinge = hinge == "pin" ? Hinge::PrintedPin : hinge == "pegs" ? Hinge::SnapPegs : Hinge::FilamentPin;
+                    const std::string chains = oj.value("chains", std::string("holes"));
+                    o.chains = chains == "none" ? Chains::None : chains == "modelled" ? Chains::Modelled : Chains::Holes;
                     o.wall = oj.contains("tower") ? building::kTowerWall + oj.value("tower", 0) : oj.value("wall", 0);
                     o.along = oj.value("along", o.along);
                     o.bottom = oj.value("bottom", o.bottom);

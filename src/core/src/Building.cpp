@@ -92,6 +92,61 @@ MeshSolid faceShape(const Face& f, const std::vector<std::array<double, 2>>& out
     return prism(outline, add(start, mul(out, out0)), mul(out, out1 - out0), along, {0, 0, 1});
 }
 
+// A rod along a wall (slice 125): from x0 to x1 along it, round (`up`, `out`) of radius r.
+MeshSolid rod(const Face& f, double x0, double x1, double up, double out, double r)
+{
+    const V3 along{f.along[0], f.along[1], f.along[2]}, o{f.out[0], f.out[1], f.out[2]};
+    const V3 start{f.start[0], f.start[1], f.start[2]};
+    std::vector<std::array<double, 2>> c;
+    const int n = 28;
+    for (int i = 0; i < n; ++i)
+        c.push_back({up + r * std::cos(2 * kPi * i / n), out + r * std::sin(2 * kPi * i / n)});
+    // u = up, v = out: up x out = along.
+    return prism(c, add(start, mul(along, x0)), mul(along, x1 - x0), {0, 0, 1}, o);
+}
+
+// A chain of oval links, `d` thick, from a to b (model mm): each link turned a quarter to the
+// last, linked through it.
+MeshSolid chain(const V3& a, const V3& b, double d)
+{
+    V3 dir{b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    const double length = std::sqrt(dot(dir, dir));
+    if (length < 1e-6)
+        return MeshSolid{};
+    dir = mul(dir, 1.0 / length);
+    V3 p1 = cross(dir, {0, 0, 1});
+    if (dot(p1, p1) < 1e-9)
+        p1 = {1, 0, 0};
+    p1 = mul(p1, 1.0 / std::sqrt(dot(p1, p1)));
+    const V3 p2 = cross(dir, p1);
+    const double half = 1.6 * d, longer = 5.0 * d, pitch = longer - 2.4 * d;
+    const int n = std::max(1, int(std::ceil((length - longer) / pitch)) + 1);
+    const double step = n > 1 ? (length - longer) / (n - 1) : 0.0;
+    const auto stadium = [](double l, double r) {
+        std::vector<std::array<double, 2>> s;
+        const double c = l / 2 - r;
+        for (int i = 0; i <= 10; ++i) {
+            const double t = -kPi / 2 + kPi * i / 10;
+            s.push_back({c + r * std::cos(t), r * std::sin(t)});
+        }
+        for (int i = 0; i <= 10; ++i) {
+            const double t = kPi / 2 + kPi * i / 10;
+            s.push_back({-c + r * std::cos(t), r * std::sin(t)});
+        }
+        return s;
+    };
+    std::vector<MeshSolid> links;
+    for (int i = 0; i < n; ++i) {
+        const V3 v = i % 2 == 0 ? p1 : p2;
+        const V3 normal = cross(dir, v);
+        const V3 mid = add(a, mul(dir, longer / 2 + i * step));
+        const MeshSolid outer = prism(stadium(longer, half), add(mid, mul(normal, -d / 2)), mul(normal, d), dir, v);
+        const MeshSolid inner = prism(stadium(longer - 2 * d, half - d), add(mid, mul(normal, -d)), mul(normal, 2 * d), dir, v);
+        links.push_back(meshkernel::subtracted(outer, {inner}));
+    }
+    return meshkernel::merged(links);
+}
+
 // An opening's top, from its right springer (a1, spring) over to its left (a0, spring) (along,
 // up): a flat lintel's line, a round, pointed or segmental arch rising `rise`.
 std::vector<std::array<double, 2>> archTop(ArchShape shape, double a0, double a1, double spring, double rise)
@@ -667,6 +722,37 @@ BuildingSpec withShape(const BuildingSpec& from, BuildingShape shape)
 const char* title(TowerShape t)
 {
     return t == TowerShape::Square ? "Square" : "Round";
+}
+
+const char* title(Drawbridge d)
+{
+    switch (d) {
+    case Drawbridge::None: return "None";
+    case Drawbridge::Down: return "Down (fixed)";
+    case Drawbridge::Up: return "Up (fixed)";
+    case Drawbridge::Separate: return "Its own piece (hinged)";
+    }
+    return "";
+}
+
+const char* title(Hinge h)
+{
+    switch (h) {
+    case Hinge::FilamentPin: return "Hole for 1.75 mm filament (or wire)";
+    case Hinge::PrintedPin: return "Printed pin";
+    case Hinge::SnapPegs: return "Snap-in pegs";
+    }
+    return "";
+}
+
+const char* title(Chains c)
+{
+    switch (c) {
+    case Chains::None: return "None";
+    case Chains::Holes: return "Holes for real chain or thread";
+    case Chains::Modelled: return "Modelled links (fixed bridges)";
+    }
+    return "";
 }
 
 const char* title(Portcullis p)
@@ -1791,7 +1877,7 @@ Made make(const BuildingSpec& s, bool quick)
     // Doors and windows: cut through, then their frames (and a window's sill and bars, a
     // door's leaf) on the outside.
     std::vector<MeshSolid> holes, fittings;
-    std::vector<MeshSolid> lateHoles, portcullises;  // cut after the fittings (a portcullis's slot); pieces
+    std::vector<MeshSolid> lateHoles, portcullises, drawbridges, pins;  // cut after the fittings (a slot, hinge holes); pieces
     const double fw = std::max(70.0 * k, 1.5 * sm), fp = std::max(30.0 * k, sm) + faceOut;
     const double inside = T;
     for (const BuildingOpening& raw : s.openings) {
@@ -1911,6 +1997,127 @@ Made make(const BuildingSpec& s, bool quick)
                     fittings.push_back(meshkernel::intersected({grid(a0 - lip, a1 + lip, b + lift, crown + lip + lift, false),
                                                                 faceShape(f, grown, sd - pb, sd + pb)}));
                 }
+            }
+            if (o.drawbridge != Drawbridge::None && !tg) {
+                // A drawbridge (slice 125): planked, as long as the gateway's tall and a little
+                // wider than it, hinged at its foot.
+                const double ov = std::max(150.0 * k, 2 * sm);  // past the gateway's sides
+                double x0 = a0 - ov, x1 = a1 + ov;
+                const double L = h + ov;
+                const double cl = 0.3;  // the hinge's clearances, for printing (mm)
+                const double plank = std::max(250.0 * k, 4 * sm), gw = std::max(15.0 * k, sm);
+                Chains chains = o.chains;
+                if (o.drawbridge == Drawbridge::Separate && chains == Chains::Modelled) {
+                    chains = Chains::Holes;
+                    made.notes.push_back("Modelled chains need a fixed drawbridge: holes for real chain instead.");
+                }
+                const double eye = std::max(0.9, 0.75 * sm);       // a chain hole's radius (mm)
+                const double inset = std::max(0.08 * (x1 - x0), 3 * eye);
+                const double anchor = std::min(H - 3 * eye - sm, b + L + 0.12 * h);  // the chains' holes up the wall
+                if (o.drawbridge == Drawbridge::Separate) {
+                    // Its hinge: a knuckle along its near edge between two on the wall, each side.
+                    const double hole = o.hinge == Hinge::FilamentPin ? 1.75 + 0.35 : 2.4 + 0.4;  // diameter (mm)
+                    const double rk = std::max({o.hinge == Hinge::SnapPegs ? 2.4 : hole / 2 + 1.2, 100.0 * k, 1.5 * sm});
+                    const double t = 2 * rk;            // as thick as its knuckle: it swings clear of the wall
+                    const double ax = rk + cl;          // the hinge's line, out from the wall's face
+                    const double kw = std::max(3 * rk, 150.0 * k);
+                    // Clear of towers either side (a gatehouse's): where one stands in its way
+                    // along the wall's foot, the bridge stops short of it and the pin goes into
+                    // the tower, which holds it as the wall's knuckle would.
+                    {
+                        const V3 along{f.along[0], f.along[1], 0}, out{f.out[0], f.out[1], 0};
+                        const double oA = -0.3 * in, oB = ax + rk + cl;
+                        for (const TowerGeo& g2 : towerGeo) {
+                            const V3 rel{g2.cx - f.start[0], g2.cy - f.start[1], 0};
+                            const double ta = dot(rel, along), to = dot(rel, out);
+                            const double d = to < oA ? oA - to : to > oB ? to - oB : 0.0;
+                            if (d >= g2.R)
+                                continue;
+                            const double half = g2.round ? std::sqrt(g2.R * g2.R - d * d) : g2.R;
+                            if (ta + half <= c)
+                                x0 = std::max(x0, ta + half + cl);
+                            else if (ta - half >= c)
+                                x1 = std::min(x1, ta - half - cl);
+                        }
+                        x0 = std::min(x0, a0);  // never narrower than the gateway
+                        x1 = std::max(x1, a1);
+                    }
+                    std::vector<MeshSolid> bridge{wallBox(f, x0, x1, 0, t, ax, ax + L), rod(f, x0, x1, rk, ax, rk)};
+                    std::vector<MeshSolid> cuts;
+                    for (double x = x0 + plank; x < x1 - plank / 2; x += plank)
+                        cuts.push_back(wallBox(f, x - gw / 2, x + gw / 2, t - std::min(0.3 * t, std::max(sm, 20.0 * k)), t + 1, ax + rk + cl, ax + L + 1));
+                    // The wall's knuckles: on brackets into the jambs.
+                    for (const auto& [k0, k1] : {std::pair{x0 - cl - kw, x0 - cl}, std::pair{x1 + cl, x1 + cl + kw}}) {
+                        fittings.push_back(wallBox(f, k0, k1, 0, 2 * rk, -0.3 * in, ax));
+                        fittings.push_back(rod(f, k0, k1, rk, ax, rk));
+                    }
+                    if (o.hinge == Hinge::SnapPegs) {
+                        // Pegs on the bridge's ends into sockets in the wall's knuckles.
+                        const double pr = 1.2, depth = 0.6 * kw;
+                        bridge.push_back(rod(f, x0 - cl - depth, x0 + 0.01, rk, ax, pr));
+                        bridge.push_back(rod(f, x1 - 0.01, x1 + cl + depth, rk, ax, pr));
+                        lateHoles.push_back(rod(f, x0 - cl - depth - 0.4, x0 - cl + 0.01, rk, ax, pr + 0.15));
+                        lateHoles.push_back(rod(f, x1 + cl - 0.01, x1 + cl + depth + 0.4, rk, ax, pr + 0.15));
+                    } else {
+                        // A hole right through, for the pin.
+                        const MeshSolid through = rod(f, x0 - cl - kw - 1, x1 + cl + kw + 1, rk, ax, hole / 2);
+                        cuts.push_back(through);
+                        lateHoles.push_back(through);
+                        if (o.hinge == Hinge::PrintedPin) {
+                            const double pin = 2.4 / 2, head = std::max(2.0 * pin, rk * 0.8);
+                            pins.push_back(meshkernel::merged({rod(f, x0 - cl - kw + 0.2, x1 + cl + kw + 0.6, rk, ax, pin),
+                                                               rod(f, x1 + cl + kw + 0.6, x1 + cl + kw + 1.6, rk, ax, head)}));
+                        }
+                    }
+                    if (chains != Chains::None) {
+                        for (double x : {x0 + inset, x1 - inset}) {
+                            const V3 at = add(V3{f.start[0], f.start[1], 0}, add(mul(V3{f.along[0], f.along[1], 0}, x),
+                                                                                 mul(V3{f.out[0], f.out[1], 0}, ax + L - inset)));
+                            cuts.push_back(column(at[0], at[1], eye, true, -1.0, t + 1.0));
+                        }
+                    }
+                    MeshSolid piece = meshkernel::merged(bridge);
+                    if (!cuts.empty())
+                        piece = meshkernel::subtracted(piece, {meshkernel::together(cuts)});
+                    drawbridges.push_back(piece);
+                } else {
+                    // Fixed: held into the gateway's foot or against the wall's face.
+                    const double t = std::max(200.0 * k, 2 * sm);
+                    const bool down = o.drawbridge == Drawbridge::Down;
+                    MeshSolid slab = down ? wallBox(f, x0, x1, 0, t, -0.3 * in, L) : wallBox(f, x0, x1, 0, L, -std::min(0.2 * in, 1.0), t);
+                    std::vector<MeshSolid> cuts;
+                    for (double x = x0 + plank; x < x1 - plank / 2; x += plank)
+                        cuts.push_back(down ? wallBox(f, x - gw / 2, x + gw / 2, t - std::min(0.3 * t, std::max(sm, 20.0 * k)), t + 1, 0, L + 1)
+                                            : wallBox(f, x - gw / 2, x + gw / 2, -1, L + 1, t - std::min(0.3 * t, std::max(sm, 20.0 * k)), t + 1));
+                    if (chains == Chains::Holes)
+                        for (double x : {x0 + inset, x1 - inset}) {
+                            if (down) {
+                                const V3 at = add(V3{f.start[0], f.start[1], 0}, add(mul(V3{f.along[0], f.along[1], 0}, x),
+                                                                                     mul(V3{f.out[0], f.out[1], 0}, L - inset)));
+                                cuts.push_back(column(at[0], at[1], eye, true, -1.0, t + 1.0));
+                            } else {
+                                cuts.push_back(faceShape(f, {{x - eye, L - inset - eye}, {x + eye, L - inset - eye}, {x + eye, L - inset + eye}, {x - eye, L - inset + eye}},
+                                                         -1.0, t + 1.0));
+                            }
+                        }
+                    slab = cuts.empty() ? slab : meshkernel::subtracted(slab, {meshkernel::together(cuts)});
+                    fittings.push_back(slab);
+                    if (chains == Chains::Modelled) {
+                        const double d = std::max(sm, 0.6);
+                        for (double x : {x0 + inset, x1 - inset}) {
+                            const V3 along{f.along[0], f.along[1], 0}, out{f.out[0], f.out[1], 0};
+                            const V3 base{f.start[0], f.start[1], 0};
+                            const V3 from = add(add(base, mul(along, x)), add(mul(out, -d), V3{0, 0, anchor}));
+                            const V3 to = down ? add(add(base, mul(along, x)), add(mul(out, L - inset), V3{0, 0, t}))
+                                               : add(add(base, mul(along, x)), add(mul(out, t), V3{0, 0, L - inset}));
+                            fittings.push_back(chain(from, to, d));
+                        }
+                    }
+                }
+                if (chains == Chains::Holes)
+                    for (double x : {x0 + inset, x1 - inset})
+                        lateHoles.push_back(faceShape(f, {{x - eye, anchor - eye}, {x + eye, anchor - eye}, {x + eye, anchor + eye}, {x - eye, anchor + eye}},
+                                                      -in - 1.0, fp2 + 1.0));
             }
         } else if (slit) {
             // Narrow outside; inside, a wide embrasure (splayed in a step) to shoot from. Not in
@@ -2045,6 +2252,10 @@ Made make(const BuildingSpec& s, bool quick)
         walls = meshkernel::subtracted(walls, {meshkernel::together(lateHoles)});
     if (!portcullises.empty())
         made.pieces.push_back({"portcullis", meshOf(meshkernel::merged(portcullises))});
+    if (!drawbridges.empty())
+        made.pieces.push_back({"drawbridge", meshOf(meshkernel::merged(drawbridges))});
+    if (!pins.empty())
+        made.pieces.push_back({"pin", meshOf(meshkernel::merged(pins))});
 
     // The roof, on the walls' top (inside the parapet, with battlements).
     std::vector<MeshSolid> roofParts;
