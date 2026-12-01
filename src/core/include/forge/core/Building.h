@@ -99,6 +99,8 @@ struct Made {
     Mesh roof;  // empty: no roof, or it's in the walls
     // Other pieces printed on their own (slice 124): ("portcullis", its mesh)...
     std::vector<std::pair<std::string, Mesh>> pieces;
+    // Slots and holes (a portcullis's, a hinge's) to cut on through anything put on it after.
+    Mesh cuts;
     std::vector<std::string> notes;
 };
 // `quick`: plain walls (no bricks, logs or planks), for a preview while dragging.

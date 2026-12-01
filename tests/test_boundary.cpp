@@ -5,6 +5,7 @@
 #include "forge/core/Document.h"
 #include "forge/core/FileFormat.h"
 #include "forge/core/MeshKernel.h"
+#include "forge/core/Transform.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -252,4 +253,35 @@ TEST_CASE("Walls: gateways in them, with their portcullises and drawbridges", "[
     CHECK(names().empty());
     stack.undo();
     CHECK(names() == std::vector<std::string>{"Curtain wall drawbridge"});
+}
+
+TEST_CASE("Walls: a gateway's separate portcullis slides up out of its block", "[boundary]")
+{
+    for (bool battlements : {false, true}) {
+        INFO("battlements " << battlements);
+        BoundarySpec s = boundary::defaults(BoundaryKind::Wall);
+        s.points = {{0, 0}, {9000, 0}};
+        s.height = 3000;
+        s.coping = true;
+        s.battlements = battlements;
+        BoundaryGate g;
+        g.along = 4500;
+        g.gate.kind = OpeningKind::Gateway;
+        g.gate.width = 1800;
+        g.gate.height = 2800;
+        g.gate.arch = ArchShape::Round;
+        g.gate.portcullis = Portcullis::Separate;
+        s.gates = {g};
+        std::vector<std::pair<std::string, Mesh>> pieces;
+        const Mesh walls = boundary::make(s, true, nullptr, &pieces);
+        REQUIRE(pieces.size() == 1);
+        const MeshSolid w = meshkernel::fromTriangles(walls.positions, walls.indices);
+        const MeshSolid p = meshkernel::fromTriangles(pieces[0].second.positions, pieces[0].second.indices);
+        const double rise = walls.bounds().max[2] - pieces[0].second.bounds().min[2] + 1.0;
+        for (int i = 0; i <= 24; ++i) {
+            INFO("raised " << rise * i / 24);
+            const MeshSolid at = meshkernel::transformed(p, Transform::translation({0, 0, rise * i / 24}));
+            REQUIRE(meshkernel::volume(meshkernel::intersected({w, at})) < 1e-3);
+        }
+    }
 }

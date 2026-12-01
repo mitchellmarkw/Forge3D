@@ -2217,6 +2217,15 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Fixes (Scenery 0.15.1)
+
+- `meshkernel::together` only joins solids that don't overlap. Cut lists that can overlap (`holes`, `lateHoles`,
+  a solid wall's crenel notches cut from both faces) are now `merged`.
+- A separate portcullis's slot runs 1 m past the wall's top. `lateHoles` are cut from the roof too, and
+  `Made::cuts` hands them to callers that add more on top (a wall gate block's coping).
+- Snap pegs: each socket is the round hole plus a slot (up, out) open at the knuckle's top, 2·pr − 0.3 wide
+  just above the hole and widening to 2·pr + 0.5 at its mouth.
+
 ## Gateways in walls (slice 126, Forge3D 0.133.0, Scenery 0.15.0)
 
 - `BoundarySpec::gates`: `BoundaryGate` {segment, along (real mm from the run's start), leftSide, gate (a

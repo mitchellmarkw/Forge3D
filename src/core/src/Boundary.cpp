@@ -493,7 +493,10 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
                     const double bw = gb.width * k, bd = gb.depth * k;
                     piece.push_back(boxAt({-bw / 2 - over, -bd / 2 - over, gtop}, {bw / 2 + over, bd / 2 + over, gtop + cap * 1.3}, 0, {0, 0, 0}));
                 }
-                parts.push_back(place(piece.size() == 1 ? piece[0] : meshkernel::merged(piece), g.along * k));
+                MeshSolid block = piece.size() == 1 ? piece[0] : meshkernel::merged(piece);
+                if (!made.cuts.indices.empty())  // its portcullis's slot on up through the coping
+                    block = meshkernel::subtracted(block, {meshkernel::fromTriangles(made.cuts.positions, made.cuts.indices)});
+                parts.push_back(place(block, g.along * k));
                 for (const auto& [role, m] : made.pieces)
                     gatePieces[role].push_back(place(meshkernel::fromTriangles(m.positions, m.indices), g.along * k));
             }

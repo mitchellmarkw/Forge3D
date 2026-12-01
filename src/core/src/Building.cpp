@@ -740,7 +740,7 @@ const char* title(Hinge h)
     switch (h) {
     case Hinge::FilamentPin: return "Hole for 1.75 mm filament (or wire)";
     case Hinge::PrintedPin: return "Printed pin";
-    case Hinge::SnapPegs: return "Snap-in pegs";
+    case Hinge::SnapPegs: return "Snap-in pegs (drop in from above)";
     }
     return "";
 }
@@ -1985,7 +1985,7 @@ Made make(const BuildingSpec& s, bool quick)
                 const double crown = spring + rise;
                 if (o.portcullis == Portcullis::Separate) {
                     // Its slot: up through the wall's top, a little wider and thicker than it.
-                    lateHoles.push_back(faceShape(f, {{a0 - lip - cl, b - 1.0}, {a1 + lip + cl, b - 1.0}, {a1 + lip + cl, H + 1.0}, {a0 - lip - cl, H + 1.0}},
+                    lateHoles.push_back(faceShape(f, {{a0 - lip - cl, b - 1.0}, {a1 + lip + cl, b - 1.0}, {a1 + lip + cl, H + 1000.0}, {a0 - lip - cl, H + 1000.0}},
                                                   sd - pb / 2 - cl, sd + pb / 2 + cl));
                     portcullises.push_back(grid(a0 - lip, a1 + lip, b, std::min(H - sm, crown + lip + gs), true));
                 } else {
@@ -2052,12 +2052,29 @@ Made make(const BuildingSpec& s, bool quick)
                         fittings.push_back(rod(f, k0, k1, rk, ax, rk));
                     }
                     if (o.hinge == Hinge::SnapPegs) {
-                        // Pegs on the bridge's ends into sockets in the wall's knuckles.
+                        // Pegs on the bridge's ends drop into the wall's knuckles from above: each
+                        // socket a slot open at the top, funnelled in, then a little narrower than the
+                        // peg just above its round hole, so the peg clicks past and stays (the knuckle's
+                        // sides give 0.15 mm each), and turns in the hole.
                         const double pr = 1.2, depth = 0.6 * kw;
+                        const double throat = 2 * pr - 0.3, mouth = 2 * pr + 0.5, catchUp = rk + pr + 0.6;
                         bridge.push_back(rod(f, x0 - cl - depth, x0 + 0.01, rk, ax, pr));
                         bridge.push_back(rod(f, x1 - 0.01, x1 + cl + depth, rk, ax, pr));
-                        lateHoles.push_back(rod(f, x0 - cl - depth - 0.4, x0 - cl + 0.01, rk, ax, pr + 0.15));
-                        lateHoles.push_back(rod(f, x1 + cl - 0.01, x1 + cl + depth + 0.4, rk, ax, pr + 0.15));
+                        const V3 along{f.along[0], f.along[1], f.along[2]}, outV{f.out[0], f.out[1], f.out[2]};
+                        const V3 start{f.start[0], f.start[1], f.start[2]};
+                        std::vector<std::array<double, 2>> slot{{rk, ax - throat / 2}, {rk, ax + throat / 2},
+                                                                {catchUp, ax + throat / 2}, {2 * rk + 1.0, ax + mouth / 2},
+                                                                {2 * rk + 1.0, ax - mouth / 2}, {catchUp, ax - throat / 2}};
+                        double area = 0;
+                        for (std::size_t i = 0; i < slot.size(); ++i)
+                            area += slot[i][0] * slot[(i + 1) % slot.size()][1] - slot[(i + 1) % slot.size()][0] * slot[i][1];
+                        if (area < 0)
+                            std::reverse(slot.begin(), slot.end());
+                        for (const auto& [s0, s1] : {std::pair{x0 - cl - depth - 0.4, x0 - cl + 0.01}, std::pair{x1 + cl - 0.01, x1 + cl + depth + 0.4}}) {
+                            lateHoles.push_back(rod(f, s0, s1, rk, ax, pr + 0.15));
+                            // u = up, v = out: up x out = along.
+                            lateHoles.push_back(prism(slot, add(start, mul(along, s0)), mul(along, s1 - s0), {0, 0, 1}, outV));
+                        }
                     } else {
                         // A hole right through, for the pin.
                         const MeshSolid through = rod(f, x0 - cl - kw - 1, x1 + cl + kw + 1, rk, ax, hole / 2);
@@ -2210,7 +2227,7 @@ Made make(const BuildingSpec& s, bool quick)
                 notch(wallNotches, wl.f, H, ph);
             // Not into the towers standing on the walls (slice 118 fix): the notches stop at them.
             if (!wallNotches.empty()) {
-                MeshSolid cut = meshkernel::together(wallNotches);
+                MeshSolid cut = meshkernel::merged(wallNotches);  // (a solid wall's from both faces overlap: a true union)
                 if (!towerGeo.empty()) {
                     std::vector<MeshSolid> towers;
                     for (const TowerGeo& g : towerGeo)
@@ -2241,15 +2258,19 @@ Made make(const BuildingSpec& s, bool quick)
         }
     }
     if (!holes.empty())
-        walls = meshkernel::subtracted(walls, {meshkernel::together(holes)});
+        walls = meshkernel::subtracted(walls, {meshkernel::merged(holes)});
     if (!fittings.empty()) {
         std::vector<MeshSolid> all{walls};
         for (auto& f : fittings)
             all.push_back(std::move(f));
         walls = meshkernel::merged(all);
     }
-    if (!lateHoles.empty())
-        walls = meshkernel::subtracted(walls, {meshkernel::together(lateHoles)});
+    // (Cuts can overlap one another: a true union of them, or the cut goes wrong.)
+    const MeshSolid lateCut = lateHoles.empty() ? MeshSolid{} : meshkernel::merged(lateHoles);
+    if (!lateHoles.empty()) {
+        walls = meshkernel::subtracted(walls, {lateCut});
+        made.cuts = meshOf(lateCut);
+    }
     if (!portcullises.empty())
         made.pieces.push_back({"portcullis", meshOf(meshkernel::merged(portcullises))});
     if (!drawbridges.empty())
@@ -2322,6 +2343,8 @@ Made make(const BuildingSpec& s, bool quick)
     }
     if (!roofParts.empty()) {
         MeshSolid roof = roofParts.size() == 1 ? roofParts[0] : meshkernel::merged(roofParts);
+        if (!lateHoles.empty())
+            roof = meshkernel::subtracted(roof, {lateCut});  // a portcullis's slot on up through it
         if (s.roofSeparate)
             made.roof = meshOf(roof);
         else
