@@ -104,6 +104,12 @@ private:
     QCheckBox* m_passage = nullptr;
     QWidget* m_portcullisRow = nullptr;
     QComboBox* m_portcullis = nullptr;
+    QWidget* m_drawbridgeRow = nullptr;
+    QComboBox* m_drawbridge = nullptr;
+    QWidget* m_hingeRow = nullptr;
+    QComboBox* m_hinge = nullptr;
+    QWidget* m_chainsRow = nullptr;
+    QComboBox* m_chains = nullptr;
     QComboBox* m_openKind = nullptr;
     QComboBox* m_arch = nullptr;
     QCheckBox* m_voussoirs = nullptr;

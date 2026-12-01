@@ -54,6 +54,9 @@ const char* title(TowerTop t);
 const char* title(OpeningKind k);  // "Door", "Window", "Arrow slit", "Cross slit"
 const char* title(ArchShape a);    // "Flat (lintel)", "Round arch"...
 const char* title(Portcullis p);   // "None", "Raised (fixed)"...
+const char* title(Drawbridge d);   // "None", "Down (fixed)", "Up (fixed)", "Its own piece (hinged)"
+const char* title(Hinge h);        // "Hole for 1.75 mm filament", "Printed pin", "Snap-in pegs"
+const char* title(Chains c);       // "None", "Holes for real chain or thread", "Modelled links"
 // Doors and gateways stand on the floor; the rest have a bottom of their own.
 inline bool fromFloor(OpeningKind k) { return k == OpeningKind::Door || k == OpeningKind::Gateway; }
 // A gatehouse (slice 124), at this one's scale and material: a 6 x 5 m block 4.5 m high, a gateway

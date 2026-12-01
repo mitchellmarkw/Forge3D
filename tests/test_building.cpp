@@ -855,3 +855,136 @@ TEST_CASE("Buildings: a passage through rough stone leaves its far end clear", "
         }
     }
 }
+
+TEST_CASE("Buildings: drawbridges, their hinges and chains", "[building]")
+{
+    BuildingSpec s = building::defaults(WallMaterial::Stone);
+    s.roof = RoofKind::None;
+    s.width = 6000;
+    s.depth = 5000;
+    s.height = 4500;
+    int front = 0;
+    for (int w = 0; w < 4; ++w)
+        if (building::wallName(s, w) == "front")
+            front = w;
+    BuildingOpening g = building::openingAt(s, OpeningKind::Gateway, {front, building::face(s, front).length * s.scale / 2, 0});
+    g.voussoirs = false;
+    const double k = 1.0 / s.scale;
+    const auto made = [&](BuildingOpening o) {
+        BuildingSpec t = s;
+        t.openings = {o};
+        return building::make(t, true);
+    };
+    const auto pieceOf = [](const building::Made& m, const std::string& role) -> const Mesh* {
+        for (const auto& [r, mesh] : m.pieces)
+            if (r == role)
+                return &mesh;
+        return nullptr;
+    };
+    const double plain = volumeOf(made(g).walls);
+    const Bounds plainBounds = boundsOf(made(g).walls);
+
+    // Fixed down: lies out in front (the front's face at -depth/2), as long as the gateway's tall.
+    BuildingOpening down = g;
+    down.drawbridge = Drawbridge::Down;
+    down.chains = Chains::None;
+    {
+        const auto m = made(down);
+        CHECK(m.pieces.empty());
+        CHECK(volumeOf(m.walls) > plain);
+        const Bounds b = boundsOf(m.walls);
+        CHECK(b.min[1] < plainBounds.min[1] - float(0.9 * g.height * k));
+        CHECK(b.max[2] <= plainBounds.max[2] + 0.01f);
+    }
+    // Fixed up: against the face, closing the gateway, not out in front.
+    BuildingOpening up = down;
+    up.drawbridge = Drawbridge::Up;
+    {
+        const auto m = made(up);
+        CHECK(volumeOf(m.walls) > plain);
+        CHECK(boundsOf(m.walls).min[1] > plainBounds.min[1] - float(0.5 * s.wallThickness * k));
+    }
+    // Chains: holes take a little; modelled links add.
+    BuildingOpening holes = down, links = down;
+    holes.chains = Chains::Holes;
+    links.chains = Chains::Modelled;
+    const double vDown = volumeOf(made(down).walls);
+    CHECK(volumeOf(made(holes).walls) < vDown);
+    CHECK(volumeOf(made(links).walls) > vDown);
+
+    // Its own piece, each hinge: the bridge apart from the walls; a printed pin its own piece too.
+    for (Hinge h : {Hinge::FilamentPin, Hinge::PrintedPin, Hinge::SnapPegs}) {
+        INFO(building::title(h));
+        BuildingOpening sep = g;
+        sep.drawbridge = Drawbridge::Separate;
+        sep.hinge = h;
+        const auto m = made(sep);
+        const Mesh* bridge = pieceOf(m, "drawbridge");
+        REQUIRE(bridge);
+        CHECK(volumeOf(*bridge) > 0);
+        CHECK((pieceOf(m, "pin") != nullptr) == (h == Hinge::PrintedPin));
+        if (const Mesh* pin = pieceOf(m, "pin"))
+            CHECK(volumeOf(*pin) > 0);
+        // Nothing of the bridge inside the walls (it swings free): their overlap is nil.
+        const MeshSolid w = meshkernel::fromTriangles(m.walls.positions, m.walls.indices);
+        const MeshSolid br = meshkernel::fromTriangles(bridge->positions, bridge->indices);
+        CHECK(meshkernel::volume(meshkernel::intersected({w, br})) < 1e-3);
+        // Lying out in front, on the ground.
+        const Bounds bb = boundsOf(*bridge);
+        CHECK(bb.min[2] >= -0.01f);
+        CHECK(bb.min[1] < plainBounds.min[1] - float(0.9 * g.height * k));
+    }
+    // Modelled chains on a separate bridge: holes instead, and a note.
+    {
+        BuildingOpening sep = g;
+        sep.drawbridge = Drawbridge::Separate;
+        sep.chains = Chains::Modelled;
+        const auto m = made(sep);
+        CHECK(std::any_of(m.notes.begin(), m.notes.end(), [](const std::string& n) { return n.find("Modelled chains") != std::string::npos; }));
+    }
+
+    // Saved and read back; the pieces added with the building and changed with it.
+    BuildingSpec t = s;
+    BuildingOpening sep = g;
+    sep.drawbridge = Drawbridge::Separate;
+    sep.hinge = Hinge::PrintedPin;
+    sep.chains = Chains::Holes;
+    t.openings = {sep};
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId id = building::add(stack, doc, t, "Gate", 0, 0);
+    const auto names = [&] {
+        std::vector<std::string> out;
+        for (ObjectId o : doc.topLevelIds())
+            if (doc.find(o)->roofOf == id)
+                out.push_back(doc.find(o)->name);
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+    CHECK(names() == std::vector<std::string>{"Gate drawbridge", "Gate pin"});
+    const auto path = std::filesystem::temp_directory_path() / "forge_drawbridge.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(other.find(id)->building->openings == doc.find(id)->building->openings);
+    t.openings[0].hinge = Hinge::SnapPegs;
+    building::update(stack, doc, id, t);
+    CHECK(names() == std::vector<std::string>{"Gate drawbridge"});
+}
+
+TEST_CASE("Buildings: a gatehouse's separate drawbridge clears its towers", "[building]")
+{
+    for (Hinge h : {Hinge::FilamentPin, Hinge::SnapPegs}) {
+        BuildingSpec s = building::gatehouse(building::defaults(WallMaterial::Stone));
+        s.openings[0].portcullis = Portcullis::None;
+        s.openings[0].drawbridge = Drawbridge::Separate;
+        s.openings[0].hinge = h;
+        const auto m = building::make(s, true);
+        REQUIRE(m.pieces.size() == 1);
+        const MeshSolid w = meshkernel::fromTriangles(m.walls.positions, m.walls.indices);
+        const MeshSolid br = meshkernel::fromTriangles(m.pieces[0].second.positions, m.pieces[0].second.indices);
+        CHECK(meshkernel::volume(br) > 0);
+        CHECK(meshkernel::volume(meshkernel::intersected({w, br})) < 1e-3);
+    }
+}

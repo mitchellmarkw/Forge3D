@@ -271,6 +271,28 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
                                 "piece in a slot up through the wall's top, to slide up and down after printing"));
     m_portcullisRow = labelled(tr("Portcullis:"), m_portcullis);
     openForm->addRow(m_portcullisRow);
+    m_drawbridge = new QComboBox;
+    for (Drawbridge d : {Drawbridge::None, Drawbridge::Down, Drawbridge::Up, Drawbridge::Separate})
+        m_drawbridge->addItem(tr(building::title(d)));
+    m_drawbridge->setToolTip(tr("A planked bridge as long as the gateway's tall, hinged at its foot: fixed down "
+                                "(lying out in front) or up (closing the gateway), or its own piece, to raise and "
+                                "lower after printing"));
+    m_drawbridgeRow = labelled(tr("Drawbridge:"), m_drawbridge);
+    openForm->addRow(m_drawbridgeRow);
+    m_hinge = new QComboBox;
+    for (Hinge h : {Hinge::FilamentPin, Hinge::PrintedPin, Hinge::SnapPegs})
+        m_hinge->addItem(tr(building::title(h)));
+    m_hinge->setToolTip(tr("What its hinge turns on: a length of 1.75 mm filament or wire pushed through; a "
+                           "printed pin (its own piece); or pegs on the bridge snapped into the wall's sockets"));
+    m_hingeRow = labelled(tr("Hinge:"), m_hinge);
+    openForm->addRow(m_hingeRow);
+    m_chains = new QComboBox;
+    for (Chains c : {Chains::None, Chains::Holes, Chains::Modelled})
+        m_chains->addItem(tr(building::title(c)));
+    m_chains->setToolTip(tr("Chains to raise it by: holes through the bridge's far end and the wall above the "
+                            "gateway, for real chain or thread; or modelled links (a fixed bridge's only)"));
+    m_chainsRow = labelled(tr("Chains:"), m_chains);
+    openForm->addRow(m_chainsRow);
     m_openWidth = spin(100, 20000, 0, 50, real, tr("The opening's width"));
     openForm->addRow(tr("Width:"), m_openWidth);
     m_openHeight = spin(100, 20000, 0, 50, real, tr("The opening's height"));
@@ -455,10 +477,14 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
             o.voussoirs = m_voussoirs->isChecked();
             o.passage = m_passage->isChecked();
             o.portcullis = Portcullis(m_portcullis->currentIndex());
+            o.drawbridge = Drawbridge(m_drawbridge->currentIndex());
+            o.hinge = Hinge(m_hinge->currentIndex());
+            o.chains = Chains(m_chains->currentIndex());
         }
         if (o.kind != OpeningKind::Gateway) {
             o.passage = false;
             o.portcullis = Portcullis::None;
+            o.drawbridge = Drawbridge::None;
         }
         o = building::keptIn(m_spec, o);
         fillOpenings();
@@ -469,6 +495,8 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     connect(m_voussoirs, &QCheckBox::toggled, this, openingChanged);
     connect(m_passage, &QCheckBox::toggled, this, openingChanged);
     connect(m_portcullis, &QComboBox::currentIndexChanged, this, openingChanged);
+    for (QComboBox* c : {m_drawbridge, m_hinge, m_chains})
+        connect(c, &QComboBox::currentIndexChanged, this, openingChanged);
     connect(m_openings, &QListWidget::currentRowChanged, this, [this](int row) {
         if (m_loading)
             return;
@@ -797,6 +825,13 @@ void BuildingPanel::showOpening()
     m_portcullis->setCurrentIndex(int(o.portcullis));
     m_passage->setVisible(o.kind == OpeningKind::Gateway && !building::onTower(o));
     m_portcullisRow->setVisible(o.kind == OpeningKind::Gateway);
+    m_drawbridge->setCurrentIndex(int(o.drawbridge));
+    m_hinge->setCurrentIndex(int(o.hinge));
+    m_chains->setCurrentIndex(int(o.chains));
+    const bool bridgeable = o.kind == OpeningKind::Gateway && !building::onTower(o);
+    m_drawbridgeRow->setVisible(bridgeable);
+    m_hingeRow->setVisible(bridgeable && o.drawbridge == Drawbridge::Separate);
+    m_chainsRow->setVisible(bridgeable && o.drawbridge != Drawbridge::None);
     m_loading = was;
 }
 

@@ -1,5 +1,22 @@
 # Forge3D Scenery changelog
 
+## 0.14.0 Beta — Drawbridges (2026-11-30)
+
+- **Drawbridge** on a gateway (on a building's wall): a planked bridge as long as the gateway is tall and a little
+  wider, hinged at its foot.
+  - **Down (fixed)**: lying out in front. **Up (fixed)**: closing the gateway, against the wall.
+  - **Its own piece (hinged)**, added as "<name> drawbridge", to raise and lower after printing. Its knuckle runs
+    along its near edge between two on the wall (on brackets into the jambs). It's as thick as its knuckle, so it
+    swings up clear of the wall. **Hinge:**
+    - **Hole for 1.75 mm filament (or wire)**: a 2.1 mm hole right through; push a length through as the pin.
+    - **Printed pin**: a 2.8 mm hole and a 2.4 mm pin with a head, added as "<name> pin".
+    - **Snap-in pegs**: pegs on the bridge's ends that clip into sockets in the wall's knuckles.
+  - Between towers (a gatehouse's), the bridge stops just short of them and the pin goes into the towers.
+- **Chains:** none; **holes for real chain or thread** (through the bridge's far corners and the wall above the
+  gateway); or **modelled links** from the wall to the bridge (fixed bridges only: on a separate one you get
+  holes, and a note says so).
+- The hinge's and slot's clearances are in printed millimetres (0.3 mm), whatever the scale.
+
 ## 0.13.1 Beta — Clear passages through rough stone (2026-11-30)
 
 - Fixed: a gateway's passage right through a rough-hewn stone or fieldstone building left bits of the back wall's

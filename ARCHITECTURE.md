@@ -2217,6 +2217,20 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Drawbridges (slice 125, Forge3D 0.132.0, Scenery 0.14.0)
+
+- A gateway's `drawbridge`, `hinge` and `chains` (file format 68). The bridge is the gateway's height plus an
+  overlap long and its width plus that overlap each side, with plank grooves.
+- Fixed: a `wallBox` lying out from the face (down) or standing on it (up), into the jambs, merged into the walls.
+- Separate (`Made::pieces` "drawbridge"): the slab is 2·rk thick (rk the knuckle's radius) with its knuckle `rod`
+  along the hinge line, at `ax` = rk + 0.3 mm out from the face. Raised, it swings clear of the wall. The wall's
+  knuckles are rods on brackets beyond each end. Filament and printed pin: one hole right through (2.1 or 2.8 mm),
+  cut from the walls after the fittings (`lateHoles`); a printed pin is its own piece ("pin"). Snap pegs: 1.2 mm
+  pegs on the bridge into 1.35 mm sockets. Towers in the strip along the wall's foot narrow the bridge to clear
+  them (never narrower than the gateway).
+- Chains: holes are a vertical hole in each far corner of the bridge, and square holes through the wall above the
+  gateway. Modelled: `chain()` links (stadium rings, a quarter turn each) from the wall to the bridge's corners.
+
 ## Gateways (slice 124, Forge3D 0.131.0, Scenery 0.13.0)
 
 - `OpeningKind::Gateway` (`fromFloor`, like a door): a hole of its arch's shape, no frame or leaf, voussoirs by
