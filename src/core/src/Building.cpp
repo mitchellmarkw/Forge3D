@@ -760,6 +760,19 @@ const char* title(Hinge h)
     return "";
 }
 
+const char* title(FloorMaterial m)
+{
+    switch (m) {
+    case FloorMaterial::Planks: return "Wood planks";
+    case FloorMaterial::Stone: return "Stone flags";
+    case FloorMaterial::RoughStone: return "Rough stone";
+    case FloorMaterial::Fieldstone: return "Fieldstone (crazy paving)";
+    case FloorMaterial::Brick: return "Brick";
+    case FloorMaterial::Smooth: return "Smooth (no texture)";
+    }
+    return "";
+}
+
 const char* title(WindowFit f)
 {
     switch (f) {
@@ -1429,6 +1442,11 @@ Made make(const BuildingSpec& s, bool quick)
 
     const std::vector<Ring> rings = modelRings(s);
     const std::vector<Wall> wallList = wallsOf(s);
+    // A playset (slice 128): which walls are left off.
+    const bool playset = s.playset && !s.solid;
+    const std::size_t outerWalls = rings.empty() ? 0 : rings[0].size();
+    const auto opened = [&](std::size_t i) { return playset && i < outerWalls && openWall(s, int(i)); };
+    const double bft = std::max({150.0 * k, 2 * sm, 1.2}), blw = std::max({100.0 * k, 2 * sm, 1.5}), bcl = 0.3;
     // The walls' plain shell: the footprint less the inside, each face set in by `inset`.
     const auto shells = [&](double inset) {
         std::vector<Ring> outer, inner;
@@ -1878,6 +1896,39 @@ Made make(const BuildingSpec& s, bool quick)
         break;
     }
     }
+    // A playset's open walls (slice 130 fix): taken off the walls before the towers are joined
+    // on, so a tower standing on one keeps its own face where the wall met it.
+    MeshSolid awayCut;
+    bool anyAway = false;
+    if (playset) {
+        std::vector<MeshSolid> away;
+        for (std::size_t i = 0; i < wallList.size(); ++i)
+            if (opened(i)) {
+                const Wall& wl = wallList[i];
+                const double a = wl.convexStart ? T : 0.0, b = wl.convexEnd ? wl.f.length - T : wl.f.length;
+                away.push_back(wallBox(wl.f, a, b, -1.0, H + 1.0, -T - 0.01, faceOut + 3.0));
+            }
+        if (!away.empty()) {
+            awayCut = meshkernel::merged(away);
+            anyAway = true;
+        }
+    }
+    const std::size_t wallParts = parts.size(), wallUnits = units.size();
+    // The inside's floor, z0 to z1, `gap` in from the walls (and out to where a playset's open
+    // walls were).
+    const auto floorRegion = [&](double z0, double z1, double gap) {
+        std::vector<Ring> in;
+        for (const Ring& r : rings)
+            in.push_back(offsetRing(r, T + gap));
+        std::vector<MeshSolid> fl{regionOf(in, z0, z1)};
+        for (std::size_t i = 0; i < wallList.size(); ++i)
+            if (opened(i)) {
+                const Wall& wl = wallList[i];
+                const double a = wl.convexStart ? T + gap : gap, b = wl.convexEnd ? wl.f.length - T - gap : wl.f.length - gap;
+                fl.push_back(wallBox(wl.f, a, b, z0, z1, -T - gap - 0.01, 0.0));
+            }
+        return fl.size() == 1 ? fl[0] : meshkernel::merged(fl);
+    };
     // Towers, each in its own material (the building's unless it says), its unit sizes that
     // material's usual ones when it isn't the building's.
     for (std::size_t ti = 0; ti < towerGeo.size(); ++ti) {
@@ -1913,6 +1964,15 @@ Made make(const BuildingSpec& s, bool quick)
                                            w.f, true, true));
             }
         }
+    }
+    if (anyAway) {
+        std::vector<MeshSolid> own(parts.begin(), parts.begin() + std::ptrdiff_t(wallParts));
+        if (wallUnits > 0)
+            own.push_back(meshkernel::together(std::vector<MeshSolid>(units.begin(), units.begin() + std::ptrdiff_t(wallUnits))));
+        std::vector<MeshSolid> rest{meshkernel::subtracted(meshkernel::merged(own), {awayCut})};
+        rest.insert(rest.end(), parts.begin() + std::ptrdiff_t(wallParts), parts.end());
+        parts = std::move(rest);
+        units.erase(units.begin(), units.begin() + std::ptrdiff_t(wallUnits));
     }
     if (!units.empty())
         parts.push_back(meshkernel::together(units));
@@ -2317,10 +2377,6 @@ Made make(const BuildingSpec& s, bool quick)
     // A playset (slice 128): the outside walls facing the back (+Y) taken away (below, after
     // everything's cut), floors at each storey sliding in from behind onto ledges along the
     // walls left (stepped under, to print).
-    const bool playset = s.playset && !s.solid;
-    const std::size_t outerWalls = rings.empty() ? 0 : rings[0].size();
-    const auto opened = [&](std::size_t i) { return playset && i < outerWalls && openWall(s, int(i)); };
-    const double bft = std::max({150.0 * k, 2 * sm, 1.2}), blw = std::max({100.0 * k, 2 * sm, 1.5}), bcl = 0.3;
     std::vector<double> storeys;
     if (playset) {
         const double st = std::max(s.storey * k, 6 * bft);
@@ -2526,7 +2582,7 @@ Made make(const BuildingSpec& s, bool quick)
             MeshSolid cut = meshkernel::intersected({column(g.cx, g.cy, g.R + faceOut + 3.0, g.round, -1.0, g.topZ + 2.0),
                                                      box({g.cx - g.R - 10, g.cy, -2}, {g.cx + g.R + 10, g.cy + g.R + 10, g.topZ + 3})});
             if (!s.solid)
-                cut = meshkernel::subtracted(cut, {shells(0)[0]});
+                cut = meshkernel::subtracted(cut, {anyAway ? meshkernel::subtracted(shells(0)[0], {awayCut}) : shells(0)[0]});
             walls = meshkernel::subtracted(walls, {cut});
         }
     }
@@ -2542,45 +2598,155 @@ Made make(const BuildingSpec& s, bool quick)
         std::vector<MeshSolid> towerCols;
         for (const TowerGeo& g : towerGeo)
             towerCols.push_back(column(g.cx, g.cy, g.R + 0.05, g.round, -2.0, g.topZ + 2.0));
-        std::vector<MeshSolid> away;
-        for (std::size_t i = 0; i < wallList.size(); ++i)
-            if (opened(i)) {
-                const Wall& wl = wallList[i];
-                const double a = wl.convexStart ? T : 0.0, b = wl.convexEnd ? wl.f.length - T : wl.f.length;
-                away.push_back(wallBox(wl.f, a, b, -1.0, H + 1.0, -T - 0.01, faceOut + 3.0));
-            }
-        if (!away.empty()) {
-            MeshSolid cut = meshkernel::merged(away);
+        // (Again, for what was added since: fittings reaching there, a passage's vault.)
+        if (anyAway) {
+            MeshSolid cut = awayCut;
             if (!towerCols.empty())
                 cut = meshkernel::subtracted(cut, {meshkernel::merged(towerCols)});
             walls = meshkernel::subtracted(walls, {cut});
         }
-        // The floors: the inside, out to where the back walls were; clear of the towers and
-        // of what's in front of them (they slide in from behind past them).
-        std::vector<Ring> in;
-        for (const Ring& r : rings)
-            in.push_back(offsetRing(r, T + bcl));
-        std::vector<MeshSolid> shadows;
-        for (const TowerGeo& g : towerGeo)
-            shadows.push_back(box({g.cx - g.R - bcl, g.cy - 10000.0, -2.0}, {g.cx + g.R + bcl, g.cy + g.R + bcl, H + 2.0}));
+        // The floors: the inside, out to where the back walls were, round the towers. A floor
+        // slides in from behind, so where a tower stands in its way the part in front of the
+        // tower is its own piece (an infill, slice 130): in first, from behind beside the tower
+        // and across; its lip then rests on the floor's rebated edge either side.
         const double pw = std::max(250.0 * k, 4 * sm), gw = std::max(15.0 * k, sm), gd = std::min(0.3 * bft, std::max(sm, 20.0 * k));
-        const double halfW = s.width * k / 2, halfD = s.depth * k / 2;
+        const double halfW = s.width * k / 2, halfD = s.depth * k / 2, lip = std::max({2 * sm, 1.5, 60.0 * k});
         for (std::size_t li = 0; li < storeys.size(); ++li) {
-            const double z = storeys[li];
-            std::vector<MeshSolid> fl{regionOf(in, z - bft, z)};
-            for (std::size_t i = 0; i < wallList.size(); ++i)
-                if (opened(i)) {
-                    const Wall& wl = wallList[i];
-                    const double a = wl.convexStart ? T + bcl : bcl, b = wl.convexEnd ? wl.f.length - T - bcl : wl.f.length - bcl;
-                    fl.push_back(wallBox(wl.f, a, b, z - bft, z, -T - bcl - 0.01, 0.0));
+            const double z = storeys[li], zm = z - bft / 2;
+            const MeshSolid base = floorRegion(z - bft, z, bcl);
+            const Bounds bb = meshOf(base).bounds();
+            std::vector<MeshSolid> mainCut;
+            std::vector<MeshSolid> fills;
+            for (std::size_t ti = 0; ti < towerGeo.size(); ++ti) {
+                const TowerGeo& g = towerGeo[ti];
+                const double bx0 = g.cx - g.R - bcl, bx1 = g.cx + g.R + bcl, far = g.cy - 10000.0, front = g.cy - g.R - bcl;
+                mainCut.push_back(column(g.cx, g.cy, g.R + bcl, g.round, z - bft - 1, z + 1));
+                mainCut.push_back(box({bx0, far, z - bft - 1}, {bx1, g.cy, z + 1}));
+                const MeshSolid f0 = meshkernel::intersected({base, box({bx0 + bcl, far, z - bft - 1}, {bx1 - bcl, front, z + 1})});
+                if (meshkernel::volume(f0) < 1e-3)
+                    continue;  // nothing of the floor in front of it (a tower at the front)
+                const MeshSolid lips = meshkernel::intersected(
+                    {base, meshkernel::merged({box({bx0 - lip, far, zm}, {bx0 + bcl + 0.01, front, z + 1}),
+                                               box({bx1 - bcl - 0.01, far, zm}, {bx1 + lip, front, z + 1})})});
+                MeshSolid fill = meshkernel::merged({f0, lips});
+                // Room beside the tower to bring it in from behind?
+                const Bounds fb = meshOf(fill).bounds();
+                const bool left = fb.min[0] - (fb.max[0] - bx0) >= bb.min[0] - 0.01;
+                const bool right = fb.max[0] + (bx1 - fb.min[0]) <= bb.max[0] + 0.01;
+                if (!left && !right) {
+                    made.notes.push_back("A floor's part in front of tower " + std::to_string(ti + 1) +
+                                         " is left out: there's no room beside the tower to slide it in from behind.");
+                    continue;
                 }
-            MeshSolid floor = meshkernel::merged(fl);
-            std::vector<MeshSolid> cuts = shadows;
+                // The floor's edges either side rebated (their top half off) under its lips.
+                mainCut.push_back(box({bx0 - lip - bcl, far, zm}, {bx0 + 0.01, g.cy - g.R, z + 1}));
+                mainCut.push_back(box({bx1 - 0.01, far, zm}, {bx1 + lip + bcl, g.cy - g.R, z + 1}));
+                fills.push_back(fill);
+            }
+            std::vector<MeshSolid> grooves;
             for (double x = -halfW + pw; x < halfW - pw / 2; x += pw)
-                cuts.push_back(box({x - gw / 2, -halfD - 1, z - gd}, {x + gw / 2, halfD + 1, z + 1}));
-            floor = meshkernel::subtracted(floor, {meshkernel::merged(cuts)});
+                grooves.push_back(box({x - gw / 2, -halfD - 1, z - gd}, {x + gw / 2, halfD + 1, z + 1}));
+            const MeshSolid groove = meshkernel::merged(grooves);
+            MeshSolid floor = mainCut.empty() ? base : meshkernel::subtracted(base, {meshkernel::merged(mainCut)});
+            floor = meshkernel::subtracted(floor, {groove});
             made.pieces.push_back({"floor" + std::to_string(li + 1), meshOf(floor)});
+            for (std::size_t fi = 0; fi < fills.size(); ++fi)
+                made.pieces.push_back({"floor" + std::to_string(li + 1) + "-fill" + std::to_string(fi + 1),
+                                       meshOf(meshkernel::subtracted(fills[fi], {groove}))});
+            if (!fills.empty() && li == 0)
+                made.notes.push_back("Each floor's infill (in front of a tower) goes in first: in from behind beside the "
+                                     "tower, then across into place; then slide the floor in under its lip.");
         }
+    }
+    // A floor at the foot (slice 130), part of the walls: its top laid as planks, flags, cobbles,
+    // crazy paving or bricks, the joints engraved.
+    if (s.floor && !s.solid) {
+        const double ft = bft, top = ft;
+        MeshSolid floor = floorRegion(0.0, ft, -0.05);  // just into the walls, to join them
+        const Bounds fb = meshOf(floor).bounds();
+        const double x0 = fb.min[0], x1 = fb.max[0], y0 = fb.min[1], y1 = fb.max[1];
+        const double gd = std::min(0.4 * ft, std::max(sm, 25.0 * k));
+        std::uint32_t rng = s.seed * 2654435761u + 977u;
+        const auto rand01 = [&rng] {
+            rng = rng * 1664525u + 1013904223u;
+            return double(rng >> 8) / double(1u << 24);
+        };
+        std::vector<MeshSolid> joints;
+        // A joint from a to b (plan), `w` wide.
+        const auto joint = [&](std::array<double, 2> a, std::array<double, 2> b, double w) {
+            const double dx = b[0] - a[0], dy = b[1] - a[1], l = std::hypot(dx, dy);
+            if (l < 1e-6)
+                return;
+            const double nx = -dy / l * w / 2, ny = dx / l * w / 2;
+            joints.push_back(prism({{a[0] - nx, a[1] - ny}, {b[0] - nx, b[1] - ny}, {b[0] + nx, b[1] + ny}, {a[0] + nx, a[1] + ny}},
+                                   {0, 0, top - gd}, {0, 0, gd + 1.0}, {1, 0, 0}, {0, 1, 0}));
+        };
+        // Rows along X, each `rowH` deep, of pieces `len()` long, every other row half a piece on.
+        const auto courses = [&](double rowH, const std::function<double()>& len, double w, bool stagger) {
+            int row = 0;
+            for (double y = y0; y < y1; y += rowH, ++row) {
+                if (y > y0)
+                    joint({x0 - 1, y}, {x1 + 1, y}, w);
+                double x = x0 - (stagger && row % 2 ? 0.5 : 0.0) * len();
+                while ((x += len()) < x1)
+                    joint({x, y}, {x, std::min(y1, y + rowH)}, w);
+            }
+        };
+        switch (s.floorMaterial) {
+        case FloorMaterial::Planks: {
+            const double bw = std::max(200.0 * k, 4 * sm), w = std::max(15.0 * k, sm);
+            courses(bw, [&] { return std::max(1500.0 * k + rand01() * 1500.0 * k, 10 * bw); }, w, false);
+            break;
+        }
+        case FloorMaterial::Brick: {
+            const double bh = std::max(100.0 * k, 3 * sm), w = std::max(10.0 * k, sm);
+            courses(bh, [&] { return 2 * bh; }, w, true);
+            break;
+        }
+        case FloorMaterial::Stone: {
+            const double rh = std::max(500.0 * k, 4 * sm), w = std::max(15.0 * k, sm);
+            courses(rh, [&] { return 1.3 * rh; }, w, true);
+            break;
+        }
+        case FloorMaterial::RoughStone: {
+            const double w = std::max(30.0 * k, 1.5 * sm);
+            int row = 0;
+            double y = y0;
+            while (y < y1) {
+                const double rh = std::max((350.0 + rand01() * 300.0) * k, 4 * sm);
+                if (y > y0)
+                    joint({x0 - 1, y}, {x1 + 1, y}, w);
+                double x = x0 - (row++ % 2 ? 0.4 * rh : 0.0);
+                while ((x += std::max((400.0 + rand01() * 500.0) * k, 4 * sm)) < x1)
+                    joint({x, y}, {x, std::min(y1, y + rh)}, w);
+                y += rh;
+            }
+            break;
+        }
+        case FloorMaterial::Fieldstone: {
+            // Crazy paving: a grid of points, each nudged at random, joined to its neighbours.
+            const double cell = std::max(450.0 * k, 5 * sm), w = std::max(30.0 * k, 1.5 * sm);
+            const int nx = int((x1 - x0) / cell) + 3, ny = int((y1 - y0) / cell) + 3;
+            std::vector<std::array<double, 2>> pt(std::size_t(nx * ny));
+            for (int j = 0; j < ny; ++j)
+                for (int i = 0; i < nx; ++i)
+                    pt[std::size_t(j * nx + i)] = {x0 + (i - 1 + (rand01() - 0.5) * 0.6) * cell,
+                                                   y0 + (j - 1 + (rand01() - 0.5) * 0.6) * cell};
+            for (int j = 0; j < ny; ++j)
+                for (int i = 0; i < nx; ++i) {
+                    const auto& p = pt[std::size_t(j * nx + i)];
+                    if (i + 1 < nx)
+                        joint(p, pt[std::size_t(j * nx + i + 1)], w);
+                    if (j + 1 < ny)
+                        joint(p, pt[std::size_t((j + 1) * nx + i)], w);
+                }
+            break;
+        }
+        case FloorMaterial::Smooth: break;
+        }
+        if (!joints.empty())
+            floor = meshkernel::subtracted(floor, {meshkernel::merged(joints)});
+        walls = meshkernel::merged({walls, floor});
     }
     if (!portcullises.empty())
         made.pieces.push_back({"portcullis", meshOf(meshkernel::merged(portcullises))});

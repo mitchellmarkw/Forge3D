@@ -1,5 +1,19 @@
 # Forge3D Scenery changelog
 
+## 0.19.0 Beta — Floors at the foot; playset fixes (2026-12-01)
+
+- **Floor** (under Walls): a floor inside the building at its foot, part of the walls (out to the open back, on a
+  playset). **Floor material**: wood planks, stone flags, rough stone, fieldstone (crazy paving), brick, or smooth;
+  the joints engraved in its top.
+- Fixed: on a playset, a tower standing in a floor's way took a whole strip of the floor with it (everything in
+  front of the tower, so the floor could slide past). Now the floor goes round the tower, only the tower's own
+  part missing. The part in front of the tower is its own piece (**floorN-fill1**), which goes in first: in from
+  behind beside the tower, then across into place. Its lip then rests on the floor's rebated edge when the floor
+  slides in. (If there's no room beside the tower to bring it in, it's left out and a note says so.)
+- Fixed: a tower standing on a playset's open back wall had a smooth band down it where the wall had joined it.
+  The wall now comes off before the tower is joined on, so the tower's own stones show all round. A playset
+  tower on the open back is cut cleanly too.
+
 ## 0.18.0 Beta — Windows without bars, a see-through view (2026-12-01)
 
 - **Window** (a window's own setting): **Frame and bars (stiles and rails)** as before, **Frame, no bars** (the

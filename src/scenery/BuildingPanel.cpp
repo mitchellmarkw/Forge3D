@@ -124,6 +124,22 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
                                                        "storeys high"));
     playForm->addRow(tr("Storey height:"), m_playStorey);
     walls->addWidget(m_playFields);
+    m_floor = new QCheckBox(tr("Floor"));
+    m_floor->setToolTip(tr("A floor inside at the foot, part of the walls (out to the open back, on a playset)"));
+    walls->addWidget(m_floor);
+    m_floorMaterial = new QComboBox;
+    for (FloorMaterial f : {FloorMaterial::Planks, FloorMaterial::Stone, FloorMaterial::RoughStone, FloorMaterial::Fieldstone,
+                            FloorMaterial::Brick, FloorMaterial::Smooth})
+        m_floorMaterial->addItem(tr(building::title(f)));
+    m_floorMaterial->setToolTip(tr("What the floor's laid as: its joints engraved in its top"));
+    m_floorRow = labelled(tr("Floor material:"), m_floorMaterial);
+    walls->addWidget(m_floorRow);
+    connect(m_floorMaterial, &QComboBox::currentIndexChanged, this, [this] {
+        if (m_loading)
+            return;
+        readFields();
+        emit changed();
+    });
     layout->addWidget(wallsBox);
 
     // Their units.
@@ -388,7 +404,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
             readFields();
             emit changed();
         });
-    for (QCheckBox* c : {m_mortar, m_roofSeparate, m_playset})
+    for (QCheckBox* c : {m_mortar, m_roofSeparate, m_playset, m_floor})
         connect(c, &QCheckBox::toggled, this, [this] {
             if (m_loading)
                 return;
@@ -742,6 +758,8 @@ void BuildingPanel::load()
     m_crenel->setValue(m_spec.crenelWidth);
     m_playset->setChecked(m_spec.playset);
     m_playStorey->setValue(m_spec.storey);
+    m_floor->setChecked(m_spec.floor);
+    m_floorMaterial->setCurrentIndex(int(m_spec.floorMaterial));
     m_loading = false;
     showMaterial();
     fillOpenings();
@@ -777,6 +795,8 @@ void BuildingPanel::readFields()
     m_spec.crenelWidth = m_crenel->value();
     m_spec.playset = m_playset->isChecked();
     m_spec.storey = m_playStorey->value();
+    m_spec.floor = m_floor->isChecked();
+    m_spec.floorMaterial = FloorMaterial(m_floorMaterial->currentIndex());
     preferences().setValue(QStringLiteral("building/smallest"), m_spec.smallest);
     // The wings kept buildable (a smaller building, thicker walls): shown as they are.
     m_spec = building::kept(m_spec);
@@ -792,6 +812,8 @@ void BuildingPanel::readFields()
 void BuildingPanel::showMaterial()
 {
     m_playFields->setVisible(m_spec.playset);
+    m_floorRow->setVisible(m_spec.floor);
+    m_floor->setEnabled(!m_spec.solid);
     const WallMaterial m = m_spec.material;
     const bool field = m == WallMaterial::Fieldstone;
     const bool laid = m == WallMaterial::Brick || m == WallMaterial::Stone || m == WallMaterial::RoughStone || field;

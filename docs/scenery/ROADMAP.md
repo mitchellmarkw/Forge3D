@@ -24,7 +24,8 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S15.1 | Fixes: battlements on solid walls; separate portcullis slots open through coping and roofs; snap-in pegs drop in from above | Done |
 | S16 (Forge3D 127) | Hollow towers: openings right through, embrasures inside; open, or drop-in floors on legs; spiral stair, ladders through hatches, or hatches only; a lift-off top | Done |
 | S17 (Forge3D 128) | Playsets: a building's or a hollow tower's back open, floors sliding in on ledges; moving a picked shape by its arrows | Done |
-| S18 (Forge3D 129) | Windows without bars (or frame); View: Solid or See-through; fix: no windows on a playset's open back | **Delivered for testing** |
+| S18 (Forge3D 129) | Windows without bars (or frame); View: Solid or See-through; fix: no windows on a playset's open back | Done |
+| S19 (Forge3D 130) | A floor at the foot (planks, flags, rough stone, fieldstone, brick, smooth); fixes: playset floors round towers (an infill piece), towers' faces whole on an open back | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

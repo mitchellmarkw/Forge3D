@@ -34,6 +34,8 @@ enum class Hinge { FilamentPin, PrintedPin, SnapPegs };
 enum class Chains { None, Holes, Modelled };
 // A window's fittings (slice 129): its frame with the bars across it (stiles and rails), the
 // frame alone, or just the hole.
+// A building's ground floor (slice 130): what its top's laid as.
+enum class FloorMaterial { Planks, Stone, RoughStone, Fieldstone, Brick, Smooth };
 enum class WindowFit { FrameAndBars, FrameOnly, Opening };
 // An opening's top (slice 121): flat (a lintel), a round (semicircular) arch, a pointed (Gothic,
 // equilateral) arch or a segmental (shallow) arch. Its height is to the top of the arch.
@@ -129,6 +131,8 @@ struct BuildingSpec {
     // Slice 128: a playset, its back walls open; floors at each storey slide in on ledges.
     bool playset = false;
     double storey = 3000.0;  // floor to floor
+    bool floor = false;  // slice 130: a floor inside at the foot, part of the walls
+    FloorMaterial floorMaterial = FloorMaterial::Planks;
     std::uint32_t seed = 1;  // stone blocks' lengths
     double smallest = 0.4;   // model mm: the finest detail the printer makes
     // Where the shape's own origin is in the building's coordinates (set when it's made;

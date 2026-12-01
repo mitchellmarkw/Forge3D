@@ -106,6 +106,9 @@ private:
     QCheckBox* m_playset = nullptr;    // slice 128
     QWidget* m_playFields = nullptr;
     QDoubleSpinBox* m_playStorey = nullptr;
+    QCheckBox* m_floor = nullptr;  // slice 130
+    QWidget* m_floorRow = nullptr;
+    QComboBox* m_floorMaterial = nullptr;
     QWidget* m_roofDetails = nullptr;
     QPushButton* m_addDoor = nullptr;
     QPushButton* m_addWindow = nullptr;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.137.0 Beta — Slice 130: opens Scenery's floors (2026-12-01)
+
+- Forge3D opens Scenery 0.19's buildings with a floor at the foot, and playset floors' infill pieces.
+- File format 73 (a building's "floor", its material).
+
 ## 0.136.0 Beta — Slice 129: opens Scenery's windows without bars (2026-12-01)
 
 - Forge3D opens Scenery 0.18's windows with a frame only, or just the opening.
