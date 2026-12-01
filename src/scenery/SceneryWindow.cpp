@@ -105,6 +105,8 @@ SceneryWindow::SceneryWindow()
     column->addWidget(buildRibbon());
     m_viewport = new app::Viewport;
     column->addWidget(m_viewport, 1);
+    m_lookBox->setCurrentIndex(std::clamp(preferences().value(QStringLiteral("scenery/look"), 0).toInt(), 0, 1));
+    m_viewport->setLook(m_lookBox->currentIndex() == 1 ? app::Viewport::Look::SeeThrough : app::Viewport::Look::Solid);
     setCentralWidget(central);
 
     // The shapes in the model.
@@ -407,6 +409,24 @@ QWidget* SceneryWindow::buildRibbon()
     scaleColumn->addWidget(m_scaleBox);
     scaleColumn->addStretch(1);
     row->addLayout(scaleColumn);
+    // How the shapes are drawn (slice 129), its label resting on its list: see-through to see
+    // where a door or window goes from inside, or what's behind a wall.
+    auto* lookColumn = new QVBoxLayout;
+    lookColumn->setSpacing(0);
+    lookColumn->addWidget(new QLabel(tr("View:")));
+    m_lookBox = new QComboBox;
+    m_lookBox->addItem(tr("Solid"));
+    m_lookBox->addItem(tr("See-through"));
+    m_lookBox->setToolTip(tr("See-through: every shape drawn half clear, to place doors and windows by what's inside "
+                             "or behind (Ctrl+T switches)"));
+    lookColumn->addWidget(m_lookBox);
+    lookColumn->addStretch(1);
+    row->addLayout(lookColumn);
+    connect(m_lookBox, &QComboBox::currentIndexChanged, this, [this](int i) {
+        preferences().setValue(QStringLiteral("scenery/look"), i);
+        if (m_viewport)
+            m_viewport->setLook(i == 1 ? app::Viewport::Look::SeeThrough : app::Viewport::Look::Solid);
+    });
     connect(m_scaleBox, &QComboBox::activated, this, [this](int i) {
         if (i >= 0 && i < int(modelscale::common().size()))
             changeScale(modelscale::common()[std::size_t(i)].scale);
@@ -496,6 +516,10 @@ void SceneryWindow::buildMenus()
     QMenu* view = menuBar()->addMenu(tr("&View"));
     view->addAction(tr("&Fit All"), QKeySequence(Qt::Key_F), this, [this] { m_viewport->fitView(); });
     view->addAction(tr("&Home View"), QKeySequence(Qt::Key_Home), this, [this] { m_viewport->resetView(); });
+    view->addAction(tr("&Solid"), this, [this] { m_lookBox->setCurrentIndex(0); });
+    view->addAction(tr("See-&Through"), this, [this] { m_lookBox->setCurrentIndex(1); });
+    view->addAction(tr("Switch Solid/See-Through"), QKeySequence(Qt::CTRL | Qt::Key_T), this,
+                    [this] { m_lookBox->setCurrentIndex(1 - m_lookBox->currentIndex()); });
     QMenu* theme = view->addMenu(tr("&Theme"));
     const auto setTheme = [this](app::theme::Choice c) {
         app::theme::save(c);

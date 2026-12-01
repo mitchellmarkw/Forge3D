@@ -1269,3 +1269,60 @@ TEST_CASE("Buildings: playsets, open at the back, floors sliding in", "[building
     std::filesystem::remove(path);
     CHECK(*other.find(id)->building == *doc.find(id)->building);
 }
+
+TEST_CASE("Buildings: windows' fittings, and a playset's open walls when placing", "[building]")
+{
+    BuildingSpec s = building::defaults(WallMaterial::Brick);
+    s.roof = RoofKind::None;
+    s.width = 6000;
+    s.depth = 4000;
+    s.height = 6500;
+    BuildingOpening win;
+    win.kind = OpeningKind::Window;
+    win.wall = 0;
+    win.along = 3000;
+    win.bottom = 1000;
+    win.width = 1200;
+    win.height = 1400;
+    const auto volumeWith = [&](WindowFit fit) {
+        BuildingSpec u = s;
+        win.fit = fit;
+        u.openings = {win};
+        return volumeOf(building::make(u, true).walls);
+    };
+    const double bars = volumeWith(WindowFit::FrameAndBars), frame = volumeWith(WindowFit::FrameOnly),
+                 hole = volumeWith(WindowFit::Opening);
+    CHECK(bars > frame);
+    CHECK(frame > hole);
+    // The bare hole: all that's gone is the hole itself, nothing added round it.
+    BuildingSpec none = s;
+    const double k = 1.0 / s.scale;
+    const double holeVolume = win.width * k * win.height * k * s.wallThickness * k;
+    CHECK_THAT(volumeOf(building::make(none, true).walls) - hole, WithinRel(holeVolume, 0.15));
+
+    // A playset: the back wall isn't there to put a window in; through the open back, the
+    // front wall's inside is.
+    BuildingSpec p = s;
+    p.playset = true;
+    int back = -1;
+    for (int w = 0; w < building::wallCount(p); ++w)
+        if (building::wallName(p, w) == "back")
+            back = w;
+    REQUIRE(back >= 0);
+    CHECK(building::openWall(p, back));
+    CHECK_FALSE(building::openWall(s, back));
+    const double d = s.depth * k / 2;
+    const auto hit = building::spotAt(p, {0, d + 100, 60}, {0, -1, 0});  // from behind, looking forward
+    REQUIRE(hit);
+    CHECK(building::wallName(p, hit->wall) == "front");
+    const auto closedHit = building::spotAt(s, {0, d + 100, 60}, {0, -1, 0});
+    REQUIRE(closedHit);
+    CHECK(closedHit->wall == back);
+    // A window left on the back wall from before isn't made (and comes back if it's closed).
+    BuildingOpening onBack = win;
+    onBack.wall = back;
+    p.openings = {onBack};
+    BuildingSpec q = p;
+    q.openings.clear();
+    CHECK_THAT(volumeOf(building::make(p, true).walls), WithinRel(volumeOf(building::make(q, true).walls), 1e-6));
+}

@@ -157,6 +157,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 126 | Scenery's gateways in free-standing walls (Scenery 0.15.0, file format 69) | Done (unreleased) |
 | 127 | Scenery's hollow towers: open or drop-in floors; spiral stair, ladders or hatches (Scenery 0.16.0, file format 70) | Done (unreleased) |
 | 128 | Scenery's playsets (open backs, slide-in floors on ledges) and moving shapes in Scenery (Scenery 0.17.0, file format 71) | Done (unreleased) |
+| 129 | Scenery's windows: frame and bars, frame only, or just the opening; a see-through view (Scenery 0.18.0, file format 72) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

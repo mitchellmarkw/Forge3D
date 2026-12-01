@@ -297,6 +297,13 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
         m_arch->addItem(tr(building::title(a)));
     m_arch->setToolTip(tr("Its top: flat under a lintel, or an arch. Its height is to the top of the arch"));
     openForm->addRow(labelled(tr("Top:"), m_arch));
+    m_fit = new QComboBox;
+    for (WindowFit f : {WindowFit::FrameAndBars, WindowFit::FrameOnly, WindowFit::Opening})
+        m_fit->addItem(tr(building::title(f)));
+    m_fit->setToolTip(tr("Its frame with the bars across it (the stiles and rails), the frame and sill without the "
+                         "bars, or just the hole in the wall"));
+    m_fitRow = labelled(tr("Window:"), m_fit);
+    openForm->addRow(m_fitRow);
     m_voussoirs = new QCheckBox(tr("Arch stones round it (voussoirs, a keystone)"));
     m_voussoirs->setToolTip(tr("Wedge stones fanned round its top, standing a little proud of the wall"));
     openForm->addRow(m_voussoirs);
@@ -528,6 +535,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
             o.drawbridge = Drawbridge(m_drawbridge->currentIndex());
             o.hinge = Hinge(m_hinge->currentIndex());
             o.chains = Chains(m_chains->currentIndex());
+            o.fit = WindowFit(m_fit->currentIndex());
         }
         if (o.kind != OpeningKind::Gateway) {
             o.passage = false;
@@ -543,7 +551,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     connect(m_voussoirs, &QCheckBox::toggled, this, openingChanged);
     connect(m_passage, &QCheckBox::toggled, this, openingChanged);
     connect(m_portcullis, &QComboBox::currentIndexChanged, this, openingChanged);
-    for (QComboBox* c : {m_drawbridge, m_hinge, m_chains})
+    for (QComboBox* c : {m_drawbridge, m_hinge, m_chains, m_fit})
         connect(c, &QComboBox::currentIndexChanged, this, openingChanged);
     connect(m_openings, &QListWidget::currentRowChanged, this, [this](int row) {
         if (m_loading)
@@ -888,6 +896,8 @@ void BuildingPanel::showOpening()
     m_drawbridge->setCurrentIndex(int(o.drawbridge));
     m_hinge->setCurrentIndex(int(o.hinge));
     m_chains->setCurrentIndex(int(o.chains));
+    m_fit->setCurrentIndex(int(o.fit));
+    m_fitRow->setVisible(o.kind == OpeningKind::Window);
     const bool bridgeable = o.kind == OpeningKind::Gateway && !building::onTower(o);
     m_drawbridgeRow->setVisible(bridgeable);
     m_hingeRow->setVisible(bridgeable && o.drawbridge == Drawbridge::Separate);

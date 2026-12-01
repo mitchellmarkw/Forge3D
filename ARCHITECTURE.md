@@ -2217,6 +2217,15 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Windows' fittings, see-through, placing on playsets (slice 129, Forge3D 0.136.0, Scenery 0.18.0)
+
+- `BuildingOpening::fit` (`WindowFit::FrameAndBars`, `FrameOnly`, `Opening`); file format 72 saves "fit" when
+  it's not the first. `Opening` makes no frame, sill or bars; its stones' line is the hole's own top.
+- `building::openWall(s, wall)`: a playset's outer wall facing +Y. `make` skips openings on one (they're kept in
+  the spec); `spotAt` passes through them, and on a playset also meets a wall's inside face (T in from its
+  outside) for a ray going outward; a hollow playset tower's back half (y > its centre) isn't met.
+- Scenery's View combo sets the viewport's `Look` (Solid, SeeThrough), saved as "scenery/look".
+
 ## Playsets and moving (slice 128, Forge3D 0.135.0, Scenery 0.17.0)
 
 - `BuildingSpec::playset`, `storey`; `BuildingTower::playset` (hollow towers only). File format 71.
