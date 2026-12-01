@@ -9,6 +9,7 @@
 #include "forge/core/Tree.h"
 #include "forge/core/Boundary.h"
 #include "forge/core/ModelScale.h"
+#include "forge/view/Gizmo.h"
 
 #include <QMainWindow>
 
@@ -196,6 +197,20 @@ private:
     void onViewPressed(const QVector3D& origin, const QVector3D& direction);
     void onViewDragged(const QVector3D& origin, const QVector3D& direction);
     void onViewReleased();
+    // Moving the picked shape by its arrows (slice 128), its own pieces (roof, floors...) with it.
+    struct MoveDrag {
+        view::GizmoHandle handle;
+        QVector3D centre, dir;
+        float start = 0.0f;
+        std::vector<std::pair<ObjectId, Placement>> before;
+        bool moved = false;
+    };
+    std::optional<MoveDrag> m_move;
+    std::optional<view::GizmoTarget> moveGizmo() const;
+    bool movePressed(const QVector3D& origin, const QVector3D& direction, const view::GizmoHandle& handle);
+    bool moveDragged(const QVector3D& origin, const QVector3D& direction);
+    bool moveReleased();
+    void pickInView(const QVector3D& origin, const QVector3D& direction);
     void deleteSelected();
     void refreshCommands();
     void buildMenus();

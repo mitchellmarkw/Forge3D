@@ -2273,6 +2273,33 @@ Made make(const BuildingSpec& s, bool quick)
             }
         }
     }
+    // A playset (slice 128): the outside walls facing the back (+Y) taken away (below, after
+    // everything's cut), floors at each storey sliding in from behind onto ledges along the
+    // walls left (stepped under, to print).
+    const bool playset = s.playset && !s.solid;
+    const std::size_t outerWalls = rings.empty() ? 0 : rings[0].size();
+    const auto opened = [&](std::size_t i) { return playset && i < outerWalls && wallList[i].f.out[1] > 0.5; };
+    const double bft = std::max({150.0 * k, 2 * sm, 1.2}), blw = std::max({100.0 * k, 2 * sm, 1.5}), bcl = 0.3;
+    std::vector<double> storeys;
+    if (playset) {
+        const double st = std::max(s.storey * k, 6 * bft);
+        for (double z = st; z < roofLevel - 0.5 * st; z += st)
+            storeys.push_back(z);
+        std::vector<MeshSolid> ledges;
+        for (std::size_t i = 0; i < wallList.size(); ++i) {
+            if (opened(i))
+                continue;
+            const Wall& wl = wallList[i];
+            const double a = wl.convexStart ? T : -T, b = wl.convexEnd ? wl.f.length - T : wl.f.length + T;
+            for (double z : storeys) {
+                const double zt = z - bft;
+                ledges.push_back(wallBox(wl.f, a, b, zt - 0.5 * blw, zt, -T - blw, -T + 0.05));
+                ledges.push_back(wallBox(wl.f, a, b, zt - blw, zt - 0.5 * blw + 0.01, -T - 0.5 * blw, -T + 0.05));
+            }
+        }
+        if (!ledges.empty())
+            walls = meshkernel::merged({walls, meshkernel::merged(ledges)});
+    }
     if (!holes.empty())
         walls = meshkernel::subtracted(walls, {meshkernel::merged(holes)});
     if (!fittings.empty()) {
@@ -2323,6 +2350,12 @@ Made make(const BuildingSpec& s, bool quick)
         std::vector<MeshSolid> inside;
         // The way up starts over toward the building, if it's beside one.
         const double toward = (std::abs(g.cx) + std::abs(g.cy) > 1e-6) ? std::atan2(-g.cy, -g.cx) : kPi / 2;
+        // A playset (slice 128): the back half (past the middle, +Y) cut away; everything inside kept
+        // to the front half, floors sliding in from behind.
+        const bool play = t.playset;
+        const auto frontHalf = [&](const MeshSolid& m) {
+            return meshkernel::intersected({m, box({g.cx - g.R - 5, g.cy - g.R - 5, -2}, {g.cx + g.R + 5, g.cy, g.topZ + 5})});
+        };
         // Spiral: steps up the wall, each resting half on the one below, from the foot to the top.
         struct Step { double a, top; };
         std::vector<Step> steps;
@@ -2339,7 +2372,28 @@ Made make(const BuildingSpec& s, bool quick)
                                                           {column(g.cx, g.cy, Ri - sw - grow, g.round, z0 - 2, top + 2)});
             return meshkernel::intersected({wedge, band});
         };
-        if (t.stairs == TowerStairs::Spiral) {
+        if (t.stairs == TowerStairs::Spiral && play) {
+            // A playset's stair can't go round: flights along the front half's wall, one a storey,
+            // there and back (a switchback), from the foot to the walkway.
+            std::vector<double> marks{ft};
+            for (double z = ft + storey; z < g.walk - 0.5 * storey; z += storey)
+                marks.push_back(z);
+            marks.push_back(g.walk);
+            for (std::size_t f = 0; f + 1 < marks.size(); ++f) {
+                const double z0 = marks[f], z1 = marks[f + 1];
+                const int n = std::clamp(int(std::lround((z1 - z0) / rise)), 8, 16);
+                const double r = (z1 - z0) / n, pitch = kPi / n;
+                for (int i = 1; i <= n; ++i) {
+                    const double p = f % 2 == 0 ? kPi + (i - 0.5) * pitch : 2 * kPi - (i - 0.5) * pitch;
+                    const double top = z0 + i * r, a0 = p - 0.75 * pitch, a1 = p + 0.75 * pitch, far = 3 * Ri;
+                    const double zb = std::max(ft - 0.01, top - 3 * r);
+                    const MeshSolid wedge = plan({{g.cx, g.cy}, at(far, a0), at(far, p), at(far, a1)}, zb, top);
+                    const MeshSolid band = meshkernel::subtracted(column(g.cx, g.cy, Ri + 0.05, g.round, zb - 1, top + 1),
+                                                                  {column(g.cx, g.cy, Ri - sw, g.round, zb - 2, top + 2)});
+                    inside.push_back(meshkernel::intersected({wedge, band}));
+                }
+            }
+        } else if (t.stairs == TowerStairs::Spiral) {
             for (int j = 1; ft + j * rise <= g.walk + 1e-6; ++j)
                 steps.push_back({toward + j * turn, ft + j * rise});
             for (const Step& st : steps)
@@ -2349,7 +2403,11 @@ Made make(const BuildingSpec& s, bool quick)
         // floor's ladder stands on it, clear of its own hatch, and goes up through the next.
         const double hs = std::clamp(700.0 * k, 4.0, std::max(4.0, 0.6 * Ri));
         const double hr = Ri - lw - cl - hs / 2 - 0.5;
-        const auto hatchWay = [&](std::size_t level) { return toward + (level % 2 == 0 ? 0.0 : kPi); };
+        const auto hatchWay = [&](std::size_t level) {
+            if (play)  // both in the front half, to the left and right of the middle
+                return -kPi / 2 + (level % 2 == 0 ? -kPi / 4 : kPi / 4);
+            return toward + (level % 2 == 0 ? 0.0 : kPi);
+        };
         const double rb = std::max({50.0 * k, 1.5 * sm, 1.0}), lwidth = 0.6 * hs;
         // The ladder up to `level`'s hatch.
         const auto ladder = [&](double z0, double z1, std::size_t level) {
@@ -2367,8 +2425,19 @@ Made make(const BuildingSpec& s, bool quick)
                 l.push_back(turned(x, y, way, rb, lwidth - rb, z, z + rb));
             return meshkernel::merged(l);
         };
+        // (A playset's floors slide in sideways: its ladders stop under the hatches, not up through them.)
+        const double ladderShort = play ? ft + 0.3 : 0.0;
         if (t.stairs == TowerStairs::Ladders && !levels.empty())
-            inside.push_back(ladder(ft - 0.01, levels.front(), 0));
+            inside.push_back(ladder(ft - 0.01, levels.front() - ladderShort, 0));
+        // A playset's floors rest on ledges round the wall (stepped under, to print), clear of the
+        // hatches (they're `lw` in from the wall).
+        if (play && t.stairs != TowerStairs::Spiral)
+            for (double z : levels) {
+                const double zt = z - ft;
+                for (const auto& [w, z0] : {std::pair{lw, zt - 0.5 * lw}, std::pair{0.5 * lw, zt - lw}})
+                    inside.push_back(meshkernel::subtracted(column(g.cx, g.cy, Ri + 0.05, g.round, z0, w == lw ? zt : zt - 0.5 * lw + 0.01),
+                                                            {column(g.cx, g.cy, Ri - w, g.round, z0 - 1, zt + 1)}));
+            }
         if (!inside.empty())
             walls = meshkernel::merged({walls, meshkernel::merged(inside)});
         // The floors, each its own piece, planked: a little smaller than the inside (in the stair's
@@ -2388,11 +2457,18 @@ Made make(const BuildingSpec& s, bool quick)
                 cuts.push_back(turned(hatch[0], hatch[1], hatchWay(li), hs, hs, z - ft - 1, z + 1));
             }
             floor = meshkernel::subtracted(floor, {meshkernel::merged(cuts)});
+            if (play)
+                floor = frontHalf(floor);
             std::vector<MeshSolid> parts{floor};
             // Its legs: across the tower from side to side of the hatches' line, and in the middle;
             // with a spiral, three round the well.
             std::vector<std::array<double, 2>> legs;
-            if (t.stairs == TowerStairs::Spiral) {
+            if (play && t.stairs != TowerStairs::Spiral) {
+                // on the ledges instead
+            } else if (play) {
+                for (double a : {-kPi / 6, -kPi / 2, -5 * kPi / 6})
+                    legs.push_back(at(0.55 * fr, a));
+            } else if (t.stairs == TowerStairs::Spiral) {
                 for (int i = 0; i < 3; ++i)
                     legs.push_back(at(0.55 * fr, toward + kPi / 6 + 2 * kPi * i / 3));
             } else {
@@ -2401,8 +2477,16 @@ Made make(const BuildingSpec& s, bool quick)
             for (const auto& p : legs)
                 parts.push_back(turned(p[0], p[1], toward, leg, leg, below, z - ft + 0.01));
             if (t.stairs == TowerStairs::Ladders && li + 1 < levels.size())
-                parts.push_back(ladder(z - 0.01, levels[li + 1], li + 1));
+                parts.push_back(ladder(z - 0.01, levels[li + 1] - ladderShort, li + 1));
             made.pieces.push_back({tower + "-floor" + std::to_string(li + 1), meshOf(meshkernel::merged(parts))});
+        }
+        if (play) {
+            // Cut its back half away (but not the building's walls running through it).
+            MeshSolid cut = meshkernel::intersected({column(g.cx, g.cy, g.R + faceOut + 3.0, g.round, -1.0, g.topZ + 2.0),
+                                                     box({g.cx - g.R - 10, g.cy, -2}, {g.cx + g.R + 10, g.cy + g.R + 10, g.topZ + 3})});
+            if (!s.solid)
+                cut = meshkernel::subtracted(cut, {shells(0)[0]});
+            walls = meshkernel::subtracted(walls, {cut});
         }
     }
 
@@ -2411,6 +2495,51 @@ Made make(const BuildingSpec& s, bool quick)
     if (!lateHoles.empty()) {
         walls = meshkernel::subtracted(walls, {lateCut});
         made.cuts = meshOf(lateCut);
+    }
+    if (playset) {
+        // Where a tower stands, the building is left alone (it's the tower's to open, or not).
+        std::vector<MeshSolid> towerCols;
+        for (const TowerGeo& g : towerGeo)
+            towerCols.push_back(column(g.cx, g.cy, g.R + 0.05, g.round, -2.0, g.topZ + 2.0));
+        std::vector<MeshSolid> away;
+        for (std::size_t i = 0; i < wallList.size(); ++i)
+            if (opened(i)) {
+                const Wall& wl = wallList[i];
+                const double a = wl.convexStart ? T : 0.0, b = wl.convexEnd ? wl.f.length - T : wl.f.length;
+                away.push_back(wallBox(wl.f, a, b, -1.0, H + 1.0, -T - 0.01, faceOut + 3.0));
+            }
+        if (!away.empty()) {
+            MeshSolid cut = meshkernel::merged(away);
+            if (!towerCols.empty())
+                cut = meshkernel::subtracted(cut, {meshkernel::merged(towerCols)});
+            walls = meshkernel::subtracted(walls, {cut});
+        }
+        // The floors: the inside, out to where the back walls were; clear of the towers and
+        // of what's in front of them (they slide in from behind past them).
+        std::vector<Ring> in;
+        for (const Ring& r : rings)
+            in.push_back(offsetRing(r, T + bcl));
+        std::vector<MeshSolid> shadows;
+        for (const TowerGeo& g : towerGeo)
+            shadows.push_back(box({g.cx - g.R - bcl, g.cy - 10000.0, -2.0}, {g.cx + g.R + bcl, g.cy + g.R + bcl, H + 2.0}));
+        const double pw = std::max(250.0 * k, 4 * sm), gw = std::max(15.0 * k, sm), gd = std::min(0.3 * bft, std::max(sm, 20.0 * k));
+        const double halfW = s.width * k / 2, halfD = s.depth * k / 2;
+        for (std::size_t li = 0; li < storeys.size(); ++li) {
+            const double z = storeys[li];
+            std::vector<MeshSolid> fl{regionOf(in, z - bft, z)};
+            for (std::size_t i = 0; i < wallList.size(); ++i)
+                if (opened(i)) {
+                    const Wall& wl = wallList[i];
+                    const double a = wl.convexStart ? T + bcl : bcl, b = wl.convexEnd ? wl.f.length - T - bcl : wl.f.length - bcl;
+                    fl.push_back(wallBox(wl.f, a, b, z - bft, z, -T - bcl - 0.01, 0.0));
+                }
+            MeshSolid floor = meshkernel::merged(fl);
+            std::vector<MeshSolid> cuts = shadows;
+            for (double x = -halfW + pw; x < halfW - pw / 2; x += pw)
+                cuts.push_back(box({x - gw / 2, -halfD - 1, z - gd}, {x + gw / 2, halfD + 1, z + 1}));
+            floor = meshkernel::subtracted(floor, {meshkernel::merged(cuts)});
+            made.pieces.push_back({"floor" + std::to_string(li + 1), meshOf(floor)});
+        }
     }
     if (!portcullises.empty())
         made.pieces.push_back({"portcullis", meshOf(meshkernel::merged(portcullises))});
@@ -2485,6 +2614,8 @@ Made make(const BuildingSpec& s, bool quick)
             std::size_t ti = 0;
             while (ti < towerGeo.size() && &towerGeo[ti] != &g)
                 ++ti;
+            if (g.t->playset)
+                cone = meshOf(meshkernel::trimmed(meshkernel::fromTriangles(cone.positions, cone.indices), {g.cx, g.cy, 0}, {0, -1, 0}));
             made.pieces.push_back({"tower" + std::to_string(ti + 1) + "-roof", cone});
             continue;
         }

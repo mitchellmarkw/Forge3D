@@ -70,6 +70,7 @@ struct BuildingTower {
     TowerFloors floors = TowerFloors::DropIn;
     TowerStairs stairs = TowerStairs::Ladders;
     double storey = 3000.0;  // floor to floor
+    bool playset = false;    // slice 128 (hollow only): its back half cut away, floors slide in on ledges
     bool operator==(const BuildingTower&) const = default;
 };
 
@@ -121,6 +122,9 @@ struct BuildingSpec {
     // Internal (not saved): a solid block, faced on every side, no inside (a stretch of free-
     // standing wall or a pier, slice 119); the wall's thickness is then half its depth.
     bool solid = false;
+    // Slice 128: a playset, its back walls open; floors at each storey slide in on ledges.
+    bool playset = false;
+    double storey = 3000.0;  // floor to floor
     std::uint32_t seed = 1;  // stone blocks' lengths
     double smallest = 0.4;   // model mm: the finest detail the printer makes
     // Where the shape's own origin is in the building's coordinates (set when it's made;

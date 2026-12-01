@@ -1173,3 +1173,99 @@ TEST_CASE("Buildings: hollow towers, their floors and ways up", "[building]")
     std::filesystem::remove(path);
     CHECK(other.find(id)->building->towers == doc.find(id)->building->towers);
 }
+
+namespace {
+// A box as a solid, for measuring what's in it.
+MeshSolid boxSolid(const std::array<double, 3>& lo, const std::array<double, 3>& hi)
+{
+    std::vector<float> p;
+    for (int c = 0; c < 8; ++c)
+        for (int a = 0; a < 3; ++a)
+            p.push_back(float((c >> a) & 1 ? hi[a] : lo[a]));
+    const std::vector<std::uint32_t> f{0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4,
+                                       2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5};
+    return meshkernel::fromTriangles(p, f);
+}
+}  // namespace
+
+TEST_CASE("Buildings: playsets, open at the back, floors sliding in", "[building]")
+{
+    BuildingSpec s = building::defaults(WallMaterial::Stone);
+    s.roof = RoofKind::Gable;
+    s.width = 9000;
+    s.depth = 6000;
+    s.height = 7000;
+    const double k = 1.0 / s.scale, T = s.wallThickness * k;
+    const auto backMiddle = [&](const building::Made& m) {
+        const MeshSolid w = meshkernel::fromTriangles(m.walls.positions, m.walls.indices);
+        const double d = s.depth * k / 2;
+        return meshkernel::volume(meshkernel::intersected({w, boxSolid({-10, d - 0.8 * T, 1}, {10, d + 0.5, s.height * k - 1})}));
+    };
+    const auto closed = building::make(s, true);
+    CHECK(backMiddle(closed) > 1.0);
+    CHECK(closed.pieces.empty());
+    for (TowerStairs stairs : {TowerStairs::Ladders, TowerStairs::Hatches, TowerStairs::Spiral})
+        for (TowerShape shape : {TowerShape::Round, TowerShape::Square}) {
+            INFO(building::title(stairs) << ", " << building::title(shape));
+            BuildingSpec p = s;
+            p.playset = true;
+            BuildingTower t = building::tower(p, shape, 4500, 3000);  // the back right corner
+            t.height = 11000;
+            t.size = 4000;
+            t.hollow = true;
+            t.playset = true;
+            t.stairs = stairs;
+            t.top = TowerTop::Roof;
+            BuildingTower solid = building::tower(p, TowerShape::Square, -4500, -3000);  // the front left
+            p.towers = {t, solid};
+            const auto m = building::make(p, true);
+            CHECK(backMiddle(m) < 1e-3);
+            std::vector<std::string> roles;
+            for (const auto& [role, mesh] : m.pieces)
+                roles.push_back(role);
+            // A 7 m building: a floor at 3 m (6 m is too near the eaves). An 11 m tower: 3, 6, 9 and its walk.
+            CHECK(roles == std::vector<std::string>{"tower1-floor1", "tower1-floor2", "tower1-floor3", "tower1-floor4", "floor1", "tower1-roof"});
+            // Nothing of the tower past its middle, at the back (the roof's cut in half too).
+            const MeshSolid w = meshkernel::fromTriangles(m.walls.positions, m.walls.indices);
+            const double cx = t.x * k, cy = t.y * k, R = t.size * k / 2;
+            const auto boxOf = boxSolid;
+            CHECK(meshkernel::volume(meshkernel::intersected({w, boxOf({cx - R - 5, cy + 0.01, s.height * k + 2}, {cx + R + 5, cy + R + 5, 1000})})) < 1e-3);
+            CHECK(m.pieces.back().second.bounds().max[1] <= float(cy + 0.01));
+            // Each floor slides out at the back past everything else (the walls and the other floors).
+            for (std::size_t i = 0; i + 1 < m.pieces.size(); ++i) {
+                INFO(m.pieces[i].first);
+                const Mesh& f = m.pieces[i].second;
+                CHECK(volumeOf(f) > 0);
+                std::vector<MeshSolid> rest{w};
+                for (std::size_t j = 0; j + 1 < m.pieces.size(); ++j)
+                    if (j != i)
+                        rest.push_back(meshkernel::fromTriangles(m.pieces[j].second.positions, m.pieces[j].second.indices));
+                const MeshSolid others = meshkernel::merged(rest);
+                const MeshSolid fs = meshkernel::fromTriangles(f.positions, f.indices);
+                const double out = s.depth * k + 2 * R;
+                for (int n = 0; n <= 40; ++n) {
+                    INFO("slid " << out * n / 40);
+                    CHECK(meshkernel::volume(meshkernel::intersected({others, meshkernel::transformed(fs, Transform::translation({0, out * n / 40, 0}))})) < 1e-3);
+                }
+                // and rests on something: lowered a little, it meets it.
+                CHECK(meshkernel::volume(meshkernel::intersected({others, meshkernel::transformed(fs, Transform::translation({0, 0, -0.5}))})) > 1e-3);
+            }
+        }
+    // Saved and read back.
+    BuildingSpec p = s;
+    p.playset = true;
+    p.storey = 2500;
+    BuildingTower t = building::tower(p, TowerShape::Round, 0, 3000);
+    t.hollow = true;
+    t.playset = true;
+    p.towers = {t};
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId id = building::add(stack, doc, p, "Toy fort", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_playset.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(*other.find(id)->building == *doc.find(id)->building);
+}

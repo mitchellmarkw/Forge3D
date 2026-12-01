@@ -2217,6 +2217,22 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Playsets and moving (slice 128, Forge3D 0.135.0, Scenery 0.17.0)
+
+- `BuildingSpec::playset`, `storey`; `BuildingTower::playset` (hollow towers only). File format 71.
+- Building: the outer ring's walls whose outside faces +Y are cut away after everything else (a `wallBox` from the
+  inside face out past the face's detail, between the corners kept), leaving the towers' columns. Ledges (two
+  stepped `wallBox`es) run along every other wall's inside face under each storey's floor; they're merged before
+  the openings are cut. Floors ("floorN") are the inside rings offset by T + 0.3, out to where the back walls
+  were, less each tower's column and everything in front of it (the floor slides in along −Y past it).
+- Tower: the back half (y > its centre) is cut from the walls, but not where the building's walls run; its cone
+  is `trimmed` the same way. Hatches sit at ±45° either side of the front; floors are halves on stepped ring
+  ledges, and ladders stop under the hatch above. A spiral becomes a switchback: a flight a storey of 8–16 steps
+  over the front half, alternately left to right and right to left; floors then stand on legs in its well.
+- Scenery: a picked shape gets a Move gizmo (arrows); dragging one previews `setPlacement` on it and its pieces
+  (bodies whose `roofOf` is it), and on release records one "Move" macro of `SetPlacementCommand`s. A click in the
+  view picks a shape.
+
 ## Hollow towers (slice 127, Forge3D 0.134.0, Scenery 0.16.0)
 
 - `BuildingTower`: `hollow`, `floors` (`TowerFloors::Open`, `DropIn`), `stairs` (`TowerStairs::Spiral`,

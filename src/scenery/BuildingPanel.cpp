@@ -113,6 +113,17 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     wingForm->addRow(m_wingWidthLabel, m_wingWidth);
     wingForm->addRow(wrapped(tr("Or drag the orange posts at the corners in the view.")));
     walls->addWidget(m_wingFields);
+    m_playset = new QCheckBox(tr("Open back (playset)"));
+    m_playset->setToolTip(tr("The walls at the back left off, to play with it from behind; a floor at each storey, "
+                             "each its own piece, slides in from the back onto ledges along the walls"));
+    walls->addWidget(m_playset);
+    m_playFields = new QWidget;
+    auto* playForm = new QFormLayout(m_playFields);
+    playForm->setContentsMargins(0, 0, 0, 0);
+    m_playStorey = spin(1500, 20000, 0, 100, real, tr("Floor to floor. A floor needs the walls at least one and a half "
+                                                       "storeys high"));
+    playForm->addRow(tr("Storey height:"), m_playStorey);
+    walls->addWidget(m_playFields);
     layout->addWidget(wallsBox);
 
     // Their units.
@@ -211,6 +222,10 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     m_towerInside = new QWidget;
     auto* inside = new QVBoxLayout(m_towerInside);
     inside->setContentsMargins(0, 0, 0, 0);
+    m_towerPlayset = new QCheckBox(tr("Open back (playset)"));
+    m_towerPlayset->setToolTip(tr("Its back half cut away down the middle, to play with it from behind. Floors slide "
+                                  "in from the back onto ledges; a spiral stair goes back and forth along the front half"));
+    inside->addWidget(m_towerPlayset);
     m_towerFloors = new QComboBox;
     for (TowerFloors f : {TowerFloors::Open, TowerFloors::DropIn})
         m_towerFloors->addItem(tr(building::title(f)));
@@ -358,14 +373,15 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
 
     // Any field: the description again.
     for (QDoubleSpinBox* b : {m_width, m_depth, m_height, m_thickness, m_unitLength, m_unitHeight, m_joint, m_pitch,
-                              m_overhang, m_smallest, m_wingDepth, m_wingWidth, m_parapet, m_merlon, m_crenel})
+                              m_overhang, m_smallest, m_wingDepth, m_wingWidth, m_parapet, m_merlon, m_crenel,
+                              m_playStorey})
         connect(b, &QDoubleSpinBox::valueChanged, this, [this] {
             if (m_loading)
                 return;
             readFields();
             emit changed();
         });
-    for (QCheckBox* c : {m_mortar, m_roofSeparate})
+    for (QCheckBox* c : {m_mortar, m_roofSeparate, m_playset})
         connect(c, &QCheckBox::toggled, this, [this] {
             if (m_loading)
                 return;
@@ -430,6 +446,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
         t.floors = TowerFloors(m_towerFloors->currentIndex());
         t.stairs = TowerStairs(m_towerStairs->currentIndex());
         t.storey = m_towerStorey->value();
+        t.playset = m_towerPlayset->isChecked();
         fillTowers();
         showParapet();
         emit changed();
@@ -439,6 +456,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     for (QComboBox* c : {m_towerShape, m_towerTop, m_towerMaterial, m_towerFloors, m_towerStairs})
         connect(c, &QComboBox::currentIndexChanged, this, towerEdited);
     connect(m_towerHollow, &QCheckBox::toggled, this, towerEdited);
+    connect(m_towerPlayset, &QCheckBox::toggled, this, towerEdited);
     connect(removeTower, &QPushButton::clicked, this, [this] {
         if (m_tower < 0 || m_tower >= int(m_spec.towers.size()))
             return;
@@ -637,7 +655,7 @@ void BuildingPanel::fillTowers()
                               .arg(t.height, 0, 'f', 0)
                               .arg(tr(building::title(t.top)).toLower())
                               .arg(t.material ? tr(", %1").arg(tr(building::title(*t.material)).toLower()) : QString())
-                              .arg(t.hollow ? tr(", hollow") : QString()));
+                              .arg(t.hollow ? (t.playset ? tr(", hollow, open back") : tr(", hollow")) : QString()));
     if (m_tower >= int(m_spec.towers.size()))
         m_tower = -1;
     m_towers->setCurrentRow(m_tower);
@@ -663,6 +681,7 @@ void BuildingPanel::showTower()
     m_towerFloors->setCurrentIndex(int(t.floors));
     m_towerStairs->setCurrentIndex(int(t.stairs));
     m_towerStorey->setValue(t.storey);
+    m_towerPlayset->setChecked(t.playset);
     m_towerInside->setVisible(t.hollow);
     m_loading = was;
 }
@@ -713,6 +732,8 @@ void BuildingPanel::load()
     m_parapet->setValue(m_spec.parapetHeight);
     m_merlon->setValue(m_spec.merlonWidth);
     m_crenel->setValue(m_spec.crenelWidth);
+    m_playset->setChecked(m_spec.playset);
+    m_playStorey->setValue(m_spec.storey);
     m_loading = false;
     showMaterial();
     fillOpenings();
@@ -746,6 +767,8 @@ void BuildingPanel::readFields()
     m_spec.parapetHeight = m_parapet->value();
     m_spec.merlonWidth = m_merlon->value();
     m_spec.crenelWidth = m_crenel->value();
+    m_spec.playset = m_playset->isChecked();
+    m_spec.storey = m_playStorey->value();
     preferences().setValue(QStringLiteral("building/smallest"), m_spec.smallest);
     // The wings kept buildable (a smaller building, thicker walls): shown as they are.
     m_spec = building::kept(m_spec);
@@ -760,6 +783,7 @@ void BuildingPanel::readFields()
 
 void BuildingPanel::showMaterial()
 {
+    m_playFields->setVisible(m_spec.playset);
     const WallMaterial m = m_spec.material;
     const bool field = m == WallMaterial::Fieldstone;
     const bool laid = m == WallMaterial::Brick || m == WallMaterial::Stone || m == WallMaterial::RoughStone || field;
