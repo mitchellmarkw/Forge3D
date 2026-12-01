@@ -1864,7 +1864,10 @@ Made make(const BuildingSpec& s, bool quick)
                 if (best < 1e299)
                     D = best;
             }
-            holes.push_back(faceShape(f, shape, (D > 0 ? -D : -in) - 1.0, fp2 + 1.0));
+            // Past both faces by half a wall: clear of rough stone's faces standing proud of them
+            // (on the far wall's too, at the passage's end).
+            const double clear = std::max(1.0, 0.5 * in) + fp2;
+            holes.push_back(faceShape(f, shape, (D > 0 ? -D : -in) - clear, clear));
             if (D > 0) {
                 // The passage's walls and vault, from this wall's inside to the far wall's.
                 const double topOf = o.arch == ArchShape::Flat ? 0.0 : rise + in;
