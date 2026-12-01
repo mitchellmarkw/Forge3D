@@ -2217,6 +2217,24 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Hollow towers (slice 127, Forge3D 0.134.0, Scenery 0.16.0)
+
+- `BuildingTower`: `hollow`, `floors` (`TowerFloors::Open`, `DropIn`), `stairs` (`TowerStairs::Spiral`,
+  `Ladders`, `Hatches`), `storey` (real mm). File format 70.
+- A hollow tower's cavity (radius R − wall, from the foot slab up through the top) is cut after the tower is
+  joined to the walls, so where it overlaps the building it opens into it. Its openings cut right through, and
+  slits keep their inside embrasures (skipped only for a solid tower).
+- Levels (DropIn only): each storey from the slab while below walk − storey/2, then the walkway.
+- Spiral: 16 steps a turn, each the intersection of a wedge from the middle and the band round the inside wall
+  (so round and square towers alike), merged into the walls. Drop-in floors with a spiral are the stair's well
+  (radius Ri − sw − 0.3).
+- Hatches alternate sides by level (toward the building, then away), so each floor's ladder stands clear of its
+  own hatch and goes up through the next. The first ladder is part of the walls; the rest belong to the floor
+  they stand on.
+- Floors are pieces "towerN-floorM", each on three legs reaching to the level below. Floors can't hang on
+  ledges: a ledge would stop every floor above it going down past. A hollow tower's cone is piece
+  "towerN-roof".
+
 ## Fixes (Scenery 0.15.1)
 
 - `meshkernel::together` only joins solids that don't overlap. Cut lists that can overlap (`holes`, `lateHoles`,

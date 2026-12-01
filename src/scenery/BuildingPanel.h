@@ -67,6 +67,12 @@ private:
     QDoubleSpinBox* m_towerHeight = nullptr;
     QComboBox* m_towerTop = nullptr;
     QComboBox* m_towerMaterial = nullptr;
+    QCheckBox* m_towerHollow = nullptr;
+    QWidget* m_towerInside = nullptr;
+    QComboBox* m_towerFloors = nullptr;
+    QWidget* m_towerStairsRow = nullptr;
+    QComboBox* m_towerStairs = nullptr;
+    QDoubleSpinBox* m_towerStorey = nullptr;
     void fillTowers();
     void showTower();
     void showParapet();

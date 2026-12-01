@@ -15,17 +15,14 @@ section; move an item to the roadmap when it's picked up.
 - **Building parts, for castles, fortresses, factories, shops and other structures:**
   - (Arched doors and windows — round, pointed, segmental — with voussoirs; arrow and cross slits: done, S11;
     on towers too: S12.)
-  - **Hollow towers** (asked for, 2026-11-30): towers you can see into, open at the top and through their
-    doors and windows (now recesses into a solid tower); floors inside at storey heights, stairs or ladders.
-    Openings then go right through, and slits get their inside embrasures. They must still print: an
-    open top, or the floors bridged or printed separately.
   - (Gateways, passages, portcullises and Make a Gatehouse: done, S13.)
   - (Drawbridges, fixed or hinged three ways, with chains: done, S14; gateways in free-standing walls: S15.)
   - **Other castle and medieval architecture:** gatehouses with a passage and flanking towers, curtain walls
     between towers, a keep, buttresses, machicolations and overhanging hoardings, a moat edge, wall walks
     and stairs, timber-framed (half-timbered) houses with jettied upper storeys, a well, a chapel's pointed
     windows and bell cote.
-  - (Battlements, and round or square towers with flat, battlemented or conical/pyramid tops: done, S8.)
+  - (Battlements, and round or square towers with flat, battlemented or conical/pyramid tops: done, S8; hollow
+    towers with floors and stairs: S16.)
   - Polygonal towers; stairs and walkways inside; machicolations. (Doors, windows and slits in towers: done, S12.)
   - Other footprints: any polygon drawn on the plate; curved walls. (L, T, U and courtyard: done, S6.)
   - Joining buildings and walls together (a curtain wall between towers; a gatehouse with an arch).

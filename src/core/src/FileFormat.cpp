@@ -356,13 +356,22 @@ json bodyToJson(const Body& b)
         static const char* shapes[] = {"rectangle", "L", "T", "U", "courtyard"};
         static const char* tops[] = {"flat", "battlements", "roof"};
         json towers = json::array();
-        for (const auto& t : s.towers)
-            towers.push_back({{"shape", t.shape == TowerShape::Square ? "square" : "round"},
-                              {"at", {t.x, t.y}},
-                              {"size", t.size},
-                              {"height", t.height},
-                              {"top", tops[int(t.top)]},
-                              {"material", t.material ? json(materials[int(*t.material)]) : json(nullptr)}});
+        for (const auto& t : s.towers) {
+            json tj{{"shape", t.shape == TowerShape::Square ? "square" : "round"},
+                    {"at", {t.x, t.y}},
+                    {"size", t.size},
+                    {"height", t.height},
+                    {"top", tops[int(t.top)]},
+                    {"material", t.material ? json(materials[int(*t.material)]) : json(nullptr)}};
+            if (t.hollow) {
+                static const char* stairs[] = {"spiral", "ladders", "hatches"};
+                tj["hollow"] = true;
+                tj["floors"] = t.floors == TowerFloors::Open ? "open" : "dropIn";
+                tj["stairs"] = stairs[std::clamp(int(t.stairs), 0, 2)];
+                tj["storey"] = t.storey;
+            }
+            towers.push_back(tj);
+        }
         j["building"] = json{{"scale", s.scale},
                              {"shape", shapes[int(s.shape)]},
                              {"wings", {s.wingDepth, s.wingWidth}},
@@ -941,6 +950,11 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                                      : m == "planks"     ? WallMaterial::Planks
                                                          : WallMaterial::Brick;
                     }
+                    t.hollow = tj.value("hollow", false);
+                    t.floors = tj.value("floors", std::string("dropIn")) == "open" ? TowerFloors::Open : TowerFloors::DropIn;
+                    const std::string stairs = tj.value("stairs", std::string("ladders"));
+                    t.stairs = stairs == "spiral" ? TowerStairs::Spiral : stairs == "hatches" ? TowerStairs::Hatches : TowerStairs::Ladders;
+                    t.storey = tj.value("storey", t.storey);
                     s.towers.push_back(t);
                 }
             s.seed = bj->value("seed", s.seed);

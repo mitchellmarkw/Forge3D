@@ -1,5 +1,23 @@
 # Forge3D Scenery changelog
 
+## 0.16.0 Beta — Hollow towers (2026-12-01)
+
+- **Hollow** (a tower's own setting, in the building's designer under Towers): the tower is a shell, its wall as
+  thick as the building's, open at the top. Its doors, windows and slits go right through, and slits get their
+  splayed embrasures inside. Where the tower stands over the building, its inside opens into the building's.
+- **Floors**, each tower's choice:
+  - **Open to the top**: nothing inside but the way up, if it's a spiral.
+  - **Drop-in floors (on legs)**: a planked floor at each storey (**Storey height**, 3 m to start) and one at the
+    walkway, each its own piece. A floor stands on legs on the one below (the lowest on the tower's foot), and is
+    a little smaller than the inside, so it drops in from the top past everything; stack them in order.
+- **Between floors**, each tower's choice:
+  - **Spiral stair**: steps up round the inside wall, from the foot to the top, built into the tower. The floors
+    sit in the stair's well.
+  - **Ladders through hatches**: each floor has a hatch, on one side and the next floor's on the other; the
+    ladder up stands on each floor (the first on the foot) and comes with it.
+  - **Hatches only**: the hatches without ladders.
+- A hollow tower's conical or pyramid **top** is its own piece, to lift off and look in.
+
 ## 0.15.1 Beta — Battlements, portcullis slots and snap-in pegs fixed (2026-12-01)
 
 - Fixed: **battlements** on a free-standing wall (and a gate block) were cut badly, leaving slivers and odd

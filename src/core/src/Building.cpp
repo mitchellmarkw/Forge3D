@@ -724,6 +724,21 @@ const char* title(TowerShape t)
     return t == TowerShape::Square ? "Square" : "Round";
 }
 
+const char* title(TowerFloors f)
+{
+    return f == TowerFloors::Open ? "Open to the top" : "Drop-in floors (on legs)";
+}
+
+const char* title(TowerStairs s)
+{
+    switch (s) {
+    case TowerStairs::Spiral: return "Spiral stair";
+    case TowerStairs::Ladders: return "Ladders through hatches";
+    case TowerStairs::Hatches: return "Hatches only";
+    }
+    return "";
+}
+
 const char* title(Drawbridge d)
 {
     switch (d) {
@@ -2139,7 +2154,8 @@ Made make(const BuildingSpec& s, bool quick)
         } else if (slit) {
             // Narrow outside; inside, a wide embrasure (splayed in a step) to shoot from. Not in
             // a tower: it's solid, so the slit is a recess.
-            const double cut = tg ? -in - 1.0 : -0.4 * in;
+            const bool solidTower = tg && !tg->t->hollow;  // a hollow one's slit opens out inside, as a wall's
+            const double cut = solidTower ? -in - 1.0 : -0.4 * in;
             holes.push_back(faceShape(f, shape, cut - 0.01, fp2 + 1.0));
             double arm = 0;
             if (o.kind == OpeningKind::CrossSlit) {
@@ -2148,7 +2164,7 @@ Made make(const BuildingSpec& s, bool quick)
                 holes.push_back(faceShape(f, {{c - arm / 2, z - w / 2}, {c + arm / 2, z - w / 2}, {c + arm / 2, z + w / 2}, {c - arm / 2, z + w / 2}},
                                           cut - 0.01, fp2 + 1.0));
             }
-            if (!tg) {
+            if (!solidTower) {
                 const double W = std::max({3 * w, arm + w, 500.0 * k});
                 BuildingOpening wide = o;
                 wide.width = W * s.scale;
@@ -2265,6 +2281,131 @@ Made make(const BuildingSpec& s, bool quick)
             all.push_back(std::move(f));
         walls = meshkernel::merged(all);
     }
+    // Hollow towers (slice 127): emptied above a floor slab at the foot, with drop-in floors
+    // (each its own piece, on legs), and a spiral stair, or ladders up through hatches.
+    for (std::size_t ti = 0; ti < towerGeo.size(); ++ti) {
+        const TowerGeo& g = towerGeo[ti];
+        const BuildingTower& t = *g.t;
+        if (!t.hollow)
+            continue;
+        const double Ri = g.R - g.wall, cl = 0.3;
+        const double ft = std::max({150.0 * k, 2 * sm, 1.2});      // a floor's thickness
+        const double lw = std::max({2 * sm, 1.2});  // the hatches' margin from the wall
+        const double storey = std::max(t.storey * k, 6 * ft);
+        const std::string tower = "tower" + std::to_string(ti + 1);
+        const auto at = [&](double r, double a) { return std::array<double, 2>{g.cx + r * std::cos(a), g.cy + r * std::sin(a)}; };
+        // Round the inside: how far out the wall is that way (a square's is further at its corners).
+        const auto wallAt = [&](double a) { return g.round ? Ri : Ri / std::max(std::abs(std::cos(a)), std::abs(std::sin(a))); };
+        const auto plan = [&](std::vector<std::array<double, 2>> pts, double z0, double z1) {
+            double area = 0;
+            for (std::size_t i = 0; i < pts.size(); ++i)
+                area += pts[i][0] * pts[(i + 1) % pts.size()][1] - pts[(i + 1) % pts.size()][0] * pts[i][1];
+            if (area < 0)
+                std::reverse(pts.begin(), pts.end());
+            return prism(pts, {0, 0, z0}, {0, 0, z1 - z0}, {1, 0, 0}, {0, 1, 0});
+        };
+        // A box turned to face along `a` (radially), centred at (x, y).
+        const auto turned = [&](double x, double y, double a, double radial, double across, double z0, double z1) {
+            const double c = std::cos(a), sn = std::sin(a);
+            std::vector<std::array<double, 2>> p;
+            for (const auto& [u, v] : {std::pair{-radial / 2, -across / 2}, std::pair{radial / 2, -across / 2}, std::pair{radial / 2, across / 2}, std::pair{-radial / 2, across / 2}})
+                p.push_back({x + u * c - v * sn, y + u * sn + v * c});
+            return plan(p, z0, z1);
+        };
+        walls = meshkernel::subtracted(walls, {column(g.cx, g.cy, Ri, g.round, ft, g.topZ + 1.0)});
+        // Its floors' tops: each storey, then the walkway (under a roof, the loft) when they drop in.
+        std::vector<double> levels;
+        if (t.floors == TowerFloors::DropIn) {
+            for (double z = ft + storey; z < g.walk - 0.5 * storey; z += storey)
+                levels.push_back(z);
+            levels.push_back(g.walk);
+        }
+        std::vector<MeshSolid> inside;
+        // The way up starts over toward the building, if it's beside one.
+        const double toward = (std::abs(g.cx) + std::abs(g.cy) > 1e-6) ? std::atan2(-g.cy, -g.cx) : kPi / 2;
+        // Spiral: steps up the wall, each resting half on the one below, from the foot to the top.
+        struct Step { double a, top; };
+        std::vector<Step> steps;
+        const double sw = std::min(0.5 * Ri, std::max({900.0 * k, 4 * sm, 3.0}));
+        const double rise = std::max({200.0 * k, 2 * sm, 0.8});
+        const double turn = 2 * kPi / 16;
+        // A step: a wedge from the middle, kept to the band round the inside wall (`grow`: that much
+        // bigger all round, to cut a floor clear of it).
+        const auto stepAt = [&](double a, double top, double grow) {
+            const double z0 = std::max(ft - 0.01, top - 3 * rise), far = 3 * Ri;
+            const double a0 = a - grow / Ri, a1 = a + 1.5 * turn + grow / Ri;
+            const MeshSolid wedge = plan({{g.cx, g.cy}, at(far, a0), at(far, (a0 + a1) / 2), at(far, a1)}, z0, top);
+            const MeshSolid band = meshkernel::subtracted(column(g.cx, g.cy, Ri + 0.05, g.round, z0 - 1, top + 1),
+                                                          {column(g.cx, g.cy, Ri - sw - grow, g.round, z0 - 2, top + 2)});
+            return meshkernel::intersected({wedge, band});
+        };
+        if (t.stairs == TowerStairs::Spiral) {
+            for (int j = 1; ft + j * rise <= g.walk + 1e-6; ++j)
+                steps.push_back({toward + j * turn, ft + j * rise});
+            for (const Step& st : steps)
+                inside.push_back(stepAt(st.a, st.top, 0.0));
+        }
+        // Hatches, by turns on one side and the other (toward the building, then away), so each
+        // floor's ladder stands on it, clear of its own hatch, and goes up through the next.
+        const double hs = std::clamp(700.0 * k, 4.0, std::max(4.0, 0.6 * Ri));
+        const double hr = Ri - lw - cl - hs / 2 - 0.5;
+        const auto hatchWay = [&](std::size_t level) { return toward + (level % 2 == 0 ? 0.0 : kPi); };
+        const double rb = std::max({50.0 * k, 1.5 * sm, 1.0}), lwidth = 0.6 * hs;
+        // The ladder up to `level`'s hatch.
+        const auto ladder = [&](double z0, double z1, std::size_t level) {
+            std::vector<MeshSolid> l;
+            const double way = hatchWay(level);
+            const auto hatch = at(hr, way);
+            const double c = std::cos(way), sn = std::sin(way), off = hs / 2 - rb / 2 - 2 * cl;
+            const double x = hatch[0] + off * c, y = hatch[1] + off * sn;
+            for (double side : {-1.0, 1.0}) {
+                const double v = side * (lwidth / 2 - rb / 2);
+                l.push_back(turned(x - v * sn, y + v * c, way, rb, rb, z0, z1));
+            }
+            const double gap = std::max(300.0 * k, 3 * rb);
+            for (double z = z0 + gap; z + rb < z1 - 0.5 * gap; z += gap)
+                l.push_back(turned(x, y, way, rb, lwidth - rb, z, z + rb));
+            return meshkernel::merged(l);
+        };
+        if (t.stairs == TowerStairs::Ladders && !levels.empty())
+            inside.push_back(ladder(ft - 0.01, levels.front(), 0));
+        if (!inside.empty())
+            walls = meshkernel::merged({walls, meshkernel::merged(inside)});
+        // The floors, each its own piece, planked: a little smaller than the inside (in the stair's
+        // well, with a spiral), so each drops in from the top past everything; standing on three
+        // legs on the floor below (or the slab at the foot), clear of the hatches and ladders.
+        const double fr = t.stairs == TowerStairs::Spiral ? Ri - sw - cl : Ri - cl;
+        const double leg = std::max({150.0 * k, 2 * sm, 1.5});
+        for (std::size_t li = 0; li < levels.size(); ++li) {
+            const double z = levels[li], below = li == 0 ? ft : levels[li - 1];
+            MeshSolid floor = column(g.cx, g.cy, fr, g.round, z - ft, z);
+            std::vector<MeshSolid> cuts;
+            const double pw = std::max(250.0 * k, 4 * sm), gw = std::max(15.0 * k, sm), gd = std::min(0.3 * ft, std::max(sm, 20.0 * k));
+            for (double x = -fr + pw; x < fr - pw / 2; x += pw)
+                cuts.push_back(plan({{g.cx + x - gw / 2, g.cy - fr}, {g.cx + x + gw / 2, g.cy - fr}, {g.cx + x + gw / 2, g.cy + fr}, {g.cx + x - gw / 2, g.cy + fr}}, z - gd, z + 1));
+            if (t.stairs != TowerStairs::Spiral) {
+                const auto hatch = at(hr, hatchWay(li));
+                cuts.push_back(turned(hatch[0], hatch[1], hatchWay(li), hs, hs, z - ft - 1, z + 1));
+            }
+            floor = meshkernel::subtracted(floor, {meshkernel::merged(cuts)});
+            std::vector<MeshSolid> parts{floor};
+            // Its legs: across the tower from side to side of the hatches' line, and in the middle;
+            // with a spiral, three round the well.
+            std::vector<std::array<double, 2>> legs;
+            if (t.stairs == TowerStairs::Spiral) {
+                for (int i = 0; i < 3; ++i)
+                    legs.push_back(at(0.55 * fr, toward + kPi / 6 + 2 * kPi * i / 3));
+            } else {
+                legs = {at(0.55 * fr, toward + kPi / 2), at(0.55 * fr, toward - kPi / 2), {g.cx, g.cy}};
+            }
+            for (const auto& p : legs)
+                parts.push_back(turned(p[0], p[1], toward, leg, leg, below, z - ft + 0.01));
+            if (t.stairs == TowerStairs::Ladders && li + 1 < levels.size())
+                parts.push_back(ladder(z - 0.01, levels[li + 1], li + 1));
+            made.pieces.push_back({tower + "-floor" + std::to_string(li + 1), meshOf(meshkernel::merged(parts))});
+        }
+    }
+
     // (Cuts can overlap one another: a true union of them, or the cut goes wrong.)
     const MeshSolid lateCut = lateHoles.empty() ? MeshSolid{} : meshkernel::merged(lateHoles);
     if (!lateHoles.empty()) {
@@ -2339,6 +2480,14 @@ Made make(const BuildingSpec& s, bool quick)
         for (std::uint32_t i = 0; i < n; ++i)
             for (std::uint32_t v : {i, (i + 1) % n, n})
                 cone.indices.push_back(v);
+        if (g.t->hollow) {
+            // A hollow tower's roof lifts off (slice 127): it couldn't print over the open inside.
+            std::size_t ti = 0;
+            while (ti < towerGeo.size() && &towerGeo[ti] != &g)
+                ++ti;
+            made.pieces.push_back({"tower" + std::to_string(ti + 1) + "-roof", cone});
+            continue;
+        }
         roofParts.push_back(meshkernel::fromTriangles(cone.positions, cone.indices));
     }
     if (!roofParts.empty()) {
