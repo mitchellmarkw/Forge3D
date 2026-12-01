@@ -255,32 +255,46 @@ const char* opName(BooleanOp op)
     return "merge";
 }
 
-json bodyToJson(const Body& b)
+BuildingOpening openingFromJson(const json& oj)
 {
-    json j{{"id", b.id}, {"name", b.name}, {"placement", placementToJson(b.placement)}};
-    if (b.colour) {
-        char hex[8];
-        std::snprintf(hex, sizeof hex, "#%06X", unsigned(*b.colour & 0xFFFFFFu));
-        j["colour"] = hex;
-    }
-    if (b.hardware)
-        j["hardware"] = true;
-    if (!b.formulas.empty())
-        j["formulas"] = b.formulas;
-    if (b.jointPiece) {
-        const JointPiece& p = *b.jointPiece;
-        j["jointPiece"] = json{{"step", p.step},         {"index", p.index},   {"withTab", p.withTab},
-                               {"pinSpan", p.pinSpan},   {"madeAt", p.madeAt}, {"label", p.label}};
-    }
-    if (b.jointFor != 0)
-        j["jointFor"] = b.jointFor;
-    if (b.building) {
-        const BuildingSpec& s = *b.building;
-        static const char* materials[] = {"brick", "stone", "logs", "planks", "rough", "fieldstone"};
-        static const char* roofs[] = {"none", "flat", "gable", "hip"};
-        json openings = json::array();
-        for (const auto& o : s.openings)
-        {
+    BuildingOpening o;
+                    const std::string kind = oj.value("kind", std::string("window"));
+                    o.kind = kind == "door"        ? OpeningKind::Door
+                             : kind == "arrowSlit" ? OpeningKind::ArrowSlit
+                             : kind == "crossSlit" ? OpeningKind::CrossSlit
+                             : kind == "gateway"   ? OpeningKind::Gateway
+                                                   : OpeningKind::Window;
+                    const std::string arch = oj.value("arch", std::string("flat"));
+                    o.arch = arch == "round"       ? ArchShape::Round
+                             : arch == "pointed"   ? ArchShape::Pointed
+                             : arch == "segmental" ? ArchShape::Segmental
+                                                   : ArchShape::Flat;
+                    o.voussoirs = oj.value("voussoirs", false);
+                    o.passage = oj.value("passage", false);
+                    const std::string gate = oj.value("portcullis", std::string("none"));
+                    o.portcullis = gate == "raised"     ? Portcullis::Raised
+                                   : gate == "lowered"  ? Portcullis::Lowered
+                                   : gate == "separate" ? Portcullis::Separate
+                                                        : Portcullis::None;
+                    const std::string bridge = oj.value("drawbridge", std::string("none"));
+                    o.drawbridge = bridge == "down"       ? Drawbridge::Down
+                                   : bridge == "up"       ? Drawbridge::Up
+                                   : bridge == "separate" ? Drawbridge::Separate
+                                                          : Drawbridge::None;
+                    const std::string hinge = oj.value("hinge", std::string("filament"));
+                    o.hinge = hinge == "pin" ? Hinge::PrintedPin : hinge == "pegs" ? Hinge::SnapPegs : Hinge::FilamentPin;
+                    const std::string chains = oj.value("chains", std::string("holes"));
+                    o.chains = chains == "none" ? Chains::None : chains == "modelled" ? Chains::Modelled : Chains::Holes;
+                    o.wall = oj.contains("tower") ? building::kTowerWall + oj.value("tower", 0) : oj.value("wall", 0);
+                    o.along = oj.value("along", o.along);
+                    o.bottom = oj.value("bottom", o.bottom);
+                    o.width = oj.value("width", o.width);
+                    o.height = oj.value("height", o.height);
+                        return o;
+}
+
+json openingToJson(const BuildingOpening& o)
+{
             static const char* kinds[] = {"door", "window", "arrowSlit", "crossSlit", "gateway"};
             static const char* arches[] = {"flat", "round", "pointed", "segmental"};
             json oj{{"kind", kinds[std::clamp(int(o.kind), 0, 4)]},
@@ -310,8 +324,35 @@ json bodyToJson(const Body& b)
                 oj["tower"] = o.wall - building::kTowerWall;
             else
                 oj["wall"] = o.wall;
-            openings.push_back(oj);
-        }
+                return oj;
+}
+
+json bodyToJson(const Body& b)
+{
+    json j{{"id", b.id}, {"name", b.name}, {"placement", placementToJson(b.placement)}};
+    if (b.colour) {
+        char hex[8];
+        std::snprintf(hex, sizeof hex, "#%06X", unsigned(*b.colour & 0xFFFFFFu));
+        j["colour"] = hex;
+    }
+    if (b.hardware)
+        j["hardware"] = true;
+    if (!b.formulas.empty())
+        j["formulas"] = b.formulas;
+    if (b.jointPiece) {
+        const JointPiece& p = *b.jointPiece;
+        j["jointPiece"] = json{{"step", p.step},         {"index", p.index},   {"withTab", p.withTab},
+                               {"pinSpan", p.pinSpan},   {"madeAt", p.madeAt}, {"label", p.label}};
+    }
+    if (b.jointFor != 0)
+        j["jointFor"] = b.jointFor;
+    if (b.building) {
+        const BuildingSpec& s = *b.building;
+        static const char* materials[] = {"brick", "stone", "logs", "planks", "rough", "fieldstone"};
+        static const char* roofs[] = {"none", "flat", "gable", "hip"};
+        json openings = json::array();
+        for (const auto& o : s.openings)
+            openings.push_back(openingToJson(o));
         static const char* shapes[] = {"rectangle", "L", "T", "U", "courtyard"};
         static const char* tops[] = {"flat", "battlements", "roof"};
         json towers = json::array();
@@ -402,6 +443,19 @@ json bodyToJson(const Body& b)
                              {"rails", t.rails},
                              {"base", t.base},
                              {"clipped", t.clipped},
+                             {"gates", [&] {
+                                  json gs = json::array();
+                                  for (const BoundaryGate& g : t.gates) {
+                                      json gj = openingToJson(g.gate);
+                                      gj.erase("wall");
+                                      gj["segment"] = g.segment;
+                                      gj["at"] = g.along;  // ("along" is its gateway's own)
+                                      if (g.leftSide)
+                                          gj["leftSide"] = true;
+                                      gs.push_back(gj);
+                                  }
+                                  return gs;
+                              }()},
                              {"seed", t.seed},
                              {"smallest", t.smallest},
                              {"offset", t.offset}};
@@ -860,42 +914,8 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             s.overhang = bj->value("overhang", s.overhang);
             s.roofSeparate = bj->value("roofSeparate", s.roofSeparate);
             if (const auto os = bj->find("openings"); os != bj->end() && os->is_array())
-                for (const auto& oj : *os) {
-                    BuildingOpening o;
-                    const std::string kind = oj.value("kind", std::string("window"));
-                    o.kind = kind == "door"        ? OpeningKind::Door
-                             : kind == "arrowSlit" ? OpeningKind::ArrowSlit
-                             : kind == "crossSlit" ? OpeningKind::CrossSlit
-                             : kind == "gateway"   ? OpeningKind::Gateway
-                                                   : OpeningKind::Window;
-                    const std::string arch = oj.value("arch", std::string("flat"));
-                    o.arch = arch == "round"       ? ArchShape::Round
-                             : arch == "pointed"   ? ArchShape::Pointed
-                             : arch == "segmental" ? ArchShape::Segmental
-                                                   : ArchShape::Flat;
-                    o.voussoirs = oj.value("voussoirs", false);
-                    o.passage = oj.value("passage", false);
-                    const std::string gate = oj.value("portcullis", std::string("none"));
-                    o.portcullis = gate == "raised"     ? Portcullis::Raised
-                                   : gate == "lowered"  ? Portcullis::Lowered
-                                   : gate == "separate" ? Portcullis::Separate
-                                                        : Portcullis::None;
-                    const std::string bridge = oj.value("drawbridge", std::string("none"));
-                    o.drawbridge = bridge == "down"       ? Drawbridge::Down
-                                   : bridge == "up"       ? Drawbridge::Up
-                                   : bridge == "separate" ? Drawbridge::Separate
-                                                          : Drawbridge::None;
-                    const std::string hinge = oj.value("hinge", std::string("filament"));
-                    o.hinge = hinge == "pin" ? Hinge::PrintedPin : hinge == "pegs" ? Hinge::SnapPegs : Hinge::FilamentPin;
-                    const std::string chains = oj.value("chains", std::string("holes"));
-                    o.chains = chains == "none" ? Chains::None : chains == "modelled" ? Chains::Modelled : Chains::Holes;
-                    o.wall = oj.contains("tower") ? building::kTowerWall + oj.value("tower", 0) : oj.value("wall", 0);
-                    o.along = oj.value("along", o.along);
-                    o.bottom = oj.value("bottom", o.bottom);
-                    o.width = oj.value("width", o.width);
-                    o.height = oj.value("height", o.height);
-                    s.openings.push_back(o);
-                }
+                for (const auto& oj : *os)
+                    s.openings.push_back(openingFromJson(oj));
             s.battlements = bj->value("battlements", s.battlements);
             if (const auto pj = bj->find("parapet"); pj != bj->end() && pj->is_array() && pj->size() == 3) {
                 s.parapetHeight = (*pj)[0].get<double>();
@@ -1043,6 +1063,16 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             t.rails = bj->value("rails", t.rails);
             t.base = bj->value("base", t.base);
             t.clipped = bj->value("clipped", t.clipped);
+            if (const auto gs = bj->find("gates"); gs != bj->end() && gs->is_array())
+                for (const auto& gj : *gs) {
+                    BoundaryGate g;
+                    g.gate = openingFromJson(gj);
+                    g.gate.wall = 0;
+                    g.segment = gj.value("segment", 0);
+                    g.along = gj.value("at", 0.0);
+                    g.leftSide = gj.value("leftSide", false);
+                    t.gates.push_back(g);
+                }
             t.seed = bj->value("seed", t.seed);
             t.smallest = bj->value("smallest", t.smallest);
             if (const auto off = bj->find("offset"); off != bj->end() && off->is_array() && off->size() == 3)

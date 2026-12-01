@@ -1,5 +1,18 @@
 # Forge3D Scenery changelog
 
+## 0.15.0 Beta — Gateways in free-standing walls (2026-11-30)
+
+- **Add Gateway** in a wall's designer (New Wall or Fence, Kind: Wall, **Gateways**): click on the wall where it
+  goes. It stands in a block of its own, a little thicker than the wall and as high as the gateway needs (taller
+  than a garden wall), with the wall's own coping or battlements. The wall's piers stand clear of it.
+- Each gateway has everything a building's has: **Top** (flat, round, pointed or segmental arch), **arch stones**,
+  **portcullis** (raised, lowered or its own sliding piece), **drawbridge** (down, up or hinged on filament, a
+  printed pin or snap-in pegs) and **chains**. **Its front on the line's other side** turns it round: the
+  drawbridge lies out on the line's right as you go from point to point, or ticked, its left.
+- Width, Height and **Along the run** (its middle, from the run's start) to set it exactly. A gateway stays within
+  its run; taking a point out takes away the gateways on the runs that go with it.
+- A wall's separate pieces (portcullis, drawbridge, pin) are added and changed with it, as a building's are.
+
 ## 0.14.0 Beta — Drawbridges (2026-11-30)
 
 - **Drawbridge** on a gateway (on a building's wall): a planked bridge as long as the gateway is tall and a little

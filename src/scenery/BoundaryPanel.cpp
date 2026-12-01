@@ -13,6 +13,7 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QListWidget>
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QSettings>
@@ -56,6 +57,16 @@ QVBoxLayout* labelled(const QString& label, QWidget* field)
     column->addWidget(new QLabel(label));
     column->addWidget(field);
     return column;
+}
+
+// The same as a widget of its own, to show and hide.
+QWidget* labelledRow(const QString& label, QWidget* field)
+{
+    auto* row = new QWidget;
+    auto* column = labelled(label, field);
+    column->setContentsMargins(0, 0, 0, 0);
+    row->setLayout(column);
+    return row;
 }
 
 const WallMaterial kMaterials[] = {WallMaterial::Brick, WallMaterial::Stone, WallMaterial::RoughStone,
@@ -151,6 +162,89 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
     wall->addWidget(m_parapetFields);
     layout->addWidget(m_wall);
 
+    // A wall's gateways (slice 126).
+    auto* gatesBox = new QGroupBox(tr("Gateways"));
+    m_gatesBox = gatesBox;
+    auto* gates = new QVBoxLayout(gatesBox);
+    m_addGate = new QPushButton(tr("Add Gateway"));
+    m_addGate->setCheckable(true);
+    m_addGate->setToolTip(tr("Then click on the wall where the gateway goes"));
+    gates->addWidget(m_addGate);
+    gates->addWidget(wrapped(tr("Click on the wall to put it there: it stands in a block of its own, as high as it "
+                                "needs. Click one to pick it.")));
+    m_gateList = new QListWidget;
+    m_gateList->setMaximumHeight(80);
+    gates->addWidget(m_gateList);
+    m_gateDetails = new QWidget;
+    auto* gd = new QVBoxLayout(m_gateDetails);
+    gd->setContentsMargins(0, 0, 0, 0);
+    m_gateArch = new QComboBox;
+    for (ArchShape a : {ArchShape::Flat, ArchShape::Round, ArchShape::Pointed, ArchShape::Segmental})
+        m_gateArch->addItem(tr(building::title(a)));
+    gd->addWidget(labelledRow(tr("Top:"), m_gateArch));
+    m_gateStones = new QCheckBox(tr("Arch stones round it (voussoirs, a keystone)"));
+    gd->addWidget(m_gateStones);
+    m_gateLeft = new QCheckBox(tr("Its front on the line's other side"));
+    m_gateLeft->setToolTip(tr("Which side the drawbridge lies out on (and the portcullis is nearer): the right of the "
+                              "line as you go from point to point, or ticked, its left"));
+    gd->addWidget(m_gateLeft);
+    m_gatePortcullis = new QComboBox;
+    for (Portcullis p : {Portcullis::None, Portcullis::Raised, Portcullis::Lowered, Portcullis::Separate})
+        m_gatePortcullis->addItem(tr(building::title(p)));
+    gd->addWidget(labelledRow(tr("Portcullis:"), m_gatePortcullis));
+    m_gateBridge = new QComboBox;
+    for (Drawbridge d : {Drawbridge::None, Drawbridge::Down, Drawbridge::Up, Drawbridge::Separate})
+        m_gateBridge->addItem(tr(building::title(d)));
+    gd->addWidget(labelledRow(tr("Drawbridge:"), m_gateBridge));
+    m_gateHinge = new QComboBox;
+    for (Hinge h : {Hinge::FilamentPin, Hinge::PrintedPin, Hinge::SnapPegs})
+        m_gateHinge->addItem(tr(building::title(h)));
+    m_gateHingeRow = labelledRow(tr("Hinge:"), m_gateHinge);
+    gd->addWidget(m_gateHingeRow);
+    m_gateChains = new QComboBox;
+    for (Chains c : {Chains::None, Chains::Holes, Chains::Modelled})
+        m_gateChains->addItem(tr(building::title(c)));
+    m_gateChainsRow = labelledRow(tr("Chains:"), m_gateChains);
+    gd->addWidget(m_gateChainsRow);
+    auto* gateForm = new QFormLayout;
+    gateForm->setContentsMargins(0, 0, 0, 0);
+    m_gateWidth = spin(300, 20000, 0, 50, real, tr("The gateway's width"));
+    gateForm->addRow(tr("Width:"), m_gateWidth);
+    m_gateHeight = spin(300, 20000, 0, 50, real, tr("The gateway's height, to the top of its arch"));
+    gateForm->addRow(tr("Height:"), m_gateHeight);
+    m_gateAlong = spin(0, 1000000, 0, 100, real, tr("Its middle, from the start of the run it's in"));
+    gateForm->addRow(tr("Along the run:"), m_gateAlong);
+    gd->addLayout(gateForm);
+    auto* removeGate = new QPushButton(tr("Remove Gateway"));
+    gd->addWidget(removeGate);
+    gates->addWidget(m_gateDetails);
+    layout->addWidget(gatesBox);
+    connect(m_addGate, &QPushButton::toggled, this, [this](bool on) {
+        if (on)
+            setAdding(false);
+        emit placingGateChanged(on);
+    });
+    connect(m_gateList, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (m_loading)
+            return;
+        m_gate = row;
+        showGate();
+    });
+    for (QComboBox* c : {m_gateArch, m_gatePortcullis, m_gateBridge, m_gateHinge, m_gateChains})
+        connect(c, &QComboBox::currentIndexChanged, this, [this] { readGate(); });
+    for (QCheckBox* c : {m_gateStones, m_gateLeft})
+        connect(c, &QCheckBox::toggled, this, [this] { readGate(); });
+    for (QDoubleSpinBox* b : {m_gateWidth, m_gateHeight, m_gateAlong})
+        connect(b, &QDoubleSpinBox::valueChanged, this, [this] { readGate(); });
+    connect(removeGate, &QPushButton::clicked, this, [this] {
+        if (m_gate < 0 || m_gate >= int(m_spec.gates.size()))
+            return;
+        m_spec.gates.erase(m_spec.gates.begin() + m_gate);
+        m_gate = std::min(m_gate, int(m_spec.gates.size()) - 1);
+        fillGates();
+        emit changed();
+    });
+
     // A fence's.
     m_fence = new QGroupBox(tr("Fence"));
     auto* fence = new QVBoxLayout(m_fence);
@@ -237,7 +331,11 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
         load();
         emit changed();
     });
-    connect(m_add, &QPushButton::toggled, this, [this](bool on) { emit addingChanged(on); });
+    connect(m_add, &QPushButton::toggled, this, [this](bool on) {
+        if (on)
+            setPlacingGate(false);
+        emit addingChanged(on);
+    });
     connect(removeLast, &QPushButton::clicked, this, [this] {
         if (m_spec.points.empty())
             return;
@@ -295,6 +393,83 @@ void BoundaryPanel::setSpec(const BoundarySpec& spec)
     load();
 }
 
+bool BoundaryPanel::placingGate() const
+{
+    return m_addGate->isChecked();
+}
+
+void BoundaryPanel::setPlacingGate(bool on)
+{
+    m_addGate->setChecked(on);
+}
+
+void BoundaryPanel::selectGate(int index)
+{
+    m_gate = index;
+    fillGates();
+}
+
+void BoundaryPanel::fillGates()
+{
+    const bool was = m_loading;
+    m_loading = true;
+    m_gateList->clear();
+    for (const BoundaryGate& g : m_spec.gates)
+        m_gateList->addItem(tr("Gateway, run %1, %2 x %3 mm")
+                                .arg(g.segment + 1)
+                                .arg(g.gate.width, 0, 'f', 0)
+                                .arg(g.gate.height, 0, 'f', 0));
+    if (m_gate >= int(m_spec.gates.size()))
+        m_gate = -1;
+    m_gateList->setCurrentRow(m_gate);
+    m_loading = was;
+    showGate();
+}
+
+void BoundaryPanel::showGate()
+{
+    const bool any = m_gate >= 0 && m_gate < int(m_spec.gates.size());
+    m_gateDetails->setVisible(any);
+    if (!any)
+        return;
+    const BoundaryGate& g = m_spec.gates[std::size_t(m_gate)];
+    const bool was = m_loading;
+    m_loading = true;
+    m_gateArch->setCurrentIndex(int(g.gate.arch));
+    m_gateStones->setChecked(g.gate.voussoirs);
+    m_gateLeft->setChecked(g.leftSide);
+    m_gatePortcullis->setCurrentIndex(int(g.gate.portcullis));
+    m_gateBridge->setCurrentIndex(int(g.gate.drawbridge));
+    m_gateHinge->setCurrentIndex(int(g.gate.hinge));
+    m_gateChains->setCurrentIndex(int(g.gate.chains));
+    m_gateWidth->setValue(g.gate.width);
+    m_gateHeight->setValue(g.gate.height);
+    m_gateAlong->setValue(g.along);
+    m_gateHingeRow->setVisible(g.gate.drawbridge == Drawbridge::Separate);
+    m_gateChainsRow->setVisible(g.gate.drawbridge != Drawbridge::None);
+    m_loading = was;
+}
+
+void BoundaryPanel::readGate()
+{
+    if (m_loading || m_gate < 0 || m_gate >= int(m_spec.gates.size()))
+        return;
+    BoundaryGate& g = m_spec.gates[std::size_t(m_gate)];
+    g.gate.arch = ArchShape(m_gateArch->currentIndex());
+    g.gate.voussoirs = m_gateStones->isChecked();
+    g.leftSide = m_gateLeft->isChecked();
+    g.gate.portcullis = Portcullis(m_gatePortcullis->currentIndex());
+    g.gate.drawbridge = Drawbridge(m_gateBridge->currentIndex());
+    g.gate.hinge = Hinge(m_gateHinge->currentIndex());
+    g.gate.chains = Chains(m_gateChains->currentIndex());
+    g.gate.width = m_gateWidth->value();
+    g.gate.height = m_gateHeight->value();
+    g.along = m_gateAlong->value();
+    g = boundary::keptIn(m_spec, g);
+    fillGates();
+    emit changed();
+}
+
 bool BoundaryPanel::adding() const
 {
     return m_add->isChecked();
@@ -347,7 +522,12 @@ void BoundaryPanel::load()
     m_rails->setValue(m_spec.rails);
     m_base->setChecked(m_spec.base);
     m_smallest->setValue(m_spec.smallest);
+    // Gates on runs that are gone (a point taken out) go too.
+    const int n = int(m_spec.points.size());
+    const int runs = std::max(0, n - 1 + (m_spec.closed && n > 2 ? 1 : 0));
+    std::erase_if(m_spec.gates, [runs](const BoundaryGate& g) { return g.segment < 0 || g.segment >= runs; });
     m_loading = false;
+    fillGates();
     showKind();
 }
 
@@ -381,6 +561,7 @@ void BoundaryPanel::showKind()
     const bool wall = m_spec.kind == BoundaryKind::Wall;
     const bool hedgeKind = m_spec.kind == BoundaryKind::Hedge;
     m_wall->setVisible(wall);
+    m_gatesBox->setVisible(wall);
     m_fence->setVisible(!wall && !hedgeKind);
     m_hedge->setVisible(hedgeKind);
     const bool field = m_spec.material == WallMaterial::Fieldstone;

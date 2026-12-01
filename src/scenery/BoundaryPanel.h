@@ -9,6 +9,7 @@ class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
+class QListWidget;
 class QPushButton;
 class QSpinBox;
 
@@ -27,6 +28,11 @@ public:
     void setSpec(const BoundarySpec& spec);  // from the view (a point put or moved), or the scale
     bool adding() const;                     // clicks on the plate put points
     void setAdding(bool on);
+    // Gateways in a wall (slice 126): Add Gateway's down (a click on the wall puts one); the one picked.
+    bool placingGate() const;
+    void setPlacingGate(bool on);
+    void selectGate(int index);
+    int selectedGate() const { return m_gate; }
     void setStatus(const QString& text, bool problem);
     void setNotes(const QStringList& notes);
 
@@ -36,6 +42,7 @@ protected:
 signals:
     void changed();
     void addingChanged(bool on);
+    void placingGateChanged(bool on);
     void applyRequested();
     void cancelRequested();
 
@@ -73,6 +80,26 @@ private:
     QWidget* m_hedge = nullptr;
     QDoubleSpinBox* m_hedgeWidth = nullptr;
     QCheckBox* m_clipped = nullptr;
+    QWidget* m_gatesBox = nullptr;
+    QPushButton* m_addGate = nullptr;
+    QListWidget* m_gateList = nullptr;
+    QWidget* m_gateDetails = nullptr;
+    QComboBox* m_gateArch = nullptr;
+    QCheckBox* m_gateStones = nullptr;
+    QCheckBox* m_gateLeft = nullptr;
+    QComboBox* m_gatePortcullis = nullptr;
+    QComboBox* m_gateBridge = nullptr;
+    QWidget* m_gateHingeRow = nullptr;
+    QComboBox* m_gateHinge = nullptr;
+    QWidget* m_gateChainsRow = nullptr;
+    QComboBox* m_gateChains = nullptr;
+    QDoubleSpinBox* m_gateWidth = nullptr;
+    QDoubleSpinBox* m_gateHeight = nullptr;
+    QDoubleSpinBox* m_gateAlong = nullptr;
+    int m_gate = -1;
+    void fillGates();
+    void showGate();
+    void readGate();
     QDoubleSpinBox* m_smallest = nullptr;
     QLabel* m_size = nullptr;
     QLabel* m_notes = nullptr;

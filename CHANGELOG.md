@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.133.0 Beta — Slice 126: opens Scenery's walls with gateways (2026-11-30)
+
+- Forge3D opens Scenery 0.15's free-standing walls with gateways, and their separate pieces.
+- File format 69 (a wall's "gates").
+
 ## 0.132.0 Beta — Slice 125: opens Scenery's drawbridges (2026-11-30)
 
 - Forge3D opens Scenery 0.14's gateways with drawbridges, and their separate bridge and pin pieces.

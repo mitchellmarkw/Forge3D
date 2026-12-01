@@ -153,7 +153,8 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 121 | Scenery's arched doors and windows (round, pointed, segmental), voussoirs, arrow and cross slits (Scenery 0.11.0, file format 65) | Done (unreleased) |
 | 122 | Scenery's doors, windows and slits on towers, round and square (Scenery 0.12.0, file format 66) | Done (unreleased) |
 | 124 | Scenery's gateways (passage through, portcullis fixed or sliding) and gatehouse (Scenery 0.13.0, file format 67) | Done (unreleased) |
-| 125 | Scenery's drawbridges: fixed down or up, or hinged (filament, printed pin, snap pegs); chains (Scenery 0.14.0, file format 68) | **Delivered for testing** |
+| 125 | Scenery's drawbridges: fixed down or up, or hinged (filament, printed pin, snap pegs); chains (Scenery 0.14.0, file format 68) | Done (unreleased) |
+| 126 | Scenery's gateways in free-standing walls (Scenery 0.15.0, file format 69) | **Delivered for testing** |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

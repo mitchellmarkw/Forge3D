@@ -2217,6 +2217,22 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Gateways in walls (slice 126, Forge3D 0.133.0, Scenery 0.15.0)
+
+- `BoundarySpec::gates`: `BoundaryGate` {segment, along (real mm from the run's start), leftSide, gate (a
+  `BuildingOpening`)}. File format 69 saves each as its opening's fields plus "segment", "at" and "leftSide".
+  `openingToJson` / `openingFromJson` are now shared by buildings and walls.
+- `make` splits each run into stretches between its gates' blocks (each stretch overlapping into the blocks). Each
+  gate is a solid `BuildingSpec` block, `gateBlockWidth` (gate + 2 × max(thickness, 600)) by 1.2 × thickness by
+  `gateBlockHeight` (the wall, or the gate + max(600, ¼ width)). It has its gateway (passage through) on the side
+  whose face looks to the line's right (−Y) or left, turned into place like the stretches. Piers skip gate
+  blocks. The blocks' `Made::pieces` are collected by role into `make`'s `pieces`.
+- `gateAt`: the run whose middle line (half way up) the ray passes nearest, within 1.5 × thickness. `pickedGate`:
+  a gate whose block that spot is in. `keptIn` keeps the gate within its run.
+- `add` / `update` link pieces by `roofOf` and match them by role, as buildings do. Scenery: a Gateways group in
+  the wall panel (labels on top of its combos); placing and picking in the boundary click handler; pieces shown
+  in the preview and hidden while being changed.
+
 ## Drawbridges (slice 125, Forge3D 0.132.0, Scenery 0.14.0)
 
 - A gateway's `drawbridge`, `hinge` and `chains` (file format 68). The bridge is the gateway's height plus an

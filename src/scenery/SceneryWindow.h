@@ -155,7 +155,7 @@ private:
         double x = 0.0, y = 0.0, z = 0.0;  // its own origin on the plate
         int picked = -1;                    // the point picked
         int dragging = -1;                  // the point being dragged
-        std::shared_ptr<const Mesh> mesh, posts;
+        std::shared_ptr<const Mesh> mesh, posts, pieces;
         int generation = 0;
     };
     BoundaryMode m_boundary;
