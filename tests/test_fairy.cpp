@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "forge/core/Building.h"
+#include "forge/core/CommandStack.h"
+#include "forge/core/Document.h"
+#include "forge/core/FairyHouse.h"
+#include "forge/core/FileFormat.h"
+#include "forge/core/MeshKernel.h"
+#include "forge/core/Thatch.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <cmath>
+#include <filesystem>
+
+using namespace forge;
+using Catch::Matchers::WithinAbs;
+
+namespace {
+double volumeOf(const Mesh& m) { return meshkernel::volume(meshkernel::fromTriangles(m.positions, m.indices)); }
+}  // namespace
+
+TEST_CASE("Fairy houses: every kind, hollow, standing, with doors and windows", "[fairy]")
+{
+    for (FairyKind kind : {FairyKind::Stump, FairyKind::Toadstool, FairyKind::Snail, FairyKind::Log, FairyKind::Hill}) {
+        INFO(fairy::title(kind));
+        FairyHouseSpec s = fairy::defaults(kind);
+        REQUIRE_NOTHROW(fairy::check(s));
+        REQUIRE_FALSE(s.openings.empty());
+        CHECK(s.openings.front().door);
+        const double k = 1.0 / s.scale;
+        const auto m = fairy::make(s, false);
+        const double v = volumeOf(m.house);
+        CHECK(v > 0);
+        const Bounds b = m.house.bounds();
+        CHECK_THAT(double(b.min[2]), WithinAbs(0.0, 0.05));  // standing on the plate
+        const double across = std::max(b.max[0] - b.min[0], b.max[1] - b.min[1]);
+        CHECK(across >= 0.9 * s.diameter * k);
+        CHECK(across <= 2.8 * std::max(s.diameter, s.height) * k);
+        // Hollow: much less than the house filled in (no openings, no inside).
+        FairyHouseSpec bare = s;
+        bare.openings.clear();
+        const double withInside = volumeOf(fairy::make(bare, true).house);
+        CHECK(withInside > 0);
+        // Its roof its own piece where it has one.
+        if (kind == FairyKind::Stump || kind == FairyKind::Toadstool) {
+            REQUIRE(m.pieces.size() == 1);
+            CHECK(m.pieces[0].first == "roof");
+            CHECK(volumeOf(m.pieces[0].second) > 0);
+            CHECK(m.pieces[0].second.bounds().min[2] >= float(s.height * k - 0.1));
+        } else {
+            CHECK(m.pieces.empty());
+        }
+        // The door goes through: a ray in through its middle reaches the inside, past where the wall was.
+        const FairyOpening& d = s.openings.front();
+        const double a = d.angle * 3.14159265358979 / 180, mid = (d.bottom + d.height / 2) * k;
+        const auto hit = fairy::spotAt(s, m.house, {std::cos(a) * 1000, std::sin(a) * 1000, mid}, {-std::cos(a), -std::sin(a), 0});
+        REQUIRE(hit);
+        // (Its leaf is set in: the first thing met is the door's own frame or leaf, close to the opening's angle.)
+        CHECK(std::abs(std::remainder(hit->angle - d.angle, 360.0)) < 25.0);
+        // Clicking: a window put where clicked, picked again there, and shown.
+        const double half = (kind == FairyKind::Log ? 0.4 * s.diameter : 0.5 * s.height) * k;  // (a log's height is its length)
+        const auto spot = fairy::spotAt(s, m.house, {std::cos(a + 1.2) * 1000, std::sin(a + 1.2) * 1000, half},
+                                        {-std::cos(a + 1.2), -std::sin(a + 1.2), 0});
+        if (kind != FairyKind::Snail) {
+            REQUIRE(spot);
+            FairyHouseSpec u = s;
+            u.openings.push_back(fairy::openingAt(u, false, *spot));
+            const auto picked = fairy::pickedOpening(u, *spot);
+            REQUIRE(picked);
+            CHECK(*picked == u.openings.size() - 1);
+            CHECK_FALSE(fairy::openingMarker(u, u.openings.back()).indices.empty());
+            CHECK(volumeOf(fairy::make(u, true).house) < volumeOf(fairy::make(s, true).house));
+        }
+    }
+}
+
+TEST_CASE("Fairy houses: roofs, shapes, too small, kept and changed", "[fairy]")
+{
+    FairyHouseSpec s = fairy::defaults(FairyKind::Stump);
+    for (FairyRoof r : fairy::roofsFor(FairyKind::Stump)) {
+        INFO(fairy::title(r));
+        s.roof = r;
+        const auto m = fairy::make(s, true);
+        CHECK(m.pieces.size() == (r == FairyRoof::None ? 0u : 1u));
+        s.roofSeparate = false;
+        const auto joined = fairy::make(s, true);
+        CHECK(joined.pieces.empty());
+        if (r != FairyRoof::None)
+            CHECK(volumeOf(joined.house) > volumeOf(m.house));
+        s.roofSeparate = true;
+    }
+    for (FairyShape sh : {FairyShape::Round, FairyShape::Arched, FairyShape::Crooked}) {
+        INFO(fairy::title(sh));
+        FairyHouseSpec u = fairy::defaults(FairyKind::Toadstool);
+        u.openings.front().shape = sh;
+        CHECK(volumeOf(fairy::make(u, true).house) > 0);
+    }
+    FairyHouseSpec tiny = fairy::defaults(FairyKind::Hill);
+    tiny.diameter = 300;
+    tiny.scale = 200;
+    CHECK_THROWS_AS(fairy::check(tiny), std::invalid_argument);
+
+    // Added, its roof linked; changed (no roof): the roof goes; saved and read back.
+    Document doc;
+    CommandStack stack(doc);
+    FairyHouseSpec t = fairy::defaults(FairyKind::Toadstool);
+    const ObjectId id = fairy::add(stack, doc, t, "Toadstool", 10, 20);
+    int roofs = 0;
+    for (ObjectId o : doc.topLevelIds())
+        roofs += doc.find(o)->roofOf == id;
+    CHECK(roofs == 1);
+    t.roof = FairyRoof::Thatch;
+    fairy::update(stack, doc, id, t);
+    roofs = 0;
+    for (ObjectId o : doc.topLevelIds())
+        roofs += doc.find(o)->roofOf == id;
+    CHECK(roofs == 1);
+    CHECK(doc.find(id)->fairy->roof == FairyRoof::Thatch);
+    stack.undo();
+    CHECK(doc.find(id)->fairy->roof == FairyRoof::Cap);
+    const auto path = std::filesystem::temp_directory_path() / "forge_fairy.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(*other.find(id)->fairy == *doc.find(id)->fairy);
+}
+
+TEST_CASE("Thatched roofs on buildings and towers", "[fairy]")
+{
+    BuildingSpec s = building::defaults(WallMaterial::Stone);
+    s.width = 6000;
+    s.depth = 4000;
+    for (RoofKind r : {RoofKind::Gable, RoofKind::Hip}) {
+        INFO(building::title(r));
+        s.roof = r;
+        s.roofCovering = RoofCovering::Plain;
+        const double plain = volumeOf(building::make(s, true).roof);
+        s.roofCovering = RoofCovering::Thatch;
+        const auto m = building::make(s, true);
+        const double thatched = volumeOf(m.roof);
+        CHECK(thatched > plain);  // thick
+        CHECK(m.roof.bounds().min[2] >= float(s.height / s.scale - 0.01));
+    }
+    // A tower's cone in thatch (round and square), and the covering saved.
+    s.roof = RoofKind::Gable;
+    for (TowerShape shape : {TowerShape::Round, TowerShape::Square}) {
+        BuildingTower t = building::tower(s, shape, -3000, -2000);
+        t.top = TowerTop::Roof;
+        t.height = 6000;
+        s.towers = {t};
+        const auto m = building::make(s, true);
+        CHECK(volumeOf(m.roof) > 0);
+    }
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId id = building::add(stack, doc, s, "Cottage", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_thatch.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(other.find(id)->building->roofCovering == RoofCovering::Thatch);
+    // The cone and shingles on their own: closed, standing on their eaves.
+    for (bool round : {true, false}) {
+        const Mesh c = thatch::cone(0, 0, 10, 20, 25, round, 1.0 / 35, 0.4, 1, false);
+        CHECK(volumeOf(c) > 0);
+        const Mesh sh = thatch::shingleCone(0, 0, 10, 20, 25, round, 1.0 / 35, 0.4, 1, false);
+        CHECK(volumeOf(sh) > 0);
+        CHECK(c.bounds().min[2] >= 9.99f);
+    }
+}

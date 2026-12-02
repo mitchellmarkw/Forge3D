@@ -6,6 +6,7 @@
 #include "RockPanel.h"
 #include "TerrainPanel.h"
 #include "TreePanel.h"
+#include "FairyPanel.h"
 #include "BoundaryPanel.h"
 #include "Theme.h"
 #include "Viewport.h"
@@ -220,6 +221,40 @@ SceneryWindow::SceneryWindow()
     connect(m_treePanel, &TreePanel::applyRequested, this, [this] { applyTree(); });
     connect(m_treePanel, &TreePanel::cancelRequested, this, [this] { endTree(); });
 
+    // The fairy house designer (slice 131), on the right while it's open.
+    m_fairyDock = new QDockWidget(tr("Fairy House"), this);
+    m_fairyDock->setObjectName(QStringLiteral("fairy"));
+    m_fairyDock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+    auto* fairyScroll = new QScrollArea;
+    fairyScroll->setWidgetResizable(true);
+    fairyScroll->setFrameShape(QFrame::NoFrame);
+    m_fairyPanel = new FairyPanel;
+    fairyScroll->setWidget(m_fairyPanel);
+    fairyScroll->setMinimumWidth(m_fairyPanel->sizeHint().width() + 24);
+    m_fairyDock->setWidget(fairyScroll);
+    addDockWidget(Qt::RightDockWidgetArea, m_fairyDock);
+    m_fairyDock->hide();
+    m_fairyTimer = new QTimer(this);
+    m_fairyTimer->setSingleShot(true);
+    m_fairyTimer->setInterval(500);
+    connect(m_fairyTimer, &QTimer::timeout, this, [this] { requestFairyDetail(); });
+    connect(m_fairyPanel, &FairyPanel::changed, this, [this] {
+        updateFairyPreview();
+        m_fairyTimer->start();
+    });
+    connect(m_fairyPanel, &FairyPanel::selectionChanged, this, [this](int) {
+        updateFairyMarker();
+        refreshScene();
+    });
+    connect(m_fairyPanel, &FairyPanel::placingChanged, this, [this](int what) {
+        if (m_fairy.active)
+            statusBar()->showMessage(what == FairyPanel::kDoor     ? tr("Click on the house where the door goes. Esc stops.")
+                                     : what == FairyPanel::kWindow ? tr("Click on the house where the window goes. Esc stops.")
+                                                                   : tr("Fairy house: set it up on the right. Esc cancels."));
+    });
+    connect(m_fairyPanel, &FairyPanel::applyRequested, this, [this] { applyFairy(); });
+    connect(m_fairyPanel, &FairyPanel::cancelRequested, this, [this] { endFairy(); });
+
     // The terrain designer's panel, in the same place.
     m_terrainDock = new QDockWidget(tr("Terrain"), this);
     m_terrainDock->setObjectName(QStringLiteral("terrain"));
@@ -311,6 +346,13 @@ SceneryWindow::SceneryWindow()
             endTree();
             return;
         }
+        if (m_fairy.active) {
+            if (m_fairyPanel->placing() != FairyPanel::kNone)
+                m_fairyPanel->stopPlacing();  // stop placing first
+            else
+                endFairy();
+            return;
+        }
         if (m_boundary.active) {
             if (m_boundaryPanel->adding())
                 m_boundaryPanel->setAdding(false);  // stop adding points first
@@ -379,6 +421,8 @@ SceneryWindow::~SceneryWindow()
         m_terrainDetail.wait();
     if (m_treeDetail.valid())
         m_treeDetail.wait();
+    if (m_fairyDetail.valid())
+        m_fairyDetail.wait();
     if (m_boundaryDetail.valid())
         m_boundaryDetail.wait();
 }
@@ -474,6 +518,15 @@ QWidget* SceneryWindow::buildRibbon()
     editing->addWidget(m_editBuilding);
     editing->addStretch(1);
     row->addLayout(editing);
+    auto* mythical = new QVBoxLayout;
+    mythical->setSpacing(4);
+    m_newFairy = new QPushButton(tr("New Fairy House"));
+    m_newFairy->setToolTip(tr("Design a fairy or mythical house: a tree stump, a toadstool, a snail's shell, a hollow "
+                              "log or a gnome's hill, with round and crooked doors and windows, thatch or a cap"));
+    mythical->addWidget(m_newFairy);
+    mythical->addStretch(1);
+    row->addLayout(mythical);
+    connect(m_newFairy, &QPushButton::clicked, this, [this] { startFairy(kInvalidId); });
     connect(m_newBuilding, &QPushButton::clicked, this, [this] { startBuilding(kInvalidId); });
     connect(m_newRock, &QPushButton::clicked, this, [this] { startRock(kInvalidId); });
     connect(m_newTerrain, &QPushButton::clicked, this, [this] { startTerrain(kInvalidId); });
@@ -483,6 +536,7 @@ QWidget* SceneryWindow::buildRibbon()
 
     auto* coming = new QLabel(tr("Pick a shape and drag its arrows to move it; double-click it in Objects to change it."));
     coming->setWordWrap(true);
+    coming->setMinimumWidth(240);  // (not squeezed to a word a line while a designer's open)
     coming->setStyleSheet(QStringLiteral("color: palette(mid);"));
     row->addSpacing(24);
     row->addWidget(coming, 1);
@@ -599,19 +653,26 @@ void SceneryWindow::changeScale(const modelscale::Scale& s)
         m_treePanel->setSpec(spec);
         updateTreePreview();
         m_treeTimer->start();
+    } else if (m_fairy.active) {
+        FairyHouseSpec spec = m_fairyPanel->spec();
+        spec.scale = s.ratio;
+        m_fairyPanel->setSpec(spec);
+        updateFairyPreview();
+        m_fairyTimer->start();
     }
     // Scenery already made at another scale (not what's being changed now).
     std::vector<ObjectId> others;
     for (ObjectId id : m_doc.topLevelIds()) {
         const Body* b = m_doc.find(id);
         if (!b || id == m_build.editing || id == m_rock.editing || id == m_terrain.editing || id == m_tree.editing ||
-            id == m_boundary.editing)
+            id == m_boundary.editing || id == m_fairy.editing)
             continue;
         const double at = b->building   ? b->building->scale
                           : b->rock     ? b->rock->scale
                           : b->terrain  ? b->terrain->scale
                           : b->tree     ? b->tree->scale
                           : b->boundary ? b->boundary->scale
+                          : b->fairy    ? b->fairy->scale
                                         : 0.0;
         if (at > 0 && std::abs(at - s.ratio) > 1e-9)
             others.push_back(id);
@@ -668,6 +729,10 @@ void SceneryWindow::changeScale(const modelscale::Scale& s)
                     BoundarySpec spec = *b->boundary;
                     spec.scale = s.ratio;
                     boundary::update(m_stack, m_doc, id, spec);
+                } else if (b->fairy) {
+                    FairyHouseSpec spec = *b->fairy;
+                    spec.scale = s.ratio;
+                    fairy::update(m_stack, m_doc, id, spec);
                 }
             } catch (const std::exception& e) {
                 failed << tr("%1: %2").arg(what, QString::fromUtf8(e.what()));
@@ -706,6 +771,8 @@ void SceneryWindow::refreshScene()
                                     (m_build.editing != kInvalidId && m_doc.find(id)->roofOf == m_build.editing))) ||
                 (m_rock.active && id == m_rock.editing) || (m_terrain.active && id == m_terrain.editing) ||
                 (m_tree.active && id == m_tree.editing) ||
+                (m_fairy.active && (id == m_fairy.editing ||
+                                    (m_fairy.editing != kInvalidId && m_doc.find(id)->roofOf == m_fairy.editing))) ||
                 (m_boundary.active && (id == m_boundary.editing ||
                                        (m_boundary.editing != kInvalidId && m_doc.find(id)->roofOf == m_boundary.editing)))) {
                 if (m_build.active)
@@ -804,6 +871,29 @@ void SceneryWindow::refreshScene()
                 items.push_back(std::move(item));
             }
         }
+        if (m_fairy.active) {
+            const FairyHouseSpec spec = m_fairyPanel->spec();
+            const auto rgb = [](std::uint32_t c) {
+                return QVector3D(float((c >> 16) & 0xFF) / 255.0f, float((c >> 8) & 0xFF) / 255.0f, float(c & 0xFF) / 255.0f);
+            };
+            for (const auto& [m, id, colour, alpha] :
+                 {std::tuple{m_fairy.mesh, 0xB000000Cull, rgb(fairy::colour(spec)), 1.0f},
+                  std::tuple{m_fairy.roof, 0xB000000Dull, rgb(fairy::roofColour(spec)), 1.0f},
+                  std::tuple{m_fairy.marker, 0xB000000Eull, QVector3D(1.0f, 0.6f, 0.1f), 0.6f}}) {
+                if (!m || m->empty())
+                    continue;
+                app::DisplayItem item;
+                item.id = id;
+                item.mesh = m;
+                item.model.translate(float(m_fairy.x), float(m_fairy.y), float(m_fairy.z));
+                item.color = colour;
+                item.alpha = alpha;
+                item.helper = alpha < 1.0f;
+                items.push_back(std::move(item));
+                if (alpha >= 1.0f)
+                    triangles += m->triangleCount();
+            }
+        }
         if (m_tree.active && m_tree.mesh && !m_tree.mesh->empty()) {
             app::DisplayItem item;
             item.id = 0xB0000007ull;
@@ -871,6 +961,7 @@ void SceneryWindow::newModel()
     endTerrain();
     endTree();
     endBoundary();
+    endFairy();
     m_stack.clear();
     m_doc.replaceAll({});
     m_filePath.clear();
@@ -908,6 +999,7 @@ void SceneryWindow::openFile(const QString& path)
         endTerrain();
         endTree();
         endBoundary();
+        endFairy();
         m_stack.clear();
         m_doc.replaceAll(std::move(bodies));
     } catch (const std::exception& e) {
@@ -1073,13 +1165,23 @@ void SceneryWindow::refreshCommands()
     m_newTerrain->setEnabled(!designing());
     m_newTree->setEnabled(!designing());
     m_newBoundary->setEnabled(!designing());
-    m_editBuilding->setEnabled(!designing() && (building || (b && (b->rock || b->terrain || b->tree || b->boundary))));
+    m_newFairy->setEnabled(!designing());
+    m_editBuilding->setEnabled(!designing() && (building || (b && (b->rock || b->terrain || b->tree || b->boundary || b->fairy))));
 }
 
 void SceneryWindow::changeSelected()
 {
     const Body* b = m_doc.find(m_selected);
-    if (b && b->rock)
+    // A fairy house's roof: its house.
+    if (b && b->roofOf != kInvalidId) {
+        if (const Body* owner = m_doc.find(b->roofOf); owner && owner->fairy) {
+            startFairy(owner->id);
+            return;
+        }
+    }
+    if (b && b->fairy)
+        startFairy(m_selected);
+    else if (b && b->rock)
         startRock(m_selected);
     else if (b && b->terrain)
         startTerrain(m_selected);
@@ -1296,6 +1398,8 @@ std::optional<building::Spot> SceneryWindow::spotFromRay(const QVector3D& origin
 
 void SceneryWindow::onViewClicked(const QVector3D& origin, const QVector3D& direction)
 {
+    if (fairyClicked(origin, direction))
+        return;
     if (boundaryClicked(origin, direction))
         return;
     if (m_terrain.active) {
@@ -1379,6 +1483,8 @@ void SceneryWindow::onViewClicked(const QVector3D& origin, const QVector3D& dire
 
 void SceneryWindow::onViewPressed(const QVector3D& origin, const QVector3D& direction)
 {
+    if (fairyPressed(origin, direction))
+        return;
     if (boundaryPressed(origin, direction))
         return;
     if (m_terrain.active) {
@@ -1440,6 +1546,8 @@ void SceneryWindow::onViewPressed(const QVector3D& origin, const QVector3D& dire
 
 void SceneryWindow::onViewDragged(const QVector3D& origin, const QVector3D& direction)
 {
+    if (fairyDragged(origin, direction))
+        return;
     if (boundaryDragged(origin, direction))
         return;
     if (m_terrain.active) {
@@ -1508,6 +1616,8 @@ void SceneryWindow::onViewDragged(const QVector3D& origin, const QVector3D& dire
 
 void SceneryWindow::onViewReleased()
 {
+    if (fairyReleased())
+        return;
     if (m_boundary.active) {
         if (m_boundary.dragging >= 0) {
             m_boundary.dragging = -1;
@@ -1665,6 +1775,20 @@ void SceneryWindow::deleteSelected()
         }
         return;
     }
+    if (m_fairy.active) {
+        // The picked door or window.
+        FairyHouseSpec spec = m_fairyPanel->spec();
+        const int i = m_fairyPanel->selectedOpening();
+        if (i >= 0 && i < int(spec.openings.size())) {
+            spec.openings.erase(spec.openings.begin() + i);
+            m_fairyPanel->setSpec(spec);
+            m_fairyPanel->selectOpening(-1);
+            updateFairyMarker();
+            updateFairyPreview();
+            m_fairyTimer->start();
+        }
+        return;
+    }
     if (m_rock.active || m_tree.active)
         return;
     if (m_build.active) {
@@ -1701,6 +1825,7 @@ void SceneryWindow::closeEvent(QCloseEvent* event)
     endTerrain();
     endTree();
     endBoundary();
+    endFairy();
     if (askToSave())
         event->accept();
     else
@@ -1976,6 +2101,267 @@ void SceneryWindow::requestTreeDetail()
             },
             Qt::QueuedConnection);
     });
+}
+
+// ---- The fairy house designer (slice 131) ------------------------------------------------
+
+void SceneryWindow::startFairy(ObjectId editing)
+{
+    if (designing())
+        return;
+    FairyMode mode;
+    mode.active = true;
+    FairyHouseSpec spec;
+    if (editing != kInvalidId) {
+        const Body* b = m_doc.find(editing);
+        if (!b || !b->fairy)
+            return;
+        mode.editing = b->id;
+        spec = *b->fairy;
+        mode.x = b->placement.x - spec.offset[0];
+        mode.y = b->placement.y - spec.offset[1];
+        mode.z = b->placement.z - spec.offset[2];
+    } else {
+        FairyHouseSpec from;
+        from.scale = m_scale.ratio;
+        spec = fairy::defaults(FairyKind::Stump, from);
+        if (!m_doc.empty()) {  // beside what's there
+            Bounds all;
+            for (ObjectId id : m_doc.topLevelIds()) {
+                const Bounds b = m_doc.worldBounds(id);
+                all.expand(b.min[0], b.min[1], b.min[2]);
+                all.expand(b.max[0], b.max[1], b.max[2]);
+            }
+            mode.x = all.max[0] + std::max(spec.diameter, spec.roofWidth) / spec.scale / 2 + 10.0;
+            mode.y = all.center()[1];
+        }
+    }
+    m_fairy = mode;
+    m_fairyPanel->start(spec, editing != kInvalidId);
+    m_fairyDock->show();
+    if (auto* scroll = qobject_cast<QScrollArea*>(m_fairyDock->widget()))
+        scroll->verticalScrollBar()->setValue(0);
+    m_viewport->setFocus();
+    statusBar()->showMessage(tr("Fairy house: set it up on the right; Add Door or Add Window, then click on the house. "
+                                "Esc cancels."));
+    updateFairyPreview();
+    if (editing == kInvalidId)
+        m_viewport->fitView();
+    requestFairyDetail();
+    refreshCommands();
+}
+
+void SceneryWindow::endFairy()
+{
+    if (!m_fairy.active)
+        return;
+    m_fairyTimer->stop();
+    m_fairy = FairyMode{};
+    m_fairyDock->hide();
+    statusBar()->clearMessage();
+    refreshScene();
+}
+
+void SceneryWindow::applyFairy()
+{
+    if (!m_fairy.active)
+        return;
+    const FairyHouseSpec spec = m_fairyPanel->spec();
+    try {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        struct RestoreCursor {
+            ~RestoreCursor() { QApplication::restoreOverrideCursor(); }
+        } restore;
+        if (m_fairy.editing != kInvalidId) {
+            fairy::update(m_stack, m_doc, m_fairy.editing, spec);
+            m_selected = m_fairy.editing;
+        } else {
+            const QString name = tr(fairy::title(spec.kind)).section(QStringLiteral(" ("), 0, 0);
+            m_selected = fairy::add(m_stack, m_doc, spec, name.toStdString(), m_fairy.x, m_fairy.y);
+        }
+    } catch (const std::exception& e) {
+        m_fairyPanel->setStatus(tr("It couldn't be made: %1").arg(QString::fromUtf8(e.what())), true);
+        return;
+    }
+    endFairy();
+    statusBar()->showMessage(tr("Fairy house made. Double-click it in Objects to change it."), 8000);
+}
+
+namespace {
+std::shared_ptr<const Mesh> shownMesh(const Mesh& m)
+{
+    if (m.indices.empty())
+        return {};
+    return std::make_shared<const Mesh>(meshkernel::displayMesh(meshkernel::fromTriangles(m.positions, m.indices)));
+}
+}  // namespace
+
+void SceneryWindow::updateFairyPreview()
+{
+    if (!m_fairy.active)
+        return;
+    const FairyHouseSpec spec = m_fairyPanel->spec();
+    ++m_fairy.generation;
+    try {
+        const fairy::Made made = fairy::make(spec, true);
+        m_fairy.raw = std::make_shared<const Mesh>(made.house);
+        m_fairy.mesh = shownMesh(made.house);
+        Mesh roof;
+        for (const auto& [role, m] : made.pieces)
+            roof = m;
+        m_fairy.roof = shownMesh(roof);
+        m_fairyPanel->setStatus({}, false);
+    } catch (const std::exception& e) {
+        m_fairyPanel->setStatus(QString::fromUtf8(e.what()), true);
+    }
+    updateFairyMarker();
+    refreshScene();
+}
+
+void SceneryWindow::updateFairyMarker()
+{
+    m_fairy.marker.reset();
+    if (!m_fairy.active)
+        return;
+    const FairyHouseSpec spec = m_fairyPanel->spec();
+    const int i = m_fairyPanel->selectedOpening();
+    if (i < 0 || i >= int(spec.openings.size()))
+        return;
+    try {
+        m_fairy.marker = shownMesh(fairy::openingMarker(spec, spec.openings[std::size_t(i)]));
+    } catch (const std::exception&) {
+    }
+}
+
+void SceneryWindow::requestFairyDetail()
+{
+    if (!m_fairy.active)
+        return;
+    const FairyHouseSpec spec = m_fairyPanel->spec();
+    const int generation = m_fairy.generation;
+    QPointer<SceneryWindow> self(this);
+    if (m_fairyDetail.valid())
+        m_fairyDetail.wait();  // one at a time
+    m_fairyDetail = std::async(std::launch::async, [self, spec, generation] {
+        std::shared_ptr<const Mesh> house, roof, raw;
+        QString problem;
+        try {
+            const fairy::Made made = fairy::make(spec);
+            raw = std::make_shared<const Mesh>(made.house);
+            house = shownMesh(made.house);
+            for (const auto& [role, m] : made.pieces)
+                roof = shownMesh(m);
+        } catch (const std::exception& e) {
+            problem = QString::fromUtf8(e.what());
+        }
+        QMetaObject::invokeMethod(
+            qApp,
+            [self, generation, house, roof, raw, problem] {
+                if (!self || !self->m_fairy.active || self->m_fairy.generation != generation)
+                    return;
+                if (!problem.isEmpty()) {
+                    self->m_fairyPanel->setStatus(problem, true);
+                    return;
+                }
+                self->m_fairy.mesh = house;
+                self->m_fairy.roof = roof;
+                self->m_fairy.raw = raw;
+                self->refreshScene();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+std::optional<fairy::Spot> SceneryWindow::fairySpot(const QVector3D& origin, const QVector3D& direction) const
+{
+    if (!m_fairy.raw)
+        return std::nullopt;
+    return fairy::spotAt(m_fairyPanel->spec(), *m_fairy.raw,
+                         {origin.x() - m_fairy.x, origin.y() - m_fairy.y, origin.z() - m_fairy.z},
+                         {direction.x(), direction.y(), direction.z()});
+}
+
+bool SceneryWindow::fairyClicked(const QVector3D& origin, const QVector3D& direction)
+{
+    if (!m_fairy.active)
+        return false;
+    const auto spot = fairySpot(origin, direction);
+    FairyHouseSpec spec = m_fairyPanel->spec();
+    const int placing = m_fairyPanel->placing();
+    if (placing != FairyPanel::kNone) {
+        if (!spot) {
+            statusBar()->showMessage(tr("Click on the house itself."), 4000);
+            return true;
+        }
+        spec.openings.push_back(fairy::openingAt(spec, placing == FairyPanel::kDoor, *spot));
+        m_fairyPanel->setSpec(spec);
+        m_fairyPanel->stopPlacing();
+        m_fairyPanel->selectOpening(int(spec.openings.size()) - 1);
+        updateFairyPreview();
+        m_fairyTimer->start();
+        return true;
+    }
+    // Picking one.
+    const auto picked = spot ? fairy::pickedOpening(spec, *spot) : std::nullopt;
+    m_fairyPanel->selectOpening(picked ? int(*picked) : -1);
+    updateFairyMarker();
+    refreshScene();
+    return true;
+}
+
+bool SceneryWindow::fairyPressed(const QVector3D& origin, const QVector3D& direction)
+{
+    if (!m_fairy.active)
+        return false;
+    m_fairy.dragging = -1;
+    if (m_fairyPanel->placing() != FairyPanel::kNone)
+        return true;
+    const auto spot = fairySpot(origin, direction);
+    if (!spot)
+        return true;
+    const FairyHouseSpec spec = m_fairyPanel->spec();
+    if (const auto picked = fairy::pickedOpening(spec, *spot)) {
+        const FairyOpening& o = spec.openings[*picked];
+        m_fairy.dragging = int(*picked);
+        m_fairy.grabAngle = std::remainder(spot->angle - o.angle, 360.0);
+        m_fairy.grabUp = spot->up - o.bottom;
+        m_fairyPanel->selectOpening(int(*picked));
+        updateFairyMarker();
+        refreshScene();
+    }
+    return true;
+}
+
+bool SceneryWindow::fairyDragged(const QVector3D& origin, const QVector3D& direction)
+{
+    if (!m_fairy.active)
+        return false;
+    if (m_fairy.dragging < 0)
+        return true;
+    const auto spot = fairySpot(origin, direction);
+    if (!spot)
+        return true;
+    FairyHouseSpec spec = m_fairyPanel->spec();
+    if (m_fairy.dragging >= int(spec.openings.size()))
+        return true;
+    FairyOpening& o = spec.openings[std::size_t(m_fairy.dragging)];
+    o.angle = std::remainder(spot->angle - m_fairy.grabAngle, 360.0);
+    o.bottom = std::max(0.0, spot->up - m_fairy.grabUp);
+    m_fairyPanel->setSpec(spec);
+    m_fairyPanel->selectOpening(m_fairy.dragging);
+    updateFairyPreview();
+    return true;
+}
+
+bool SceneryWindow::fairyReleased()
+{
+    if (!m_fairy.active)
+        return false;
+    if (m_fairy.dragging >= 0) {
+        m_fairy.dragging = -1;
+        m_fairyTimer->start();
+    }
+    return true;
 }
 
 // ---- The terrain designer ---------------------------------------------------------------

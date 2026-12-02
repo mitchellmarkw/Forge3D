@@ -1,0 +1,405 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "FairyPanel.h"
+
+#include "forge/core/FairyHouse.h"
+
+#include <QAbstractSpinBox>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QEvent>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QListWidget>
+#include <QPushButton>
+#include <QRandomGenerator>
+#include <QSettings>
+#include <QSignalBlocker>
+#include <QSpinBox>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <cmath>
+
+namespace forge::scenery {
+namespace {
+
+QSettings preferences()
+{
+    return QSettings(QSettings::NativeFormat, QSettings::UserScope, QStringLiteral("Forge3D"),
+                     QStringLiteral("Forge3D Scenery"));
+}
+
+QLabel* wrapped(const QString& text)
+{
+    auto* l = new QLabel(text);
+    l->setWordWrap(true);
+    return l;
+}
+
+QDoubleSpinBox* spin(double lo, double hi, int decimals, double step, const QString& suffix, const QString& tip)
+{
+    auto* b = new QDoubleSpinBox;
+    b->setRange(lo, hi);
+    b->setDecimals(decimals);
+    b->setSingleStep(step);
+    b->setSuffix(suffix);
+    b->setKeyboardTracking(false);
+    b->setToolTip(tip);
+    return b;
+}
+
+// A list with its label resting on it.
+QWidget* labelled(const QString& text, QWidget* field)
+{
+    auto* w = new QWidget;
+    auto* column = new QVBoxLayout(w);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(0);
+    column->addWidget(new QLabel(text));
+    column->addWidget(field);
+    return w;
+}
+
+}  // namespace
+
+FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
+{
+    auto* layout = new QVBoxLayout(this);
+    m_title = new QLabel;
+    QFont bold = m_title->font();
+    bold.setBold(true);
+    m_title->setFont(bold);
+    layout->addWidget(m_title);
+    layout->addWidget(wrapped(tr("Sizes are real-world (millimetres); the house is made at the model scale.")));
+    const QString real = tr(" mm");
+
+    // The house.
+    auto* houseBox = new QGroupBox(tr("House"));
+    auto* house = new QVBoxLayout(houseBox);
+    m_kind = new QComboBox;
+    for (FairyKind k : {FairyKind::Stump, FairyKind::Toadstool, FairyKind::Snail, FairyKind::Log, FairyKind::Hill})
+        m_kind->addItem(tr(fairy::title(k)));
+    m_kind->setToolTip(tr("A hollowed tree stump, a toadstool, a snail's shell, a log on its side, or a grassy hill"));
+    house->addWidget(labelled(tr("Kind:"), m_kind));
+    auto* form = new QFormLayout;
+    m_diameter = spin(300, 100000, 0, 100, real, tr("Across its body (a toadstool's stem; a snail's shell)"));
+    form->addRow(tr("Across:"), m_diameter);
+    m_height = spin(300, 100000, 0, 100, real, {});
+    m_heightLabel = new QLabel(tr("Height:"));
+    form->addRow(m_heightLabel, m_height);
+    house->addLayout(form);
+    layout->addWidget(houseBox);
+
+    // The roof.
+    auto* roofBox = new QGroupBox(tr("Roof"));
+    m_roofBox = roofBox;
+    auto* roof = new QVBoxLayout(roofBox);
+    m_roof = new QComboBox;
+    m_roof->setToolTip(tr("Thatch: thick, in courses, the straw running down. A mushroom cap, spotted. Shingles in "
+                          "scalloped rows"));
+    roof->addWidget(labelled(tr("Roof:"), m_roof));
+    m_roofDetails = new QWidget;
+    auto* roofForm = new QFormLayout(m_roofDetails);
+    roofForm->setContentsMargins(0, 0, 0, 0);
+    m_roofWidth = spin(300, 100000, 0, 100, real, tr("Across the roof, at its eaves (the cap's rim)"));
+    roofForm->addRow(tr("Roof across:"), m_roofWidth);
+    m_roofHeight = spin(100, 100000, 0, 100, real, tr("How far it rises"));
+    roofForm->addRow(tr("Roof height:"), m_roofHeight);
+    m_spots = new QCheckBox(tr("Spots on the cap"));
+    roofForm->addRow(m_spots);
+    m_roofSeparate = new QCheckBox(tr("The roof its own shape (it lifts off)"));
+    m_roofSeparate->setToolTip(tr("Printed apart and set on; lift it off to see or furnish inside"));
+    roofForm->addRow(m_roofSeparate);
+    roof->addWidget(m_roofDetails);
+    layout->addWidget(roofBox);
+
+    // Doors and windows.
+    auto* openBox = new QGroupBox(tr("Doors and windows"));
+    auto* open = new QVBoxLayout(openBox);
+    auto* adds = new QHBoxLayout;
+    m_addDoor = new QPushButton(tr("Add Door"));
+    m_addDoor->setCheckable(true);
+    m_addWindow = new QPushButton(tr("Add Window"));
+    m_addWindow->setCheckable(true);
+    adds->addWidget(m_addDoor);
+    adds->addWidget(m_addWindow);
+    open->addLayout(adds);
+    open->addWidget(wrapped(tr("Click on the house to put it there. Click one to pick it; drag it to move it.")));
+    m_openings = new QListWidget;
+    m_openings->setMaximumHeight(100);
+    open->addWidget(m_openings);
+    m_openingDetails = new QWidget;
+    auto* details = new QVBoxLayout(m_openingDetails);
+    details->setContentsMargins(0, 0, 0, 0);
+    m_shape = new QComboBox;
+    for (FairyShape sh : {FairyShape::Round, FairyShape::Arched, FairyShape::Crooked})
+        m_shape->addItem(tr(fairy::title(sh)));
+    m_shape->setToolTip(tr("Round, arched (round-topped), or crooked (leaning, coming to a soft peak)"));
+    details->addWidget(labelled(tr("Shape:"), m_shape));
+    auto* openForm = new QFormLayout;
+    m_openWidth = spin(150, 20000, 0, 50, real, {});
+    openForm->addRow(tr("Width:"), m_openWidth);
+    m_openHeight = spin(150, 20000, 0, 50, real, {});
+    openForm->addRow(tr("Height:"), m_openHeight);
+    m_bottom = spin(0, 100000, 0, 50, real, tr("How high its foot is off the ground"));
+    m_bottomLabel = new QLabel(tr("Bottom's height:"));
+    openForm->addRow(m_bottomLabel, m_bottom);
+    details->addLayout(openForm);
+    m_bars = new QCheckBox(tr("Bars across it"));
+    details->addWidget(m_bars);
+    auto* remove = new QPushButton(tr("Remove"));
+    details->addWidget(remove);
+    open->addWidget(m_openingDetails);
+    layout->addWidget(openBox);
+
+    auto* more = new QFormLayout;
+    m_seed = new QSpinBox;
+    m_seed->setRange(1, 999999);
+    m_seed->setToolTip(tr("Another house of the same kind: its roots, bark, spots and grass differ"));
+    more->addRow(tr("Variation:"), m_seed);
+    m_smallest = spin(0.1, 2.0, 2, 0.05, tr(" mm"), tr("The finest detail your printer makes (a 0.4 mm nozzle: about 0.4)"));
+    more->addRow(tr("Smallest detail:"), m_smallest);
+    layout->addLayout(more);
+    m_size = wrapped({});
+    layout->addWidget(m_size);
+    m_status = wrapped({});
+    m_status->hide();
+    layout->addWidget(m_status);
+    auto* actions = new QHBoxLayout;
+    auto* cancel = new QPushButton(tr("Cancel"));
+    m_apply = new QPushButton;
+    m_apply->setDefault(true);
+    actions->addStretch(1);
+    actions->addWidget(cancel);
+    actions->addWidget(m_apply);
+    layout->addLayout(actions);
+    layout->addStretch(1);
+
+    for (QWidget* w : findChildren<QWidget*>())
+        if (qobject_cast<QComboBox*>(w) || qobject_cast<QAbstractSpinBox*>(w)) {
+            w->setFocusPolicy(Qt::StrongFocus);
+            w->installEventFilter(this);
+        }
+
+    const auto edited = [this] {
+        if (m_loading)
+            return;
+        readFields();
+        emit changed();
+    };
+    for (QDoubleSpinBox* b : {m_diameter, m_height, m_roofWidth, m_roofHeight, m_smallest})
+        connect(b, &QDoubleSpinBox::valueChanged, this, edited);
+    connect(m_seed, &QSpinBox::valueChanged, this, edited);
+    for (QCheckBox* c : {m_spots, m_roofSeparate})
+        connect(c, &QCheckBox::toggled, this, edited);
+    connect(m_roof, &QComboBox::currentIndexChanged, this, [this, edited] {
+        edited();
+        showKind();
+    });
+    connect(m_kind, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (m_loading)
+            return;
+        // Its usual sizes, roof, door and window.
+        m_spec = fairy::defaults(FairyKind(i), m_spec);
+        m_selected = -1;
+        load();
+        emit changed();
+        emit selectionChanged(-1);
+    });
+    connect(m_addDoor, &QPushButton::toggled, this, [this](bool on) { setPlacing(on ? kDoor : m_placing == kDoor ? kNone : m_placing); });
+    connect(m_addWindow, &QPushButton::toggled, this, [this](bool on) { setPlacing(on ? kWindow : m_placing == kWindow ? kNone : m_placing); });
+    connect(m_openings, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (m_loading)
+            return;
+        m_selected = row;
+        showOpening();
+        emit selectionChanged(row);
+    });
+    const auto openingEdited = [this] {
+        if (m_loading || m_selected < 0 || m_selected >= int(m_spec.openings.size()))
+            return;
+        FairyOpening& o = m_spec.openings[std::size_t(m_selected)];
+        o.shape = FairyShape(m_shape->currentIndex());
+        o.width = m_openWidth->value();
+        o.height = m_openHeight->value();
+        o.bottom = m_bottom->value();
+        o.bars = m_bars->isChecked();
+        fillOpenings();
+        emit changed();
+    };
+    connect(m_shape, &QComboBox::currentIndexChanged, this, openingEdited);
+    for (QDoubleSpinBox* b : {m_openWidth, m_openHeight, m_bottom})
+        connect(b, &QDoubleSpinBox::valueChanged, this, openingEdited);
+    connect(m_bars, &QCheckBox::toggled, this, openingEdited);
+    connect(remove, &QPushButton::clicked, this, [this] {
+        if (m_selected < 0 || m_selected >= int(m_spec.openings.size()))
+            return;
+        m_spec.openings.erase(m_spec.openings.begin() + m_selected);
+        m_selected = -1;
+        fillOpenings();
+        emit changed();
+        emit selectionChanged(-1);
+    });
+    connect(cancel, &QPushButton::clicked, this, &FairyPanel::cancelRequested);
+    connect(m_apply, &QPushButton::clicked, this, &FairyPanel::applyRequested);
+}
+
+bool FairyPanel::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::Wheel) {
+        if (auto* w = qobject_cast<QWidget*>(watched); w && !w->hasFocus()) {
+            event->ignore();
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void FairyPanel::start(const FairyHouseSpec& spec, bool editing)
+{
+    m_spec = spec;
+    if (!editing) {
+        m_spec.smallest = preferences().value(QStringLiteral("building/smallest"), 0.4).toDouble();
+        m_spec.seed = std::uint32_t(QRandomGenerator::global()->bounded(1, 999999));
+    }
+    m_title->setText(editing ? tr("Change the fairy house") : tr("New fairy house"));
+    m_apply->setText(editing ? tr("Update House") : tr("Add House"));
+    m_selected = -1;
+    m_placing = kNone;
+    load();
+    setStatus({}, false);
+}
+
+void FairyPanel::setSpec(const FairyHouseSpec& spec)
+{
+    m_spec = spec;
+    load();
+}
+
+void FairyPanel::setStatus(const QString& text, bool problem)
+{
+    m_status->setText(text);
+    m_status->setStyleSheet(problem ? QStringLiteral("color: #d04020;") : QString());
+    m_status->setVisible(!text.isEmpty());
+}
+
+void FairyPanel::stopPlacing() { setPlacing(kNone); }
+
+void FairyPanel::setPlacing(int what)
+{
+    m_placing = what;
+    {
+        const QSignalBlocker a(m_addDoor), b(m_addWindow);
+        m_addDoor->setChecked(what == kDoor);
+        m_addWindow->setChecked(what == kWindow);
+    }
+    emit placingChanged(what);
+}
+
+void FairyPanel::selectOpening(int i)
+{
+    m_selected = i;
+    const QSignalBlocker block(m_openings);
+    fillOpenings();
+}
+
+void FairyPanel::load()
+{
+    m_loading = true;
+    m_kind->setCurrentIndex(int(m_spec.kind));
+    m_diameter->setValue(m_spec.diameter);
+    m_height->setValue(m_spec.height);
+    m_roof->clear();
+    for (FairyRoof r : fairy::roofsFor(m_spec.kind))
+        m_roof->addItem(tr(fairy::title(r)), int(r));
+    m_roof->setCurrentIndex(std::max(0, m_roof->findData(int(m_spec.roof))));
+    m_roofWidth->setValue(m_spec.roofWidth);
+    m_roofHeight->setValue(m_spec.roofHeight);
+    m_spots->setChecked(m_spec.spots);
+    m_roofSeparate->setChecked(m_spec.roofSeparate);
+    m_seed->setValue(int(m_spec.seed));
+    m_smallest->setValue(m_spec.smallest);
+    m_loading = false;
+    showKind();
+    fillOpenings();
+}
+
+void FairyPanel::readFields()
+{
+    m_spec.diameter = m_diameter->value();
+    m_spec.height = m_height->value();
+    if (m_roof->currentIndex() >= 0)
+        m_spec.roof = FairyRoof(m_roof->currentData().toInt());
+    m_spec.roofWidth = m_roofWidth->value();
+    m_spec.roofHeight = m_roofHeight->value();
+    m_spec.spots = m_spots->isChecked();
+    m_spec.roofSeparate = m_roofSeparate->isChecked();
+    m_spec.seed = std::uint32_t(m_seed->value());
+    m_spec.smallest = m_smallest->value();
+    preferences().setValue(QStringLiteral("building/smallest"), m_spec.smallest);
+    showKind();
+}
+
+void FairyPanel::showKind()
+{
+    const bool roofs = fairy::roofsFor(m_spec.kind).size() > 1 || fairy::roofsFor(m_spec.kind)[0] != FairyRoof::None;
+    m_roofBox->setVisible(roofs);
+    m_roofDetails->setVisible(roofs && m_spec.roof != FairyRoof::None);
+    m_spots->setVisible(m_spec.roof == FairyRoof::Cap);
+    m_heightLabel->setText(m_spec.kind == FairyKind::Log ? tr("Length:") : tr("Height:"));
+    m_height->setToolTip(m_spec.kind == FairyKind::Log ? tr("The log's length") : tr("Its body's height (under the roof)"));
+    m_height->setVisible(m_spec.kind != FairyKind::Snail);
+    m_heightLabel->setVisible(m_spec.kind != FairyKind::Snail);
+    const double k = 1.0 / m_spec.scale;
+    const double across = std::max(m_spec.diameter, m_spec.roof != FairyRoof::None && roofs ? m_spec.roofWidth : 0.0);
+    const double high = m_spec.kind == FairyKind::Log ? m_spec.diameter : m_spec.kind == FairyKind::Snail ? 1.9 * m_spec.diameter
+                        : m_spec.height + (m_spec.roof != FairyRoof::None && roofs ? m_spec.roofHeight : 0.0);
+    const double longest = m_spec.kind == FairyKind::Log ? m_spec.height : m_spec.kind == FairyKind::Snail ? 2.6 * m_spec.diameter / 2 * 1.0 : across;
+    m_size->setText(tr("On the plate: about %1 mm across, %2 mm high, at 1:%3.")
+                        .arg(std::max(across, longest) * k, 0, 'f', 1)
+                        .arg(high * k, 0, 'f', 1)
+                        .arg(m_spec.scale));
+}
+
+void FairyPanel::fillOpenings()
+{
+    const bool was = m_loading;
+    m_loading = true;
+    m_openings->clear();
+    for (const FairyOpening& o : m_spec.openings) {
+        const double a = std::remainder(o.angle + 90.0, 360.0);  // 0 at the front
+        const QString where = std::abs(a) < 20 ? tr("front") : std::abs(a) > 160 ? tr("back") : a > 0 ? tr("right") : tr("left");
+        m_openings->addItem(tr("%1 %2, %3, %4 × %5 mm")
+                                .arg(tr(fairy::title(o.shape)), o.door ? tr("door") : tr("window"), where)
+                                .arg(o.width, 0, 'f', 0)
+                                .arg(o.height, 0, 'f', 0));
+    }
+    if (m_selected >= int(m_spec.openings.size()))
+        m_selected = -1;
+    m_openings->setCurrentRow(m_selected);
+    m_loading = was;
+    showOpening();
+}
+
+void FairyPanel::showOpening()
+{
+    const bool any = m_selected >= 0 && m_selected < int(m_spec.openings.size());
+    m_openingDetails->setVisible(any);
+    if (!any)
+        return;
+    const FairyOpening& o = m_spec.openings[std::size_t(m_selected)];
+    const bool was = m_loading;
+    m_loading = true;
+    m_shape->setCurrentIndex(int(o.shape));
+    m_openWidth->setValue(o.width);
+    m_openHeight->setValue(o.height);
+    m_bottom->setValue(o.bottom);
+    m_bars->setChecked(o.bars);
+    m_bars->setVisible(!o.door);
+    m_loading = was;
+}
+
+}  // namespace forge::scenery

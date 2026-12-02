@@ -2217,6 +2217,26 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Fairy houses and thatch (slice 131, Forge3D 0.138.0, Scenery 0.20.0)
+
+- `FairyHouseSpec` (FairyHouseSpec.h; `Body::fairy`), `fairy::` (FairyHouse.h): kinds Stump, Toadstool, Snail,
+  Log, Hill; `FairyOpening` {door, shape (Round, Arched, Crooked), angle round the house (degrees from +X),
+  bottom, width, height, bars}. File format 74 saves it as "fairy".
+- Geometry without booleans where it can (src/core/src/LatheMesh.h): `lathe::turned` (rings of radius and height
+  chosen per angle, closed by fans) gives bark, roots, straw, spots and grass as the surface is made;
+  `lathe::heightField` a solid under a height field. A log is turned along Z and laid along X; a snail's shell is
+  a spiral tube (growing 3 times a turn) in quarter-turn pieces, each closed, merged.
+- `Bodies::at(d)`: the house's body grown by d (cached); the inside is its own simpler shape over the floor.
+  An opening's hole is its outline run out radially from the house's middle at its angle; its frame that outline
+  grown, cut to the body grown by `proud`, less the inside; a door's leaf and a window's bars the outline cut to
+  the shell between two inward growths. A hill's and snail's frames are cut into stones by radial slots.
+- Clicks: `spotAt` intersects the ray with the (quick) mesh: the angle and height of the hit. `pickedOpening`,
+  `openingMarker` for picking and showing.
+- Thatch (Thatch.h): `thatch::cone` (a turned profile: eave nose, slope, top knot; courses as a sawtooth along
+  the slope, straw as ridges round it), `shingleCone` (scalloped rows), `roof` (a height field: gable along X or
+  Y, hip as their min; rounded eave and ridge, courses, straw). `BuildingSpec::roofCovering` (Plain, Thatch)
+  uses `roof` for gable and hip roofs and `cone` for towers' Roof tops.
+
 ## Floors at the foot; playset fixes (slice 130, Forge3D 0.137.0, Scenery 0.19.0)
 
 - `BuildingSpec::floor`, `floorMaterial` (`FloorMaterial`: Planks, Stone, RoughStone, Fieldstone, Brick, Smooth);

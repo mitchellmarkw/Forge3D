@@ -7,6 +7,7 @@
 #include "forge/core/Rock.h"
 #include "forge/core/Terrain.h"
 #include "forge/core/Tree.h"
+#include "forge/core/FairyHouse.h"
 #include "forge/core/Boundary.h"
 #include "forge/core/ModelScale.h"
 #include "forge/view/Gizmo.h"
@@ -34,6 +35,7 @@ class BuildingPanel;
 class RockPanel;
 class TerrainPanel;
 class TreePanel;
+class FairyPanel;
 class BoundaryPanel;
 
 // Forge3D Scenery's window (slice 110: the groundwork). The same 3D view and .f3d files as
@@ -120,6 +122,23 @@ private:
     TreeMode m_tree;
     QTimer* m_treeTimer = nullptr;
     std::future<void> m_treeDetail;
+    // The fairy house designer (slice 131).
+    FairyPanel* m_fairyPanel = nullptr;
+    QDockWidget* m_fairyDock = nullptr;
+    QPushButton* m_newFairy = nullptr;
+    struct FairyMode {
+        bool active = false;
+        ObjectId editing = kInvalidId;
+        double x = 0.0, y = 0.0, z = 0.0;
+        std::shared_ptr<const Mesh> mesh, roof, marker;
+        std::shared_ptr<const Mesh> raw;  // the house as made (for clicks to find)
+        int generation = 0;
+        int dragging = -1;
+        double grabAngle = 0.0, grabUp = 0.0;
+    };
+    FairyMode m_fairy;
+    QTimer* m_fairyTimer = nullptr;
+    std::future<void> m_fairyDetail;
     // The terrain designer (slice 113).
     TerrainPanel* m_terrainPanel = nullptr;
     QDockWidget* m_terrainDock = nullptr;
@@ -174,7 +193,7 @@ private:
 
     bool designing() const
     {
-        return m_build.active || m_rock.active || m_terrain.active || m_tree.active || m_boundary.active;
+        return m_build.active || m_rock.active || m_terrain.active || m_tree.active || m_boundary.active || m_fairy.active;
     }
     void startRock(ObjectId editing);
     void endRock();
@@ -186,6 +205,17 @@ private:
     void applyTree();
     void updateTreePreview();
     void requestTreeDetail();
+    void startFairy(ObjectId editing);
+    void endFairy();
+    void applyFairy();
+    void updateFairyPreview();
+    void requestFairyDetail();
+    void updateFairyMarker();
+    std::optional<fairy::Spot> fairySpot(const QVector3D& origin, const QVector3D& direction) const;
+    bool fairyClicked(const QVector3D& origin, const QVector3D& direction);
+    bool fairyPressed(const QVector3D& origin, const QVector3D& direction);
+    bool fairyDragged(const QVector3D& origin, const QVector3D& direction);
+    bool fairyReleased();
     void changeSelected();
 
     void startBuilding(ObjectId editing);

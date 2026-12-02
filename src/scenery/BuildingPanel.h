@@ -103,6 +103,8 @@ private:
     QDoubleSpinBox* m_pitch = nullptr;
     QDoubleSpinBox* m_overhang = nullptr;
     QCheckBox* m_roofSeparate = nullptr;
+    QWidget* m_coveringRow = nullptr;  // slice 131
+    QComboBox* m_covering = nullptr;
     QCheckBox* m_playset = nullptr;    // slice 128
     QWidget* m_playFields = nullptr;
     QDoubleSpinBox* m_playStorey = nullptr;
