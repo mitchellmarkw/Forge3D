@@ -2217,6 +2217,17 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Moss on roofs (slice 133, Forge3D 0.140.0, Scenery 0.22.0)
+
+- `FairyHouseSpec::moss`, `mossCover` (%); file format 76 saves "moss": cover. `FairyRoof::Moss` stays in the
+  enum, but isn't offered: it's read (file, panel, `make`) as Swoop with moss over at least 70 %.
+- `mossed(roof, cover, ...)`: vertex normals from the roof's triangles; of the vertices facing up (n.z ≥ 0.2), a
+  smooth field (ten plane waves at random slants, two sizes) picks the patches, its threshold the (100 − cover)
+  percentile so they cover about `cover` % of them; each is pushed out along its normal by a thickness rising
+  from the patch's edge, plus rough tufts (waves and a little per-vertex jitter). The mesh's topology doesn't
+  change. Applied to the roof piece (cottage, stump, toadstool) before it's a piece or joined.
+- A round cottage's foot is split as finely as its finish needs (it had been one point per 96th of a turn).
+
 ## Storybook cottages (slice 132, Forge3D 0.139.0, Scenery 0.21.0)
 
 - `FairyKind::Cottage`, with `FairyPlan` (Rect, L, Round), `FairyWalls` (Fieldstone, Stucco, Brick), `depth`,

@@ -142,6 +142,17 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
     roofForm->addRow(tr("Roof height:"), m_roofHeight);
     m_spots = new QCheckBox(tr("Spots on the cap"));
     roofForm->addRow(m_spots);
+    m_moss = new QCheckBox(tr("Add moss"));
+    m_moss->setToolTip(tr("Rough, tufted patches of moss here and there on the roof"));
+    roofForm->addRow(m_moss);
+    m_mossCover = new QSpinBox;
+    m_mossCover->setRange(5, 100);
+    m_mossCover->setSingleStep(5);
+    m_mossCover->setSuffix(tr(" %"));
+    m_mossCover->setKeyboardTracking(false);
+    m_mossCover->setToolTip(tr("About how much of the roof the moss covers"));
+    m_mossLabel = new QLabel(tr("Moss cover:"));
+    roofForm->addRow(m_mossLabel, m_mossCover);
     m_roofSeparate = new QCheckBox(tr("The roof its own shape (it lifts off)"));
     m_roofSeparate->setToolTip(tr("Printed apart and set on; lift it off to see or furnish inside"));
     roofForm->addRow(m_roofSeparate);
@@ -225,7 +236,8 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
     for (QDoubleSpinBox* b : {m_diameter, m_height, m_roofWidth, m_roofHeight, m_smallest, m_depth, m_overhang})
         connect(b, &QDoubleSpinBox::valueChanged, this, edited);
     connect(m_seed, &QSpinBox::valueChanged, this, edited);
-    for (QCheckBox* c : {m_spots, m_roofSeparate, m_posts, m_chimney, m_turret, m_steps, m_shutters})
+    connect(m_mossCover, &QSpinBox::valueChanged, this, edited);
+    for (QCheckBox* c : {m_spots, m_moss, m_roofSeparate, m_posts, m_chimney, m_turret, m_steps, m_shutters})
         connect(c, &QCheckBox::toggled, this, edited);
     for (QComboBox* c : {m_plan, m_walls})
         connect(c, &QComboBox::currentIndexChanged, this, edited);
@@ -342,6 +354,11 @@ void FairyPanel::selectOpening(int i)
 
 void FairyPanel::load()
 {
+    if (m_spec.roof == FairyRoof::Moss) {  // (a mossy mound, from before: moss on shingles now)
+        m_spec.roof = FairyRoof::Swoop;
+        m_spec.moss = true;
+        m_spec.mossCover = std::max(m_spec.mossCover, 70.0);
+    }
     m_loading = true;
     m_kind->setCurrentIndex(int(m_spec.kind));
     m_diameter->setValue(m_spec.diameter);
@@ -354,6 +371,8 @@ void FairyPanel::load()
     m_roofHeight->setValue(m_spec.roofHeight);
     m_spots->setChecked(m_spec.spots);
     m_roofSeparate->setChecked(m_spec.roofSeparate);
+    m_moss->setChecked(m_spec.moss);
+    m_mossCover->setValue(int(std::lround(m_spec.mossCover)));
     m_plan->setCurrentIndex(int(m_spec.plan));
     m_walls->setCurrentIndex(int(m_spec.walls));
     m_depth->setValue(m_spec.depth);
@@ -380,6 +399,8 @@ void FairyPanel::readFields()
     m_spec.roofHeight = m_roofHeight->value();
     m_spec.spots = m_spots->isChecked();
     m_spec.roofSeparate = m_roofSeparate->isChecked();
+    m_spec.moss = m_moss->isChecked();
+    m_spec.mossCover = m_mossCover->value();
     m_spec.plan = FairyPlan(m_plan->currentIndex());
     m_spec.walls = FairyWalls(m_walls->currentIndex());
     m_spec.depth = m_spec.plan == FairyPlan::Round ? m_spec.diameter : m_depth->value();
@@ -401,6 +422,8 @@ void FairyPanel::showKind()
     m_roofBox->setVisible(roofs);
     m_roofDetails->setVisible(roofs && m_spec.roof != FairyRoof::None);
     m_spots->setVisible(m_spec.roof == FairyRoof::Cap);
+    m_mossCover->setVisible(m_spec.moss);
+    m_mossLabel->setVisible(m_spec.moss);
     const bool cottage = m_spec.kind == FairyKind::Cottage;
     m_cottageBox->setVisible(cottage);
     m_depth->setVisible(cottage && m_spec.plan != FairyPlan::Round);

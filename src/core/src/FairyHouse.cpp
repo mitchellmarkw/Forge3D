@@ -506,13 +506,16 @@ Mesh cottageWalls(const FairyHouseSpec& s, const Geo& g, bool quick)
         const P2 a = plan[i], b = plan[(i + 1) % n];
         const double len = std::hypot(b[0] - a[0], b[1] - a[1]);
         const P2 en{(b[1] - a[1]) / len, -(b[0] - a[0]) / len};
-        const int m = round ? 1 : std::max(2, int(std::ceil(len / step)));
+        // (Round: each of its short sides split as finely as the finish needs too — slice 133 fix.)
+        const int m = round ? std::max(1, int(std::ceil(len / step))) : std::max(2, int(std::ceil(len / step)));
         for (int j = 0; j < m; ++j) {
             const double f = double(j) / m;
             P2 nn = en;
-            if (round) {
-                const double l = std::hypot(a[0], a[1]);
-                nn = {a[0] / l, a[1] / l};
+            P2 at{a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f};
+            if (round) {  // on the circle, out from its middle
+                const double r = std::hypot(a[0], a[1]), l = std::hypot(at[0], at[1]);
+                nn = {at[0] / l, at[1] / l};
+                at = {nn[0] * r, nn[1] * r};
             } else if (j == 0) {  // a corner: between its walls (mitred)
                 const P2 pa = plan[(i + n - 1) % n];
                 const double lp = std::hypot(a[0] - pa[0], a[1] - pa[1]);
@@ -520,7 +523,7 @@ Mesh cottageWalls(const FairyHouseSpec& s, const Geo& g, bool quick)
                 const double dot = pn[0] * en[0] + pn[1] * en[1], d = 1 / std::max(0.2, 1 + dot);
                 nn = {(pn[0] + en[0]) * d, (pn[1] + en[1]) * d};
             }
-            feet.push_back({{a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f}, nn, s0 + len * f, f, int(i)});
+            feet.push_back({at, nn, s0 + len * f, f, int(i)});
         }
         s0 += len;
     }
@@ -700,6 +703,86 @@ double cottageMost(const FairyHouseSpec& s, const Geo& g)
 {
     const Finish f(s.walls, g.k, g.sm, g.H, 1.0, s.seed);
     return f.most() + 0.012 * std::min(2 * g.R, s.depth * g.k) + 0.3;
+}
+
+// Moss on a roof (slice 133): patches where a smooth random field is highest (its threshold
+// chosen so they cover about `cover` % of what faces up), each standing up a little, rough
+// (tufted) on top, feathering out at its edge.
+Mesh mossed(const Mesh& roof, double cover, double k, double sm, std::uint32_t seed, bool quick)
+{
+    if (cover <= 0 || roof.indices.empty())
+        return roof;
+    Mesh m = roof;
+    const std::size_t nv = m.positions.size() / 3;
+    std::vector<V3> normal(nv, V3{0, 0, 0});
+    for (std::size_t i = 0; i + 2 < m.indices.size(); i += 3) {
+        const std::uint32_t a = m.indices[i], b = m.indices[i + 1], c = m.indices[i + 2];
+        V3 p[3];
+        for (int q = 0; q < 3; ++q)
+            for (int d = 0; d < 3; ++d)
+                p[q][std::size_t(d)] = m.positions[3 * m.indices[i + std::size_t(q)] + std::size_t(d)];
+        const V3 e1{p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]}, e2{p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]};
+        const V3 n{e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
+        for (std::uint32_t v : {a, b, c})
+            for (int d = 0; d < 3; ++d)
+                normal[v][std::size_t(d)] += n[std::size_t(d)];
+    }
+    // A smooth field over the roof: a few waves at random slants, two sizes of patch.
+    const double patch = std::max(900.0 * k, 12 * sm);
+    struct Wave {
+        V3 d;
+        double f, ph, w;
+    };
+    std::vector<Wave> waves;
+    for (int i = 0; i < 10; ++i) {
+        const double th = lathe::hash01(1200 + i, seed) * 2 * kPi, z = lathe::hash01(1300 + i, seed) * 2 - 1;
+        const double r = std::sqrt(1 - z * z);
+        waves.push_back({{r * std::cos(th), r * std::sin(th), z}, (i < 5 ? 1.0 : 2.3) * 2 * kPi / patch,
+                         lathe::hash01(1400 + i, seed) * 2 * kPi, i < 5 ? 1.0 : 0.45});
+    }
+    const auto field = [&](const V3& p) {
+        double v = 0;
+        for (const Wave& w : waves)
+            v += w.w * std::sin((p[0] * w.d[0] + p[1] * w.d[1] + p[2] * w.d[2]) * w.f + w.ph);
+        return v;
+    };
+    std::vector<double> value(nv, -1e9);
+    std::vector<double> up;
+    std::vector<V3> unit(nv);
+    for (std::size_t v = 0; v < nv; ++v) {
+        const V3& n = normal[v];
+        const double l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        if (l < 1e-12)
+            continue;
+        unit[v] = {n[0] / l, n[1] / l, n[2] / l};
+        if (unit[v][2] < 0.2)
+            continue;  // only what faces up
+        value[v] = field({m.positions[3 * v], m.positions[3 * v + 1], m.positions[3 * v + 2]});
+        up.push_back(value[v]);
+    }
+    if (up.empty())
+        return roof;
+    std::vector<double> sorted = up;
+    const std::size_t at = std::min(sorted.size() - 1, std::size_t((1 - std::clamp(cover, 0.0, 100.0) / 100) * double(sorted.size())));
+    std::nth_element(sorted.begin(), sorted.begin() + std::ptrdiff_t(at), sorted.end());
+    const double thr = sorted[at];
+    const double feather = 0.25;  // of the field's swing: the patch's edge
+    const double thick = std::max(1.2 * sm, 70.0 * k), tuft = std::max(0.6 * sm, 0.35 * thick);
+    const double fq = 2 * kPi / std::max(1.5 * sm, 40.0 * k);
+    for (std::size_t v = 0; v < nv; ++v) {
+        if (value[v] < thr)
+            continue;
+        const double e = std::clamp((value[v] - thr) / feather, 0.0, 1.0);
+        const double x = m.positions[3 * v], y = m.positions[3 * v + 1], z = m.positions[3 * v + 2];
+        double rough = 0;
+        if (!quick)
+            rough = tuft * (0.5 * std::sin(x * fq + 1.7 * std::sin(y * fq * 0.7)) * std::sin(y * fq * 1.3 + z * fq * 0.4) +
+                            0.3 * (lathe::hash01(std::uint32_t(v), seed + 77) - 0.5));
+        const double d = (thick * std::sqrt(e) + rough * e) * std::clamp(unit[v][2] * 1.5, 0.0, 1.0);
+        for (int q = 0; q < 3; ++q)
+            m.positions[3 * v + std::size_t(q)] += float(unit[v][std::size_t(q)] * d);
+    }
+    return m;
 }
 
 // The house's body grown by d (model mm), and its inside. Cached: openings need several.
@@ -888,7 +971,7 @@ std::vector<FairyRoof> roofsFor(FairyKind k)
     switch (k) {
     case FairyKind::Stump: return {FairyRoof::None, FairyRoof::Thatch, FairyRoof::Cap, FairyRoof::Shingles};
     case FairyKind::Toadstool: return {FairyRoof::Cap, FairyRoof::Thatch, FairyRoof::Shingles};
-    case FairyKind::Cottage: return {FairyRoof::Swoop, FairyRoof::Wavy, FairyRoof::Moss, FairyRoof::Thatch};
+    case FairyKind::Cottage: return {FairyRoof::Swoop, FairyRoof::Wavy, FairyRoof::Thatch};
     default: return {FairyRoof::None};
     }
 }
@@ -982,7 +1065,13 @@ void check(const FairyHouseSpec& s)
 Made make(const FairyHouseSpec& spec, bool quick)
 {
     check(spec);
-    const FairyHouseSpec& s = spec;
+    FairyHouseSpec kept = spec;
+    if (kept.roof == FairyRoof::Moss) {  // (from before slice 133: moss is patches on a roof now)
+        kept.roof = FairyRoof::Swoop;
+        kept.moss = true;
+        kept.mossCover = std::max(kept.mossCover, 70.0);
+    }
+    const FairyHouseSpec& s = kept;
     Made made;
     Bodies bodies{s, geoOf(s), quick};
     const Geo& g = bodies.g;
@@ -1263,6 +1352,8 @@ Made make(const FairyHouseSpec& spec, bool quick)
                                                        : thatch::shingleCone(ex.turret[0], ex.turret[1], ex.ht, tr, trise, true, k, sm, s.seed, quick);
             house = meshkernel::merged({house, solid(tm)});
         }
+        if (s.moss)
+            roof = solid(mossed(meshOf(roof), s.mossCover, k, sm, s.seed, quick));
         if (s.roofSeparate)
             made.pieces.push_back({"roof", meshOf(roof)});
         else
@@ -1316,8 +1407,10 @@ Made make(const FairyHouseSpec& spec, bool quick)
         case FairyRoof::Thatch: roof = thatch::cone(0, 0, top, Rr, Hr, true, k, sm, s.seed, quick); break;
         case FairyRoof::Shingles: roof = thatch::shingleCone(0, 0, top, Rr, Hr, true, k, sm, s.seed, quick); break;
         case FairyRoof::Cap: roof = capMesh(s, Rr, Hr, top, std::min(0.9 * g.R, Rr * 0.9), sm, s.spots, quick); break;
-        case FairyRoof::None: break;
+        default: break;
         }
+        if (s.moss)
+            roof = mossed(roof, s.mossCover, k, sm, s.seed, quick);
         if (s.roofSeparate)
             made.pieces.push_back({"roof", roof});
         else

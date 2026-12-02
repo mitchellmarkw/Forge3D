@@ -27,7 +27,8 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S18 (Forge3D 129) | Windows without bars (or frame); View: Solid or See-through; fix: no windows on a playset's open back | Done |
 | S19 (Forge3D 130) | A floor at the foot (planks, flags, rough stone, fieldstone, brick, smooth); fixes: playset floors round towers (an infill piece), towers' faces whole on an open back | Done |
 | S20 (Forge3D 131) | Fairy houses: tree stump, toadstool, snail shell, hollow log, gnome hill; doors and windows clicked on; thatch, caps and shingles; thatch on buildings and towers | Done |
-| S21 (Forge3D 132) | Storybook cottages: plans, wall finishes, timber posts; swooping, wavy, mossy and thatched roofs; chimney, turret, steps, shutters and window boxes | **Delivered for testing** |
+| S21 (Forge3D 132) | Storybook cottages: plans, wall finishes, timber posts; swooping, wavy, mossy and thatched roofs; chimney, turret, steps, shutters and window boxes | Done |
+| S22 (Forge3D 133) | Moss on any fairy house roof (rough patches, a cover %), replacing the mossy mound; fix: round cottages' fieldstone and brick | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

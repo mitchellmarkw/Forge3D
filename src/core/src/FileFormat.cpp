@@ -466,6 +466,8 @@ json bodyToJson(const Body& b)
                           {"seed", f.seed},
                           {"smallest", f.smallest},
                           {"offset", f.offset}};
+        if (f.moss)
+            j["fairy"]["moss"] = f.mossCover;
         if (f.kind == FairyKind::Cottage) {
             static const char* plans[] = {"rect", "l", "round"};
             static const char* walls[] = {"fieldstone", "stucco", "brick"};
@@ -1126,6 +1128,15 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                 f.roofWidth = (*rs)[0].get<double>(), f.roofHeight = (*rs)[1].get<double>();
             f.roofSeparate = fj->value("roofSeparate", f.roofSeparate);
             f.spots = fj->value("spots", f.spots);
+            if (const auto mj = fj->find("moss"); mj != fj->end() && mj->is_number()) {
+                f.moss = true;
+                f.mossCover = mj->get<double>();
+            }
+            if (f.roof == FairyRoof::Moss) {  // (a mossy mound, from before: moss on swooping shingles)
+                f.roof = FairyRoof::Swoop;
+                f.moss = true;
+                f.mossCover = std::max(f.mossCover, 70.0);
+            }
             if (const auto os = fj->find("openings"); os != fj->end() && os->is_array())
                 for (const auto& oj : *os) {
                     FairyOpening o;

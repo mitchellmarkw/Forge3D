@@ -11,7 +11,10 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 
 using namespace forge;
 using Catch::Matchers::WithinAbs;
@@ -244,4 +247,49 @@ TEST_CASE("Fairy houses: storybook cottages, their plans, walls, roofs and extra
     other.replaceAll(file::load(path));
     std::filesystem::remove(path);
     CHECK(*other.find(id)->fairy == *doc.find(id)->fairy);
+}
+
+TEST_CASE("Fairy houses: moss on their roofs, and a mossy mound read as moss", "[fairy]")
+{
+    for (FairyKind kind : {FairyKind::Stump, FairyKind::Cottage}) {
+        for (FairyRoof roof : fairy::roofsFor(kind)) {
+            if (roof == FairyRoof::None)
+                continue;
+            INFO(fairy::title(kind) << ", " << fairy::title(roof));
+            FairyHouseSpec s = fairy::defaults(kind);
+            s.roof = roof;
+            const auto bare = fairy::make(s, true);
+            REQUIRE(bare.pieces.size() == 1);
+            double last = volumeOf(bare.pieces[0].second);
+            for (double cover : {20.0, 60.0}) {
+                s.moss = true;
+                s.mossCover = cover;
+                const auto m = fairy::make(s, true);
+                REQUIRE(m.pieces.size() == 1);
+                const double v = volumeOf(m.pieces[0].second);
+                CHECK(v > last);  // more moss, more roof
+                last = v;
+                // Still lifts off clear.
+                CHECK(meshkernel::volume(meshkernel::intersected(
+                          {meshkernel::fromTriangles(m.house.positions, m.house.indices),
+                           meshkernel::fromTriangles(m.pieces[0].second.positions, m.pieces[0].second.indices)})) < 1e-2);
+            }
+        }
+    }
+    const auto roofs = fairy::roofsFor(FairyKind::Cottage);
+    CHECK(std::find(roofs.begin(), roofs.end(), FairyRoof::Moss) == roofs.end());
+    // A file with a mossy mound (from before) opens as swooping shingles with moss.
+    Document doc;
+    CommandStack stack(doc);
+    FairyHouseSpec old = fairy::defaults(FairyKind::Cottage);
+    old.roof = FairyRoof::Moss;  // saved as before
+    CHECK_FALSE(fairy::make(old, true).pieces.empty());
+    const ObjectId id = fairy::add(stack, doc, old, "Cottage", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_moss.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(other.find(id)->fairy->roof == FairyRoof::Swoop);
+    CHECK(other.find(id)->fairy->moss);
 }

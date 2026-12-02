@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.140.0 Beta — Slice 133: opens Scenery's mossy roofs (2026-12-02)
+
+- Forge3D opens Scenery 0.22's fairy houses with moss on their roofs.
+- File format 76 (a fairy house's "moss"; an old "moss" roof read as swooping shingles with moss).
+
 ## 0.139.0 Beta — Slice 132: opens Scenery's storybook cottages (2026-12-01)
 
 - Forge3D opens Scenery 0.21's storybook cottages.
