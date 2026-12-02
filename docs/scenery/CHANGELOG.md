@@ -1,5 +1,15 @@
 # Forge3D Scenery changelog
 
+## 0.22.0 Beta — Moss on roofs; round fieldstone fixed (2026-12-02)
+
+- **Add moss** (under Roof, for every roof a fairy house can have): rough, tufted patches of moss here and there
+  on the roof, standing up from it and feathering out at their edges. **Moss cover** sets about how much of the
+  roof they cover (5–100 %); **Variation** moves them about. The roof still lifts off clear.
+- The **mossy mound** roof is gone (it looked like a blob, and didn't sit right on a rectangular cottage). A
+  cottage saved with one opens with swooping shingles and moss over most of them.
+- Fixed: a round cottage's fieldstone (and brick) came out as smeared streaks: its walls were made too coarsely
+  round. They're now as fine as the flat walls'.
+
 ## 0.21.0 Beta — Storybook cottages (2026-12-01)
 
 - **Storybook cottage**, a new kind in the fairy house designer: built, not grown.

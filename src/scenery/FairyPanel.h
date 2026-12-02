@@ -72,6 +72,9 @@ private:
     QDoubleSpinBox* m_roofHeight = nullptr;
     QCheckBox* m_spots = nullptr;
     QCheckBox* m_roofSeparate = nullptr;
+    QCheckBox* m_moss = nullptr;  // slice 133
+    QLabel* m_mossLabel = nullptr;
+    QSpinBox* m_mossCover = nullptr;
     QPushButton* m_addDoor = nullptr;
     QPushButton* m_addWindow = nullptr;
     QListWidget* m_openings = nullptr;

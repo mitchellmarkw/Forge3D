@@ -161,6 +161,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 130 | Scenery's floors at the foot (six materials); playsets' floors round towers, towers' faces kept (Scenery 0.19.0, file format 73) | Done (unreleased) |
 | 131 | Scenery's fairy houses (stump, toadstool, snail shell, log, hill) and thatched roofs everywhere (Scenery 0.20.0, file format 74) | Done (unreleased) |
 | 132 | Scenery's storybook cottages: rectangle, L or round; fieldstone, stucco or brick; swooping, wavy, mossy or thatched roofs; chimney, turret, steps, shutters (Scenery 0.21.0, file format 75) | Done (unreleased) |
+| 133 | Scenery's moss on roofs (patches, a cover %), in place of the mossy mound; round cottages' stonework fixed (Scenery 0.22.0, file format 76) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

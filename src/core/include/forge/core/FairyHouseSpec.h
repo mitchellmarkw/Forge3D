@@ -18,6 +18,7 @@ enum class FairyKind { Stump, Toadstool, Snail, Log, Hill, Cottage };
 // Its roof: none, thatch, a mushroom cap (spotted, or not), or a cone of scalloped shingles.
 // (A cottage's, slice 132: swooping shingles, the eaves curling and the ends rolling down; wavy
 // tiles over drooping eaves; a lumpy mossy mound.)
+// (Moss: no longer offered — moss is a roof's patches now, slice 133 — read as swooping shingles with moss.)
 enum class FairyRoof { None, Thatch, Cap, Shingles, Swoop, Wavy, Moss };
 // A cottage's plan and walls.
 enum class FairyPlan { Rect, L, Round };
@@ -46,6 +47,9 @@ struct FairyHouseSpec {
     double roofHeight = 1800.0;  // the roof's (cap's) rise
     bool roofSeparate = true;    // the roof its own shape (it lifts off)
     bool spots = true;           // a cap's spots
+    // Moss on the roof (slice 133): rough patches here and there, covering about `mossCover` %.
+    bool moss = false;
+    double mossCover = 35.0;
     // A cottage's (slice 132): `diameter` its width (X), this its depth (Y); its roof's overhang.
     FairyPlan plan = FairyPlan::Rect;
     FairyWalls walls = FairyWalls::Stucco;
