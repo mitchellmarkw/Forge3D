@@ -1,5 +1,23 @@
 # Forge3D Scenery changelog
 
+## 0.20.0 Beta — Fairy houses and thatched roofs (2026-12-01)
+
+- **New Fairy House**: a designer for fairy and mythical houses, from real sizes at the model scale. **Kind**:
+  - **Tree-stump house**: a hollowed stump, bark furrowed up it, roots spreading at its foot.
+  - **Toadstool house**: a fat stem for walls, flared at its foot, under a spotted mushroom cap.
+  - **Snail-shell house**: a spiral shell on a snail's foot (head and eye stalks), its round door in the
+    shell's biggest turn.
+  - **Hollow-log house**: a log on its side, bark along it, growth rings on its ends.
+  - **Hill house (a gnome's)**: a grassy mound, a round door with stones round it.
+- Each is hollow, with a floor. **Roof** (a stump's and a toadstool's): thatch, a mushroom cap (spots or none),
+  scalloped shingles, or none (a stump's bare top shows its growth rings); its own piece to lift off, or joined.
+- **Doors and windows**: Add Door or Add Window, then click on the house where it goes; click one to pick it,
+  drag it to move it round and up. **Shape**: round, arched, or crooked (leaning, coming to a soft peak). A door
+  stands on the floor, planked, set in its frame, with a knob; a window has a frame and bars across it (or none).
+- **Variation** makes another of the same kind: its roots, bark, spots and grass differ.
+- **Thatch** for buildings too: **Covering** (under Roof): Plain or Thatch, for gable and hip roofs and the
+  towers' cones. Thick, laid in courses, rounded at the eaves and ridge, the straw running down the slope.
+
 ## 0.19.0 Beta — Floors at the foot; playset fixes (2026-12-01)
 
 - **Floor** (under Walls): a floor inside the building at its foot, part of the walls (out to the open back, on a

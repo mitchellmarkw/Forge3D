@@ -159,6 +159,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 128 | Scenery's playsets (open backs, slide-in floors on ledges) and moving shapes in Scenery (Scenery 0.17.0, file format 71) | Done (unreleased) |
 | 129 | Scenery's windows: frame and bars, frame only, or just the opening; a see-through view (Scenery 0.18.0, file format 72) | Done (unreleased) |
 | 130 | Scenery's floors at the foot (six materials); playsets' floors round towers, towers' faces kept (Scenery 0.19.0, file format 73) | Done (unreleased) |
+| 131 | Scenery's fairy houses (stump, toadstool, snail shell, log, hill) and thatched roofs everywhere (Scenery 0.20.0, file format 74) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

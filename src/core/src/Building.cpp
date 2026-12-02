@@ -6,6 +6,7 @@
 #include "forge/core/Document.h"
 #include "forge/core/Hinge.h"
 #include "forge/core/MeshKernel.h"
+#include "forge/core/Thatch.h"
 
 #include <algorithm>
 #include <cmath>
@@ -758,6 +759,11 @@ const char* title(Hinge h)
     case Hinge::SnapPegs: return "Snap-in pegs (drop in from above)";
     }
     return "";
+}
+
+const char* title(RoofCovering c)
+{
+    return c == RoofCovering::Thatch ? "Thatch" : "Plain (tiles or slates)";
 }
 
 const char* title(FloorMaterial m)
@@ -2783,7 +2789,12 @@ Made make(const BuildingSpec& s, bool quick)
                 return prism({{-cx - X, top}, {-cx + X, top}, {-cx + X, top + e}, {-cx, top + e + X * t}, {-cx - X, top + e}},
                              {0, cy - Y, 0}, {0, 2 * Y, 0}, {-1, 0, 0}, {0, 0, 1});
             };
-            if (s.roof == RoofKind::Gable)
+            if (s.roofCovering == RoofCovering::Thatch) {
+                // Thatch (slice 131): thick, laid in courses, rounded at its eaves and ridge.
+                const Mesh th = thatch::roof(cx, cy, X, Y, top, t, X >= Y, s.roof == RoofKind::Hip, k, sm,
+                                             s.seed, quick);
+                roofs.push_back(meshkernel::fromTriangles(th.positions, th.indices));
+            } else if (s.roof == RoofKind::Gable)
                 roofs.push_back(X >= Y ? gableX() : gableY());  // the ridge along the longer side
             else
                 roofs.push_back(meshkernel::intersected({gableX(), gableY()}));
@@ -2804,18 +2815,25 @@ Made make(const BuildingSpec& s, bool quick)
         const double over = std::max(0.12 * g.R, sm), rise = g.round ? 1.8 * g.R : 1.4 * g.R;
         const auto base = ringOf(0, 0, g.R + over, g.round);
         Mesh cone;
-        for (const auto& p : base)
+        if (s.roofCovering == RoofCovering::Thatch) {
+            const double te = thatch::thickness(k, sm);
+            cone = thatch::cone(g.cx, g.cy, g.walk, g.R + over, std::max(0.5 * rise, rise - te), g.round, k, sm,
+                                s.seed + std::uint32_t(&g - towerGeo.data()), quick);
+        }
+        for (const auto& p : cone.indices.empty() ? base : decltype(base){})
             for (double c : {g.cx + p[0], g.cy + p[1], g.walk})
                 cone.positions.push_back(float(c));
-        for (double c : {g.cx, g.cy, g.walk + rise})
-            cone.positions.push_back(float(c));
-        const auto n = std::uint32_t(base.size());
-        for (std::uint32_t i = 1; i + 1 < n; ++i)
-            for (std::uint32_t v : {0u, i + 1, i})
-                cone.indices.push_back(v);
-        for (std::uint32_t i = 0; i < n; ++i)
-            for (std::uint32_t v : {i, (i + 1) % n, n})
-                cone.indices.push_back(v);
+        if (cone.indices.empty()) {
+            for (double c : {g.cx, g.cy, g.walk + rise})
+                cone.positions.push_back(float(c));
+            const auto n = std::uint32_t(base.size());
+            for (std::uint32_t i = 1; i + 1 < n; ++i)
+                for (std::uint32_t v : {0u, i + 1, i})
+                    cone.indices.push_back(v);
+            for (std::uint32_t i = 0; i < n; ++i)
+                for (std::uint32_t v : {i, (i + 1) % n, n})
+                    cone.indices.push_back(v);
+        }
         if (g.t->hollow) {
             // A hollow tower's roof lifts off (slice 127): it couldn't print over the open inside.
             std::size_t ti = 0;
@@ -2856,7 +2874,7 @@ std::vector<Body> bodies(const BuildingSpec& spec, const Made& made, const std::
     out.push_back(std::move(walls));
     if (!made.roof.indices.empty()) {
         Body roof = hinge::pieceBody(made.roof, name + " roof");
-        roof.colour = 0x6E5A52;
+        roof.colour = s.roofCovering == RoofCovering::Thatch ? 0xC9A45C : 0x6E5A52;
         roof.placement.x += x;
         roof.placement.y += y;
         out.push_back(std::move(roof));

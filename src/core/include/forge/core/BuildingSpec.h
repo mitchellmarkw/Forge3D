@@ -15,6 +15,8 @@ namespace forge {
 // rounded stones of every shape set in wide mortar (a "giraffe" stone house). (Slice 116.)
 enum class WallMaterial { Brick, Stone, Logs, Planks, RoughStone, Fieldstone };
 enum class RoofKind { None, Flat, Gable, Hip };
+// What a sloping roof (and a tower's cone) is covered in (slice 131).
+enum class RoofCovering { Plain, Thatch };
 // Slits (slice 121): an arrow slit, or a cross slit (a cross bar through it); narrow outside,
 // splayed wide inside.
 // A gateway (slice 124): a big passage from the ground, no frame or door; maybe tunnelled
@@ -118,6 +120,7 @@ struct BuildingSpec {
     double pitch = 35.0;     // degrees
     double overhang = 300.0;  // past the walls, all round
     bool roofSeparate = true;  // the roof its own shape (it lifts off)
+    RoofCovering roofCovering = RoofCovering::Plain;
     std::vector<BuildingOpening> openings;
     // Battlements (slice 117): the walls carried up `parapetHeight` past the roof's level as a
     // parapet, notched with crenels `crenelWidth` wide between merlons `merlonWidth` wide (the

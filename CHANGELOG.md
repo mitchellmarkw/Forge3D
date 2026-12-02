@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.138.0 Beta — Slice 131: opens Scenery's fairy houses and thatch (2026-12-01)
+
+- Forge3D opens Scenery 0.20's fairy houses (and their roofs, as their own bodies) and thatched buildings.
+- File format 74 (a "fairy" house; a building's "roofCovering").
+
 ## 0.137.0 Beta — Slice 130: opens Scenery's floors (2026-12-01)
 
 - Forge3D opens Scenery 0.19's buildings with a floor at the foot, and playset floors' infill pieces.

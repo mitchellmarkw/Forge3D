@@ -80,6 +80,8 @@ add_library(forge_core STATIC
     src/Rock.cpp
     src/Terrain.cpp
     src/Tree.cpp
+    src/Thatch.cpp
+    src/FairyHouse.cpp
     src/Boundary.cpp
     src/Reshape.cpp
     src/PrintOrient.cpp

@@ -168,6 +168,19 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
         m_roof->addItem(tr(building::title(r)));
     m_roof->setToolTip(tr("Gable: two slopes, the ridge along the longer side. Hip: four slopes"));
     roofLayout->addWidget(labelled(tr("Roof:"), m_roof));
+    m_covering = new QComboBox;
+    for (RoofCovering c : {RoofCovering::Plain, RoofCovering::Thatch})
+        m_covering->addItem(tr(building::title(c)));
+    m_covering->setToolTip(tr("What the sloping roof, and the towers' cones, are covered in. Thatch: thick, laid in "
+                              "courses, rounded at the eaves and ridge, the straw running down the slope"));
+    m_coveringRow = labelled(tr("Covering:"), m_covering);
+    roofLayout->addWidget(m_coveringRow);
+    connect(m_covering, &QComboBox::currentIndexChanged, this, [this] {
+        if (m_loading)
+            return;
+        readFields();
+        emit changed();
+    });
     m_roofDetails = new QWidget;
     auto* roofForm = new QFormLayout(m_roofDetails);
     roofForm->setContentsMargins(0, 0, 0, 0);
@@ -717,6 +730,11 @@ void BuildingPanel::showParapet()
     for (const auto& t : m_spec.towers)
         any = any || t.top == TowerTop::Battlements;
     m_parapetFields->setVisible(any);
+    // Thatch: for sloping roofs and the towers' cones.
+    bool slopes = m_spec.roof == RoofKind::Gable || m_spec.roof == RoofKind::Hip;
+    for (const auto& t : m_spec.towers)
+        slopes = slopes || t.top == TowerTop::Roof;
+    m_coveringRow->setVisible(slopes);
 }
 
 void BuildingPanel::setNotes(const QStringList& notes)
@@ -751,6 +769,7 @@ void BuildingPanel::load()
     m_pitch->setValue(m_spec.pitch);
     m_overhang->setValue(m_spec.overhang);
     m_roofSeparate->setChecked(m_spec.roofSeparate);
+    m_covering->setCurrentIndex(int(m_spec.roofCovering));
     m_smallest->setValue(m_spec.smallest);
     m_battlements->setChecked(m_spec.battlements);
     m_parapet->setValue(m_spec.parapetHeight);
@@ -788,6 +807,7 @@ void BuildingPanel::readFields()
     m_spec.pitch = m_pitch->value();
     m_spec.overhang = m_overhang->value();
     m_spec.roofSeparate = m_roofSeparate->isChecked();
+    m_spec.roofCovering = RoofCovering(m_covering->currentIndex());
     m_spec.smallest = m_smallest->value();
     m_spec.battlements = m_battlements->isChecked();
     m_spec.parapetHeight = m_parapet->value();
@@ -812,6 +832,7 @@ void BuildingPanel::readFields()
 void BuildingPanel::showMaterial()
 {
     m_playFields->setVisible(m_spec.playset);
+    showParapet();
     m_floorRow->setVisible(m_spec.floor);
     m_floor->setEnabled(!m_spec.solid);
     const WallMaterial m = m_spec.material;

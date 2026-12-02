@@ -400,6 +400,8 @@ json bodyToJson(const Body& b)
                              {"seed", s.seed},
                              {"smallest", s.smallest},
                              {"offset", s.offset}};
+        if (s.roofCovering == RoofCovering::Thatch)
+            j["building"]["roofCovering"] = "thatch";
         if (s.floor) {
             static const char* floors[] = {"planks", "stone", "rough", "fieldstone", "brick", "smooth"};
             j["building"]["floor"] = floors[std::clamp(int(s.floorMaterial), 0, 5)];
@@ -440,6 +442,30 @@ json bodyToJson(const Body& b)
                             {"seed", t.seed},
                             {"smallest", t.smallest},
                             {"offset", t.offset}};
+    }
+    if (b.fairy) {
+        const FairyHouseSpec& f = *b.fairy;
+        static const char* kinds[] = {"stump", "toadstool", "snail", "log", "hill"};
+        static const char* roofs[] = {"none", "thatch", "cap", "shingles"};
+        static const char* shapes[] = {"round", "arched", "crooked"};
+        json openings = json::array();
+        for (const auto& o : f.openings)
+            openings.push_back(json{{"door", o.door},     {"shape", shapes[std::clamp(int(o.shape), 0, 2)]},
+                                    {"angle", o.angle},   {"bottom", o.bottom},
+                                    {"width", o.width},   {"height", o.height},
+                                    {"bars", o.bars}});
+        j["fairy"] = json{{"scale", f.scale},
+                          {"kind", kinds[std::clamp(int(f.kind), 0, 4)]},
+                          {"diameter", f.diameter},
+                          {"height", f.height},
+                          {"roof", roofs[std::clamp(int(f.roof), 0, 3)]},
+                          {"roofSize", {f.roofWidth, f.roofHeight}},
+                          {"roofSeparate", f.roofSeparate},
+                          {"spots", f.spots},
+                          {"openings", openings},
+                          {"seed", f.seed},
+                          {"smallest", f.smallest},
+                          {"offset", f.offset}};
     }
     if (b.boundary) {
         const BoundarySpec& t = *b.boundary;
@@ -973,6 +999,7 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     s.towers.push_back(t);
                 }
             s.playset = bj->value("playset", false);
+            s.roofCovering = bj->value("roofCovering", std::string("plain")) == "thatch" ? RoofCovering::Thatch : RoofCovering::Plain;
             if (const auto fj = bj->find("floor"); fj != bj->end() && fj->is_string()) {
                 const std::string f = fj->get<std::string>();
                 s.floor = true;
@@ -1056,6 +1083,43 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             b.terrain = t;
         } catch (const json::exception&) {
             damaged(where + ": terrain is not readable");
+        }
+    }
+    if (const auto fj = j.find("fairy"); fj != j.end() && fj->is_object()) {
+        try {
+            FairyHouseSpec f;
+            f.scale = fj->value("scale", f.scale);
+            const std::string k = fj->value("kind", std::string("stump"));
+            f.kind = k == "toadstool" ? FairyKind::Toadstool : k == "snail" ? FairyKind::Snail : k == "log" ? FairyKind::Log
+                   : k == "hill" ? FairyKind::Hill : FairyKind::Stump;
+            f.diameter = fj->value("diameter", f.diameter);
+            f.height = fj->value("height", f.height);
+            const std::string r = fj->value("roof", std::string("thatch"));
+            f.roof = r == "none" ? FairyRoof::None : r == "cap" ? FairyRoof::Cap : r == "shingles" ? FairyRoof::Shingles : FairyRoof::Thatch;
+            if (const auto rs = fj->find("roofSize"); rs != fj->end() && rs->is_array() && rs->size() == 2)
+                f.roofWidth = (*rs)[0].get<double>(), f.roofHeight = (*rs)[1].get<double>();
+            f.roofSeparate = fj->value("roofSeparate", f.roofSeparate);
+            f.spots = fj->value("spots", f.spots);
+            if (const auto os = fj->find("openings"); os != fj->end() && os->is_array())
+                for (const auto& oj : *os) {
+                    FairyOpening o;
+                    o.door = oj.value("door", false);
+                    const std::string sh = oj.value("shape", std::string("round"));
+                    o.shape = sh == "arched" ? FairyShape::Arched : sh == "crooked" ? FairyShape::Crooked : FairyShape::Round;
+                    o.angle = oj.value("angle", o.angle);
+                    o.bottom = oj.value("bottom", o.bottom);
+                    o.width = oj.value("width", o.width);
+                    o.height = oj.value("height", o.height);
+                    o.bars = oj.value("bars", o.bars);
+                    f.openings.push_back(o);
+                }
+            f.seed = fj->value("seed", f.seed);
+            f.smallest = fj->value("smallest", f.smallest);
+            if (const auto off = fj->find("offset"); off != fj->end() && off->is_array() && off->size() == 3)
+                f.offset = {(*off)[0].get<double>(), (*off)[1].get<double>(), (*off)[2].get<double>()};
+            b.fairy = f;
+        } catch (const json::exception&) {
+            damaged(where + ": fairy house is not readable");
         }
     }
     if (const auto bj = j.find("boundary"); bj != j.end() && bj->is_object()) {
@@ -2339,6 +2403,7 @@ std::string resultKey(const Document& doc, ObjectId id)
         j.erase("terrain");
         j.erase("tree");
         j.erase("boundary");
+        j.erase("fairy");
         j.erase("cutJoint");    // nor the joint a cut keeps
         if (part == id)
             j.erase("placement");  // nor does moving the whole thing

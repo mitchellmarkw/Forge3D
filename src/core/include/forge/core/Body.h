@@ -5,6 +5,7 @@
 #include "forge/core/RockSpec.h"
 #include "forge/core/TerrainSpec.h"
 #include "forge/core/TreeSpec.h"
+#include "forge/core/FairyHouseSpec.h"
 #include "forge/core/BoundarySpec.h"
 #include "forge/core/Sketch.h"
 
@@ -1005,6 +1006,8 @@ struct Body {
     std::optional<TreeSpec> tree{};
     // Made by Scenery's wall and fence designer (slice 119).
     std::optional<BoundarySpec> boundary{};
+    // Made by Scenery's fairy house designer (slice 131).
+    std::optional<FairyHouseSpec> fairy{};
 
     bool isBoolean() const { return boolean.has_value(); }
     bool isOff() const { return boolean.has_value() && (suppressed || rolledBack); }

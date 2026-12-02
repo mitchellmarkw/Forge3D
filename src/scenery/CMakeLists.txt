@@ -18,7 +18,9 @@ add_executable(Scenery WIN32
     TerrainPanel.h
     TerrainPanel.cpp
     TreePanel.h
+    FairyPanel.h
     TreePanel.cpp
+    FairyPanel.cpp
     BoundaryPanel.h
     BoundaryPanel.cpp
     scenery.qrc

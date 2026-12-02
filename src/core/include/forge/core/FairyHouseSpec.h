@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <vector>
+
+// A fairy or mythical house's description (Forge3D Scenery's fairy house designer, slice
+// 131): kept on the shape it made, so it can be changed and made again. Sizes are real-world
+// millimetres; `scale` turns them into the model's (1:scale).
+namespace forge {
+
+// Stump: a hollowed tree stump, bark and spreading roots. Toadstool: a fat stem for walls,
+// a spotted cap for a roof. Snail: a spiral shell on a snail's foot, the door in the spiral.
+// Log: a hollow log on its side. Hill: a grassy mound with a round door (a gnome's).
+enum class FairyKind { Stump, Toadstool, Snail, Log, Hill };
+// Its roof: none, thatch, a mushroom cap (spotted, or not), or a cone of scalloped shingles.
+enum class FairyRoof { None, Thatch, Cap, Shingles };
+// A door's or window's shape: round, arched (round-topped), or crooked (leaning, peaked).
+enum class FairyShape { Round, Arched, Crooked };
+
+struct FairyOpening {
+    bool door = false;
+    FairyShape shape = FairyShape::Round;
+    double angle = -90.0;   // degrees round the house from +X (anticlockwise seen from above): -90 faces the front
+    double bottom = 900.0;  // its foot's height from the ground
+    double width = 600.0;
+    double height = 600.0;
+    bool bars = true;       // a window's cross bars
+    bool operator==(const FairyOpening&) const = default;
+};
+
+struct FairyHouseSpec {
+    double scale = 35.0;
+    FairyKind kind = FairyKind::Stump;
+    double diameter = 3000.0;  // across its body (a toadstool's stem; a snail's shell)
+    double height = 2800.0;    // its body's height (a log's length)
+    FairyRoof roof = FairyRoof::Thatch;
+    double roofWidth = 3900.0;   // across the roof (the cap)
+    double roofHeight = 1800.0;  // the roof's (cap's) rise
+    bool roofSeparate = true;    // the roof its own shape (it lifts off)
+    bool spots = true;           // a cap's spots
+    std::vector<FairyOpening> openings;
+    std::uint32_t seed = 1;
+    double smallest = 0.4;  // model mm: the finest detail the printer makes
+    std::array<double, 3> offset{0.0, 0.0, 0.0};  // as BuildingSpec::offset
+    bool operator==(const FairyHouseSpec&) const = default;
+};
+
+}  // namespace forge
