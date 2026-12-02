@@ -355,6 +355,353 @@ Mesh capMesh(const FairyHouseSpec& s, double Rc, double Hc, double z0, double se
     });
 }
 
+// ---- A storybook cottage (slice 132) --------------------------------------------------------
+
+using P2 = std::array<double, 2>;
+
+// Its plan (model mm), anticlockwise, and a point inside it that sees all of it.
+std::vector<P2> planOf(const FairyHouseSpec& s, const Geo& g)
+{
+    const double W = 2 * g.R, D = s.depth * g.k;
+    switch (s.plan) {
+    case FairyPlan::Rect: return {{-W / 2, -D / 2}, {W / 2, -D / 2}, {W / 2, D / 2}, {-W / 2, D / 2}};
+    case FairyPlan::L: {
+        const double ww = 0.45 * W, wd = 0.5 * D;
+        return {{-W / 2, -D / 2}, {W / 2 - ww, -D / 2}, {W / 2 - ww, -D / 2 - wd}, {W / 2, -D / 2 - wd}, {W / 2, D / 2}, {-W / 2, D / 2}};
+    }
+    case FairyPlan::Round: {
+        std::vector<P2> p;
+        for (int i = 0; i < 96; ++i)
+            p.push_back({W / 2 * std::cos(2 * kPi * i / 96), W / 2 * std::sin(2 * kPi * i / 96)});
+        return p;
+    }
+    }
+    return {};
+}
+P2 planCentre(const FairyHouseSpec& s, const Geo& g)
+{
+    if (s.plan == FairyPlan::L)
+        return {g.R - 0.45 * g.R, -0.4 * s.depth * g.k};
+    return {0, 0};
+}
+
+// The plan moved out by d (in: negative), its corners mitred.
+std::vector<P2> offsetPlan(const std::vector<P2>& p, double d)
+{
+    const std::size_t n = p.size();
+    std::vector<P2> out;
+    for (std::size_t i = 0; i < n; ++i) {
+        const P2 a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n];
+        const auto nrm = [](P2 u, P2 v) {
+            const double dx = v[0] - u[0], dy = v[1] - u[1], l = std::hypot(dx, dy);
+            return P2{dy / l, -dx / l};
+        };
+        const P2 n1 = nrm(a, b), n2 = nrm(b, c);
+        const double dot = n1[0] * n2[0] + n1[1] * n2[1];
+        const double f = d / std::max(0.2, 1 + dot);
+        out.push_back({b[0] + (n1[0] + n2[0]) * f, b[1] + (n1[1] + n2[1]) * f});
+    }
+    return out;
+}
+
+// A plan's prism from z0 to z1.
+MeshSolid planPrism(const std::vector<P2>& p, double z0, double z1)
+{
+    return prism(p, {0, 0, z0}, {0, 0, z1 - z0}, {1, 0, 0}, {0, 1, 0});
+}
+
+// How a wall finish pushes the wall out at s along its foot (of `perimeter`) and z up it.
+struct Finish {
+    FairyWalls walls;
+    double k, sm, H, perimeter;
+    std::uint32_t seed;
+    double cs, zc, jw, A, ch, bl;
+    int cols;
+    Finish(FairyWalls w, double k_, double sm_, double H_, double P, std::uint32_t seed_)
+        : walls(w), k(k_), sm(sm_), H(H_), perimeter(P), seed(seed_)
+    {
+        cs = std::max(380.0 * k, 6 * sm);
+        zc = 0.72 * cs;
+        jw = std::max(sm, 28.0 * k);
+        cols = std::max(3, int(std::lround(P / cs)));
+        ch = std::max(75.0 * k, 3.2 * sm);
+        bl = std::max(225.0 * k, 2.6 * ch);
+        A = walls == FairyWalls::Fieldstone ? std::max(1.5 * sm, 45.0 * k)
+          : walls == FairyWalls::Brick      ? std::max(0.8 * sm, 22.0 * k)
+                                            : std::max(0.8 * sm, 30.0 * k);
+    }
+    double most() const { return A * 1.3 + 0.03 * H; }
+    double step() const
+    {
+        return walls == FairyWalls::Brick ? std::max(0.3, std::max(12.0 * k, 0.9 * sm)) : walls == FairyWalls::Fieldstone ? std::max(0.35, 0.8 * jw) : 1.0;
+    }
+    double at(double s, double z) const
+    {
+        switch (walls) {
+        case FairyWalls::Stucco: {
+            const double q = std::max(2.0, 0.05 * perimeter);
+            return A * (0.6 + 0.4 * std::sin(s / q * 1.3 + 2 * lathe::hash01(1, seed)) * std::sin(z / q * 1.7 + 1.1) +
+                        0.3 * std::sin(s / q * 3.1 - z / q * 2.3));
+        }
+        case FairyWalls::Fieldstone: {
+            const double cw = perimeter / cols;
+            const int ci0 = int(std::floor(s / cw)), ri0 = int(std::floor(z / zc));
+            double f1 = 1e9, f2 = 1e9;
+            std::uint32_t near = 0;
+            for (int di = -1; di <= 1; ++di)
+                for (int dr = -1; dr <= 1; ++dr) {
+                    const int ci = ((ci0 + di) % cols + cols) % cols, ri = ri0 + dr;
+                    const std::uint32_t id = std::uint32_t(ci * 7919 + (ri + 1000) * 104729);
+                    const double cx = (ci0 + di + 0.15 + 0.7 * lathe::hash01(id, seed)) * cw;
+                    const double cz = (ri + 0.15 + 0.7 * lathe::hash01(id + 1, seed)) * zc;
+                    const double d = std::hypot(std::remainder(s - cx, perimeter), (z - cz) * 1.25);
+                    if (d < f1) {
+                        f2 = f1;
+                        f1 = d;
+                        near = id;
+                    } else if (d < f2) {
+                        f2 = d;
+                    }
+                }
+            return A * std::pow(std::min(1.0, (f2 - f1) / jw), 0.6) * (0.7 + 0.3 * lathe::hash01(near + 2, seed));
+        }
+        case FairyWalls::Brick: {
+            const int row = int(std::floor(z / ch));
+            const double zi = z - row * ch, jb = std::max(12.0 * k, 0.9 * sm);
+            const double sb = s + (row % 2) * bl / 2 + lathe::hash01(std::uint32_t(row + 500), seed) * 0.2 * bl;
+            const int col = int(std::floor(sb / bl));
+            const double si = sb - col * bl;
+            if (zi < jb || si < jb)
+                return 0.0;
+            return A * (0.85 + 0.3 * lathe::hash01(std::uint32_t(row * 997 + col), seed));
+        }
+        }
+        return 0;
+    }
+};
+
+// The cottage's walls, finished: points round the plan's foot, pushed out along their way out by
+// the finish, a bulge in each wall's middle and a lean, ring on ring up to the top.
+Mesh cottageWalls(const FairyHouseSpec& s, const Geo& g, bool quick)
+{
+    const std::vector<P2> plan = planOf(s, g);
+    const std::size_t n = plan.size();
+    double P = 0;
+    for (std::size_t i = 0; i < n; ++i)
+        P += std::hypot(plan[(i + 1) % n][0] - plan[i][0], plan[(i + 1) % n][1] - plan[i][1]);
+    const Finish fin(s.walls, g.k, g.sm, g.H, P, s.seed);
+    double step = quick ? std::max(2.0, P / 120) : fin.step();
+    if (!quick && (P / step) * (g.H / step) > 200000)
+        step = std::sqrt(P * g.H / 200000);
+    // Round the foot: each point with its way out, how far along, which wall and how far along it.
+    struct Foot {
+        P2 p, n;
+        double s, u;
+        int wall;
+    };
+    std::vector<Foot> feet;
+    double s0 = 0;
+    const bool round = s.plan == FairyPlan::Round;
+    for (std::size_t i = 0; i < n; ++i) {
+        const P2 a = plan[i], b = plan[(i + 1) % n];
+        const double len = std::hypot(b[0] - a[0], b[1] - a[1]);
+        const P2 en{(b[1] - a[1]) / len, -(b[0] - a[0]) / len};
+        const int m = round ? 1 : std::max(2, int(std::ceil(len / step)));
+        for (int j = 0; j < m; ++j) {
+            const double f = double(j) / m;
+            P2 nn = en;
+            if (round) {
+                const double l = std::hypot(a[0], a[1]);
+                nn = {a[0] / l, a[1] / l};
+            } else if (j == 0) {  // a corner: between its walls (mitred)
+                const P2 pa = plan[(i + n - 1) % n];
+                const double lp = std::hypot(a[0] - pa[0], a[1] - pa[1]);
+                const P2 pn{(a[1] - pa[1]) / lp, -(a[0] - pa[0]) / lp};
+                const double dot = pn[0] * en[0] + pn[1] * en[1], d = 1 / std::max(0.2, 1 + dot);
+                nn = {(pn[0] + en[0]) * d, (pn[1] + en[1]) * d};
+            }
+            feet.push_back({{a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f}, nn, s0 + len * f, f, int(i)});
+        }
+        s0 += len;
+    }
+    // Round plans need finer: subdivide by step (each segment is short already).
+    const int nz = std::max(2, int(std::ceil(g.H / (quick ? std::max(2.0, g.H / 16) : step))));
+    const double bulge = round ? 0.0 : 0.012 * std::min(2 * g.R, s.depth * g.k);
+    const auto lean = [&](int wall) { return (lathe::hash01(std::uint32_t(300 + wall), s.seed) - 0.5) * 0.035 * g.H; };
+    const P2 c = planCentre(s, g);
+    return lathe::rings(nz + 1, int(feet.size()), [&](int i, int j) -> std::array<double, 3> {
+        const double z = g.H * i / nz;
+        const Foot& f = feet[std::size_t(j)];
+        double d = quick ? 0.4 * fin.A : fin.at(f.s, z);
+        d += bulge * std::sin(kPi * f.u) * std::pow(std::sin(kPi * std::min(z / g.H, 1.0)), 0.7);
+        d += lean(f.wall) * (z / g.H) * (f.u == 0.0 ? 0.5 : 1.0);
+        d += 0.25 * fin.A * std::exp(-z / (0.05 * g.H));  // a little spread at its foot
+        return {f.p[0] + f.n[0] * d, f.p[1] + f.n[1] * d, z};
+    }, {c[0], c[1], 0.0}, {c[0], c[1], g.H});
+}
+
+// An opening's place: where on the wall it goes (at angle a from the middle), facing out.
+struct Place {
+    V3 o, n, t;
+};
+Place placeOf(const FairyHouseSpec& s, const Geo& g, double a)
+{
+    const V3 dir{std::cos(a), std::sin(a), 0};
+    if (s.kind != FairyKind::Cottage)
+        return {{0, 0, 0}, dir, {-dir[1], dir[0], 0}};
+    // Where a ray out from the middle leaves the plan, and that wall's way out.
+    const std::vector<P2> plan = planOf(s, g);
+    const std::size_t n = plan.size();
+    double best = 1e300;
+    P2 nn{dir[0], dir[1]};
+    for (std::size_t i = 0; i < n; ++i) {
+        const P2 p = plan[i], q = plan[(i + 1) % n];
+        const double ex = q[0] - p[0], ey = q[1] - p[1];
+        const double den = dir[0] * ey - dir[1] * ex;
+        if (std::abs(den) < 1e-12)
+            continue;
+        const double t = (p[0] * ey - p[1] * ex) / den, u = (p[0] * dir[1] - p[1] * dir[0]) / den;
+        if (t > 1e-6 && u >= -1e-9 && u <= 1 + 1e-9 && t < best) {
+            best = t;
+            const double l = std::hypot(ex, ey);
+            nn = {ey / l, -ex / l};
+        }
+    }
+    if (best >= 1e299)
+        best = g.R;
+    const V3 at{dir[0] * best, dir[1] * best, 0};
+    const V3 n3{nn[0], nn[1], 0};
+    const double back = 1.5 * g.wall + 2;
+    return {{at[0] - n3[0] * back, at[1] - n3[1] * back, 0}, n3, {-n3[1], n3[0], 0}};
+}
+
+// The roof over a rectangle (its ridge along X if alongX), in the cottage's style: its eaves
+// `droop` below the walls' top (filled under; the walls are cut out of it after).
+Mesh cottageRoofPart(const FairyHouseSpec& s, const Geo& g, double cx, double cy, double X, double Y, double rise,
+                     bool alongX, double droop, bool quick)
+{
+    const double k = g.k, sm = g.sm, top = g.H;
+    const double rw = std::max(260.0 * k, 4.5 * sm), sw = std::max(200.0 * k, 3.5 * sm), A = std::max(0.9 * sm, 45.0 * k);
+    const double tw = std::max(250.0 * k, 4 * sm), tr = std::max(300.0 * k, 5 * sm), te = std::max(200.0 * k, 3 * sm);
+    const double half = alongX ? Y : X, halfAlong = alongX ? X : Y;
+    const auto styled = [&](double across, double along) {
+        const double a = std::abs(across), up = half - a, u = std::clamp(up / half, 0.0, 1.0);
+        switch (s.roof) {
+        case FairyRoof::Swoop: {
+            // Thick at the eave and curling up there, then sweeping up, steepening to the ridge.
+            double z = top + te * std::sqrt(std::clamp(up / te, 0.15, 1.0)) + rise * std::pow(u, 1.5) +
+                       0.05 * rise * std::pow(std::max(0.0, 1 - u / 0.08), 2);
+            if (!quick) {
+                const int row = int(std::floor(up / rw));
+                const int col = int(std::floor(along / sw + row * 0.5));
+                const std::uint32_t id = std::uint32_t(row * 7919 + col + 100000);
+                const double f = up / rw - row + 0.25 * lathe::hash01(id, s.seed);
+                z += A * (1 - (f - std::floor(f))) * (0.6 + 0.4 * lathe::hash01(id + 7, s.seed));
+            }
+            return z;
+        }
+        case FairyRoof::Wavy: {
+            double z = top - 0.6 * droop + (rise + 0.6 * droop) * u - 0.08 * rise * std::cos(kPi * along / halfAlong) * u;
+            z += te * std::sqrt(std::clamp(up / te, 0.15, 1.0));
+            z += 0.05 * rise * std::sin(2 * kPi * along / (0.8 * halfAlong)) * std::max(0.0, 1 - u / 0.25);
+            z -= 0.1 * rise * std::pow(std::abs(along) / halfAlong, 6);
+            if (!quick)
+                z += A * std::abs(std::sin(kPi * along / tw)) + 0.5 * A * (1 - (up / tr - std::floor(up / tr)));
+            return z;
+        }
+        case FairyRoof::Moss: {
+            // Squarish (it covers the corners), falling to its eaves at its edge.
+            const double r = std::pow(std::pow(std::abs(along) / halfAlong, 4.0) + std::pow(a / half, 4.0), 1 / 4.0);
+            double z = top - droop + (rise + droop) * std::pow(std::max(0.0, 1 - r * r), 0.45);
+            const double q = std::max(2.0, 0.12 * halfAlong);
+            z += 0.05 * rise * std::sin(along / q + 1.3) * std::sin(across / q * 1.4 + 0.7);
+            if (!quick)
+                z += 0.5 * sm * std::sin(along / q * 9.7) * std::sin(across / q * 11.3 + 0.3);
+            return z;
+        }
+        default: return top;
+        }
+    };
+    const auto h = [&](double x, double y) {
+        const double across = alongX ? y - cy : x - cx, along = alongX ? x - cx : y - cy;
+        double z = styled(across, along);
+        if (s.roof == FairyRoof::Swoop) {
+            // Its ends rolled down the same way (the ridge's ends hipped and curling).
+            // (`up` measured in from the end: past `half` in, the end no longer lowers it.)
+            const double upEnd = halfAlong - std::abs(along);
+            if (upEnd < half)
+                z = std::min(z, styled(half - upEnd, across));
+        }
+        return z;
+    };
+    const double cell = quick ? 2.0 : std::max(0.4, std::min({rw, tw}) / 4);
+    const int nx = std::clamp(int(2 * X / cell), 4, 600), ny = std::clamp(int(2 * Y / cell), 4, 600);
+    return lathe::heightField(cx - X, cy - Y, cx + X, cy + Y, nx, ny, top - droop, h);
+}
+
+// The turret (front left), the posts' places, the chimney's.
+struct Extras {
+    P2 turret{};
+    double rt = 0, ht = 0;
+    std::vector<P2> posts;
+    P2 chimney{};
+    double cw = 0;
+};
+Extras extrasOf(const FairyHouseSpec& s, const Geo& g)
+{
+    Extras e;
+    const std::vector<P2> plan = planOf(s, g);
+    const double W = 2 * g.R, D = s.plan == FairyPlan::Round ? W : s.depth * g.k;
+    e.rt = std::max(0.2 * std::min(W, D), 4 * g.wall);
+    e.ht = 1.6 * g.H;
+    e.turret = s.plan == FairyPlan::Round ? P2{g.R * std::cos(-0.75 * kPi), g.R * std::sin(-0.75 * kPi)} : P2{-W / 2, -D / 2};
+    if (s.plan != FairyPlan::Round)
+        for (std::size_t i = 0; i < plan.size(); ++i) {
+            const P2 a = plan[(i + plan.size() - 1) % plan.size()], b = plan[i], c = plan[(i + 1) % plan.size()];
+            const double cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+            if (cross > 0 && !(s.turret && std::hypot(b[0] - e.turret[0], b[1] - e.turret[1]) < 1e-6))
+                e.posts.push_back(b);  // convex corners
+        }
+    e.cw = std::max(550.0 * g.k, 7 * g.sm);
+    e.chimney = s.plan == FairyPlan::Round ? P2{g.R * std::cos(0.35), g.R * std::sin(0.35)} : P2{W / 2, 0.18 * D};
+    return e;
+}
+
+MeshSolid chimneyOf(const FairyHouseSpec& s, const Geo& g, const Extras& e, double topZ, bool quick)
+{
+    const double bh = std::max(220.0 * g.k, 4 * g.sm);
+    std::vector<MeshSolid> blocks;
+    const int nb = int(std::ceil(topZ / bh));
+    double lx = 0, ly = 0;
+    const double way = (lathe::hash01(900, s.seed) - 0.5) * 2;
+    for (int i = 0; i < nb; ++i) {
+        const double z0 = i * bh, z1 = std::min(topZ, z0 + bh * 1.02);
+        if (i > nb / 2) {  // leaning, higher up
+            lx += 0.025 * e.cw * way;
+            ly += 0.015 * e.cw;
+        }
+        const std::uint32_t id = std::uint32_t(950 + i);
+        const double sx = e.cw * (0.92 + 0.16 * lathe::hash01(id, s.seed)), sy = e.cw * (0.92 + 0.16 * lathe::hash01(id + 50, s.seed));
+        const double jx = quick ? 0 : (lathe::hash01(id + 100, s.seed) - 0.5) * 0.08 * e.cw, jy = quick ? 0 : (lathe::hash01(id + 150, s.seed) - 0.5) * 0.08 * e.cw;
+        const double cx = e.chimney[0] + lx + jx, cy = e.chimney[1] + ly + jy;
+        blocks.push_back(box({cx - sx / 2, cy - sy / 2, z0}, {cx + sx / 2, cy + sy / 2, z1}));
+    }
+    // A pot on top.
+    const double pr = 0.22 * e.cw, ph = 0.7 * bh;
+    blocks.push_back(solid(lathe::turned(4, 24, [&](int i, double) -> std::array<double, 2> {
+        static const double rs[] = {0.3, 1, 0.85, 0.3};
+        return {pr * rs[i], i < 2 ? topZ - 0.1 : topZ + ph};
+    }, e.chimney[0] + lx, e.chimney[1] + ly)));
+    return meshkernel::merged(blocks);
+}
+
+// How far a cottage's finish (and its walls' lean and bulge) stands out of its plan.
+double cottageMost(const FairyHouseSpec& s, const Geo& g)
+{
+    const Finish f(s.walls, g.k, g.sm, g.H, 1.0, s.seed);
+    return f.most() + 0.012 * std::min(2 * g.R, s.depth * g.k) + 0.3;
+}
+
 // The house's body grown by d (model mm), and its inside. Cached: openings need several.
 struct Bodies {
     const FairyHouseSpec& s;
@@ -382,6 +729,10 @@ struct Bodies {
             m = meshkernel::merged(ps);
             break;
         }
+        case FairyKind::Cottage:
+            // Plain (the finish only ever stands out of it): out past the finish, or in.
+            m = planPrism(offsetPlan(planOf(s, g), d > 0 ? d + cottageMost(s, g) : d), 0.0, g.H);
+            break;
         }
         grown[key] = m;
         return m;
@@ -422,6 +773,8 @@ struct Bodies {
                 return {ri * std::pow(std::cos(phi), 0.8), g.fl + std::max(0.0, (hi - g.fl)) * std::sin(phi)};
             }));
         }
+        case FairyKind::Cottage:
+            return planPrism(offsetPlan(planOf(s, g), -w), floorLevel(s) * g.k, g.H + 1);
         case FairyKind::Snail: {
             std::vector<MeshSolid> ps;
             for (const Mesh& p : shellPieces(s, g, -w, snailZc, quick, true))
@@ -473,11 +826,12 @@ std::vector<std::array<double, 2>> outlineOf(FairyShape shape, double w, double 
     return p;
 }
 
-// The prism of an outline run out from the house's middle at angle a.
-MeshSolid radial(const std::vector<std::array<double, 2>>& outline, double a, double from, double to)
+// The prism of an outline run out from an opening's place, `from` to `to` along its way out.
+MeshSolid along(const std::vector<std::array<double, 2>>& outline, const Place& pl, double from, double to)
 {
-    const V3 n{std::cos(a), std::sin(a), 0}, t{-std::sin(a), std::cos(a), 0};
-    return prism(outline, {n[0] * from, n[1] * from, 0}, {n[0] * (to - from), n[1] * (to - from), 0}, t, {0, 0, 1});
+    const V3& n = pl.n;
+    return prism(outline, {pl.o[0] + n[0] * from, pl.o[1] + n[1] * from, 0}, {n[0] * (to - from), n[1] * (to - from), 0},
+                 pl.t, {0, 0, 1});
 }
 
 FairyOpening keptIn(const FairyHouseSpec& s, FairyOpening o)
@@ -500,6 +854,7 @@ const char* title(FairyKind k)
     case FairyKind::Snail: return "Snail-shell house";
     case FairyKind::Log: return "Hollow-log house";
     case FairyKind::Hill: return "Hill house (a gnome's)";
+    case FairyKind::Cottage: return "Storybook cottage";
     }
     return "";
 }
@@ -511,6 +866,9 @@ const char* title(FairyRoof r)
     case FairyRoof::Thatch: return "Thatch";
     case FairyRoof::Cap: return "Mushroom cap";
     case FairyRoof::Shingles: return "Shingles (scalloped)";
+    case FairyRoof::Swoop: return "Swooping shingles";
+    case FairyRoof::Wavy: return "Wavy tiles";
+    case FairyRoof::Moss: return "Mossy mound";
     }
     return "";
 }
@@ -530,6 +888,7 @@ std::vector<FairyRoof> roofsFor(FairyKind k)
     switch (k) {
     case FairyKind::Stump: return {FairyRoof::None, FairyRoof::Thatch, FairyRoof::Cap, FairyRoof::Shingles};
     case FairyKind::Toadstool: return {FairyRoof::Cap, FairyRoof::Thatch, FairyRoof::Shingles};
+    case FairyKind::Cottage: return {FairyRoof::Swoop, FairyRoof::Wavy, FairyRoof::Moss, FairyRoof::Thatch};
     default: return {FairyRoof::None};
     }
 }
@@ -540,6 +899,7 @@ double floorLevel(const FairyHouseSpec& s)
     switch (s.kind) {
     case FairyKind::Snail: return 0.65 * 0.55 * g.R / g.k;
     case FairyKind::Log: return std::max(g.wall, 0.8 * g.R - 0.6 * (g.R - g.wall)) / g.k;
+    case FairyKind::Cottage: return s.steps ? 340.0 : g.fl / g.k;  // two steps up
     default: return g.fl / g.k;
     }
 }
@@ -561,6 +921,17 @@ FairyHouseSpec defaults(FairyKind k, const FairyHouseSpec& from)
     case FairyKind::Snail: s.diameter = 3200, s.height = 3200, s.roof = FairyRoof::None; break;
     case FairyKind::Log: s.diameter = 2600, s.height = 5000, s.roof = FairyRoof::None; break;
     case FairyKind::Hill: s.diameter = 5000, s.height = 2400, s.roof = FairyRoof::None; break;
+    case FairyKind::Cottage:
+        s.diameter = 5000, s.depth = 3600, s.height = 2600, s.roof = FairyRoof::Swoop, s.roofHeight = 3000, s.overhang = 500;
+        s.roofWidth = 6000;
+        s.plan = from.kind == FairyKind::Cottage ? from.plan : FairyPlan::Rect;
+        s.walls = from.kind == FairyKind::Cottage ? from.walls : FairyWalls::Stucco;
+        s.posts = from.kind == FairyKind::Cottage ? from.posts : true;
+        s.chimney = true, s.steps = true, s.turret = from.kind == FairyKind::Cottage && from.turret;
+        s.shutters = from.kind == FairyKind::Cottage && from.shutters;
+        if (s.plan == FairyPlan::Round)
+            s.depth = s.diameter;
+        break;
     }
     FairyOpening door;
     door.door = true;
@@ -572,9 +943,11 @@ FairyHouseSpec defaults(FairyKind k, const FairyHouseSpec& from)
         door.width = door.height = std::min(door.height, 1300.0);
     door.bottom = floorLevel(s);
     FairyOpening window;
-    window.angle = k == FairyKind::Log ? -60 : -30;
+    window.angle = k == FairyKind::Log ? -60 : k == FairyKind::Cottage ? -50 : -30;
     window.width = window.height = 650;
-    window.bottom = k == FairyKind::Hill ? 900 : k == FairyKind::Log ? floorLevel(s) + 600 : 1200;
+    window.bottom = k == FairyKind::Hill ? 900 : k == FairyKind::Log ? floorLevel(s) + 600 : k == FairyKind::Cottage ? 1100 : 1200;
+    if (k == FairyKind::Cottage)
+        window.shape = FairyShape::Crooked, window.width = 800, window.height = 900;
     if (k == FairyKind::Snail) {
         // Its door round, on the biggest turn's side, as big as that turn allows.
         const Geo g = geoOf(s);
@@ -597,6 +970,8 @@ void check(const FairyHouseSpec& s)
         throw std::invalid_argument("The house must be between 300 mm and 100 m across.");
     if (!(s.height >= 300 && s.height <= 100000))
         throw std::invalid_argument("The house must be between 300 mm and 100 m high (a log: long).");
+    if (s.kind == FairyKind::Cottage && s.plan != FairyPlan::Round && !(s.depth >= 600 && s.depth <= 100000))
+        throw std::invalid_argument("The cottage must be between 600 mm and 100 m deep.");
     if (s.roof != FairyRoof::None && !(s.roofWidth > 0 && s.roofHeight > 0))
         throw std::invalid_argument("The roof needs a width and a height.");
     const Geo g = geoOf(s);
@@ -617,9 +992,47 @@ Made make(const FairyHouseSpec& spec, bool quick)
         bodies.snailZc = sb.zc;
         bodies.footTop = sb.footTop;
     }
-    MeshSolid house = bodies.at(0.0);
+    MeshSolid house = s.kind == FairyKind::Cottage ? solid(cottageWalls(s, g, quick)) : bodies.at(0.0);
     if (s.kind == FairyKind::Snail)
         house = meshkernel::merged({house, bodies.foot});
+    const Extras ex = s.kind == FairyKind::Cottage ? extrasOf(s, g) : Extras{};
+    if (s.kind == FairyKind::Cottage) {
+        std::vector<MeshSolid> parts{house};
+        if (s.turret) {
+            // A round tower at its front left, finished as the walls, standing taller.
+            const Finish fin(s.walls, g.k, g.sm, ex.ht, 2 * kPi * ex.rt, s.seed + 5);
+            const int nz = quick ? 12 : std::max(8, int(ex.ht / std::max(0.5, fin.step() * 1.5)));
+            const int around = quick ? 40 : std::clamp(int(2 * kPi * ex.rt / std::max(0.35, fin.step())), 48, 900);
+            parts.push_back(solid(lathe::turned(nz + 3, around, [&](int i, double a) -> std::array<double, 2> {
+                if (i == 0)
+                    return {0.3 * ex.rt, 0.0};
+                if (i == nz + 2)
+                    return {0.3 * ex.rt, ex.ht};
+                const double z = ex.ht * (i - 1) / nz;
+                return {ex.rt + (quick ? 0.4 * fin.A : fin.at(a * ex.rt, z)) + 0.25 * fin.A * std::exp(-z / (0.05 * ex.ht)), z};
+            }, ex.turret[0], ex.turret[1])));
+        }
+        if (s.posts) {
+            // Rough timber posts at its corners, splaying at their feet, bark up them.
+            const double rp = std::max(140.0 * g.k, 2.5 * g.sm);
+            for (std::size_t i = 0; i < ex.posts.size(); ++i) {
+                const P2 c = ex.posts[i];
+                const int furrows = 10 + int(lathe::hash01(std::uint32_t(700 + i), s.seed) * 6);
+                parts.push_back(solid(lathe::turned(quick ? 8 : 30, quick ? 16 : 64, [&](int r, double a) -> std::array<double, 2> {
+                    const int last = quick ? 7 : 29;
+                    if (r == 0)
+                        return {0.3 * rp, 0.0};
+                    if (r == last)
+                        return {0.3 * rp, g.H};
+                    const double z = g.H * (r - 1) / (last - 2);
+                    const double bark = quick ? 0.0 : 0.12 * rp * std::abs(std::sin(furrows * a / 2 + 0.5 * std::sin(z / rp)));
+                    return {rp * (1 + 0.6 * std::exp(-z / (0.08 * g.H))) + bark, std::min(z, g.H)};
+                }, c[0], c[1])));
+            }
+        }
+        if (parts.size() > 1)
+            house = meshkernel::merged(parts);
+    }
     const MeshSolid inside = bodies.inside();
     if (meshkernel::volume(inside) > 0)
         house = meshkernel::subtracted(house, {inside});
@@ -634,10 +1047,11 @@ Made make(const FairyHouseSpec& spec, bool quick)
     for (const FairyOpening& raw : s.openings) {
         const FairyOpening o = keptIn(s, raw);
         const double a = o.angle * kPi / 180, w = o.width * k, b = o.bottom * k, h = o.height * k;
+        const Place pl = placeOf(s, g, a);
         const auto shape = outlineOf(o.shape, w, b, h);
         const auto grownShape = outlineOf(o.shape, w + 2 * fw, o.door ? b : b - fw, o.door ? h + fw : h + 2 * fw);
-        const MeshSolid hole = radial(shape, a, 0.0, far);
-        MeshSolid ring = meshkernel::subtracted(radial(grownShape, a, 0.0, far), {radial(shape, a, -1.0, far + 1)});
+        const MeshSolid hole = along(shape, pl, 0.0, far);
+        MeshSolid ring = meshkernel::subtracted(along(grownShape, pl, 0.0, far), {along(shape, pl, -1.0, far + 1)});
         ring = meshkernel::intersected({ring, bodies.at(proud)});
         if (meshkernel::volume(inside) > 0)
             ring = meshkernel::subtracted(ring, {inside});
@@ -655,9 +1069,9 @@ Made make(const FairyHouseSpec& spec, bool quick)
                 const double du = std::cos(ang), dv = std::sin(ang), L = w + h;
                 // Anticlockwise: its right side out, then back along its left.
                 const double nu = -dv * gw / 2, nv = du * gw / 2;
-                gaps.push_back(radial({{cu - nu, cv - nv}, {cu - nu + L * du, cv - nv + L * dv},
+                gaps.push_back(along({{cu - nu, cv - nv}, {cu - nu + L * du, cv - nv + L * dv},
                                        {cu + nu + L * du, cv + nv + L * dv}, {cu + nu, cv + nv}},
-                                      a, 0.0, far));
+                                      pl, 0.0, far));
                 (void)n;
             }
             if (!gaps.empty())
@@ -669,13 +1083,13 @@ Made make(const FairyHouseSpec& spec, bool quick)
             return meshkernel::subtracted(bodies.at(d0), {bodies.at(d1)});
         }(-inset, -inset - (o.door ? leaf : bar));
         if (o.door) {
-            MeshSolid door = meshkernel::intersected({radial(shape, a, 0.0, far), shell});
+            MeshSolid door = meshkernel::intersected({along(shape, pl, 0.0, far), shell});
             // Planks: grooves up it.
             std::vector<MeshSolid> grooves;
             const double pw = std::max(180.0 * k, 4 * sm), gw = std::max(15.0 * k, sm);
             for (double u = -w / 2 + pw; u < w / 2 - pw / 3; u += pw)
-                grooves.push_back(radial({{u - gw / 2, b - 1}, {u + gw / 2, b - 1}, {u + gw / 2, b + h + 1}, {u - gw / 2, b + h + 1}},
-                                         a, 0.0, far));
+                grooves.push_back(along({{u - gw / 2, b - 1}, {u + gw / 2, b - 1}, {u + gw / 2, b + h + 1}, {u - gw / 2, b + h + 1}},
+                                         pl, 0.0, far));
             if (!grooves.empty())
                 door = meshkernel::subtracted(
                     door, {meshkernel::intersected({meshkernel::merged(grooves),
@@ -686,14 +1100,52 @@ Made make(const FairyHouseSpec& spec, bool quick)
             for (int i = 0; i < 12; ++i)
                 knob.push_back({0.3 * w + kr * std::cos(2 * kPi * i / 12), b + 0.45 * h + kr * std::sin(2 * kPi * i / 12)});
             door = meshkernel::merged(
-                {door, meshkernel::intersected({radial(knob, a, 0.0, far),
+                {door, meshkernel::intersected({along(knob, pl, 0.0, far),
                                                 meshkernel::subtracted(bodies.at(-inset + std::max(2 * kr, 2 * sm)), {bodies.at(-inset - 0.5 * leaf)})})});
             fittings.push_back(door);
         } else if (o.bars) {
             const double cv = b + h / 2;
-            const MeshSolid bars = meshkernel::merged({radial({{-bar / 2, b - 1}, {bar / 2, b - 1}, {bar / 2, b + h + 1}, {-bar / 2, b + h + 1}}, a, 0.0, far),
-                                                       radial({{-w, cv - bar / 2}, {w, cv - bar / 2}, {w, cv + bar / 2}, {-w, cv + bar / 2}}, a, 0.0, far)});
-            fittings.push_back(meshkernel::intersected({bars, radial(shape, a, 0.0, far), shell}));
+            const MeshSolid bars = meshkernel::merged({along({{-bar / 2, b - 1}, {bar / 2, b - 1}, {bar / 2, b + h + 1}, {-bar / 2, b + h + 1}}, pl, 0.0, far),
+                                                       along({{-w, cv - bar / 2}, {w, cv - bar / 2}, {w, cv + bar / 2}, {-w, cv + bar / 2}}, pl, 0.0, far)});
+            fittings.push_back(meshkernel::intersected({bars, along(shape, pl, 0.0, far), shell}));
+        }
+        if (!o.door && s.shutters && s.kind == FairyKind::Cottage) {
+            // Shutters either side (planked), standing a little proud; a window box under it.
+            const double sw2 = 0.5 * w, st = std::max(50.0 * k, 1.2 * sm), gap = fw + 0.3;
+            const double bottom = b + 0.05 * h, topV = b + 0.95 * h;
+            const MeshSolid face = meshkernel::subtracted(bodies.at(proud + st), {bodies.at(-g.wall * 0.5)});
+            for (double side : {-1.0, 1.0}) {
+                const double u0 = side < 0 ? -w / 2 - gap - sw2 : w / 2 + gap, u1 = u0 + sw2;
+                MeshSolid sh = meshkernel::intersected({along({{u0, bottom}, {u1, bottom}, {u1, topV}, {u0, topV}}, pl, 0.0, far), face});
+                const double gw = std::max(15.0 * k, sm);
+                std::vector<MeshSolid> boards;
+                for (double u = u0 + sw2 / 3; u < u1 - 1e-6; u += sw2 / 3)
+                    boards.push_back(along({{u - gw / 2, bottom - 1}, {u + gw / 2, bottom - 1}, {u + gw / 2, topV + 1}, {u - gw / 2, topV + 1}}, pl, 0.0, far));
+                sh = meshkernel::subtracted(sh, {meshkernel::intersected({meshkernel::merged(boards),
+                                                                          meshkernel::subtracted(bodies.at(proud + st + 0.01), {bodies.at(proud + st * 0.4)})})});
+                fittings.push_back(sh);
+            }
+            const double bd = std::max(0.25 * w, 4 * sm), bh2 = std::max(0.22 * h, 4 * sm), bu = w / 2 + fw;
+            const double bv1 = b - fw - 0.2, bv0 = bv1 - bh2;
+            if (bv0 > 0.5) {
+                const MeshSolid boxSolid = meshkernel::intersected(
+                    {along({{-bu, bv0}, {bu, bv0}, {bu, bv1}, {-bu, bv1}}, pl, 0.0, far),
+                     meshkernel::subtracted(bodies.at(bd), {bodies.at(-g.wall * 0.5)})});
+                fittings.push_back(boxSolid);
+                // Flowers: knobs along its top.
+                if (!quick) {
+                    const double out = 1.5 * g.wall + 2 + cottageMost(s, g) + bd * 0.5;
+                    const V3 base{pl.o[0] + pl.n[0] * out, pl.o[1] + pl.n[1] * out, bv1};
+                    const double fr = std::max(1.2 * sm, 0.07 * w);
+                    for (double u = -bu + fr; u <= bu - fr + 1e-6; u += 1.7 * fr) {
+                        const double x = base[0] + pl.t[0] * u, y = base[1] + pl.t[1] * u;
+                        fittings.push_back(solid(lathe::turned(6, 16, [&](int i, double) -> std::array<double, 2> {
+                            const double phi = -kPi / 2 + kPi * (i + 0.5) / 6;
+                            return {fr * std::cos(phi), bv1 + fr * 0.6 + fr * std::sin(phi)};
+                        }, x, y)));
+                    }
+                }
+            }
         }
     }
     if (!frames.empty())
@@ -702,6 +1154,121 @@ Made make(const FairyHouseSpec& spec, bool quick)
         house = meshkernel::subtracted(house, {meshkernel::merged(holes)});
     if (!fittings.empty())
         house = meshkernel::merged({house, meshkernel::merged(fittings)});
+
+    // A cottage's chimney, steps and roof.
+    if (s.kind == FairyKind::Cottage) {
+        const double rise = s.roofHeight * k, o = s.overhang * k;
+        // (Only the mossy mound comes down over the walls' tops; its sides are steep enough to stay whole.)
+        const double droop = s.roof == FairyRoof::Moss && s.plan != FairyPlan::Round ? 0.28 * g.H : 0.0;
+        std::vector<MeshSolid> extra;
+        if (s.chimney)
+            extra.push_back(chimneyOf(s, g, ex, g.H + 0.8 * rise + 0.15 * g.H, quick));
+        // Curved stone steps up to its first door, wider at the foot.
+        if (s.steps)
+            for (const FairyOpening& raw : s.openings) {
+                if (!raw.door)
+                    continue;
+                const FairyOpening d = keptIn(s, raw);
+                const Place pl = placeOf(s, g, d.angle * kPi / 180);
+                const V3 at{pl.o[0] + pl.n[0] * (1.5 * g.wall + 2), pl.o[1] + pl.n[1] * (1.5 * g.wall + 2), 0};
+                const double sh = d.bottom * k / 2, tread = std::max(250.0 * k, 5 * sm);
+                for (int i = 0; i < 2; ++i) {
+                    const double r = 0.5 * d.width * k + fw + (1 - i) * tread + 0.4 * tread;
+                    std::vector<std::array<double, 2>> p;
+                    for (int j = 0; j <= 24; ++j) {  // in front, a half round
+                        const double t = kPi * j / 24;
+                        p.push_back({at[0] + pl.t[0] * r * std::cos(t) + pl.n[0] * r * 0.75 * std::sin(t),
+                                     at[1] + pl.t[1] * r * std::cos(t) + pl.n[1] * r * 0.75 * std::sin(t)});
+                    }
+                    p.push_back({at[0] - pl.t[0] * r - pl.n[0] * g.wall, at[1] - pl.t[1] * r - pl.n[1] * g.wall});
+                    p.push_back({at[0] + pl.t[0] * r - pl.n[0] * g.wall, at[1] + pl.t[1] * r - pl.n[1] * g.wall});
+                    double area = 0;
+                    for (std::size_t q = 0; q < p.size(); ++q)
+                        area += p[q][0] * p[(q + 1) % p.size()][1] - p[(q + 1) % p.size()][0] * p[q][1];
+                    if (area < 0)
+                        std::reverse(p.begin(), p.end());
+                    extra.push_back(planPrism(p, 0.0, (i + 1) * sh));
+                }
+                break;
+            }
+        if (!extra.empty())
+            house = meshkernel::merged({house, meshkernel::merged(extra)});
+
+        // The roof: over each part of its plan; the walls cut out from under its drooping eaves.
+        std::vector<MeshSolid> roofs;
+        const double W = 2 * g.R, D = s.depth * k;
+        if (s.plan == FairyPlan::Round) {
+            const double Rr = g.R + o;
+            Mesh m;
+            if (s.roof == FairyRoof::Thatch)
+                m = thatch::cone(0, 0, g.H, Rr, rise, true, k, sm, s.seed, quick);
+            else if (s.roof == FairyRoof::Moss)
+                m = lathe::turned(quick ? 14 : 48, quick ? 48 : 200, [&](int i, double a) -> std::array<double, 2> {
+                    const int last = quick ? 13 : 47;
+                    if (i == 0)
+                        return {0.3 * Rr, g.H};
+                    const double phi = kPi / 2 * (i - 1) / (last - 1) * 0.98;
+                    const double lump = 0.05 * rise * std::sin(5 * a + 3 * phi) + (quick ? 0.0 : 0.5 * sm * std::sin(41 * a + 23 * phi));
+                    return {(Rr + lump) * std::cos(phi), g.H + (rise + lump) * std::sin(phi)};
+                });
+            else
+                m = thatch::shingleCone(0, 0, g.H, Rr, rise, true, k, sm, s.seed, quick);
+            roofs.push_back(solid(m));
+        } else {
+            const auto part = [&](double cx, double cy, double X, double Y, bool alongX, double r) {
+                if (s.roof == FairyRoof::Thatch) {
+                    const double half = alongX ? Y : X;
+                    const Mesh m = thatch::roof(cx, cy, X, Y, g.H, r / half, alongX, true, k, sm, s.seed, quick);
+                    roofs.push_back(solid(m));
+                } else {
+                    roofs.push_back(solid(cottageRoofPart(s, g, cx, cy, X, Y, r, alongX, droop, quick)));
+                }
+            };
+            const bool alongX = W >= D;
+            part(0, 0, W / 2 + o, D / 2 + o, alongX, rise);
+            if (s.plan == FairyPlan::L) {
+                const double ww = 0.45 * W, wd = 0.5 * D, y0 = -D / 2 - wd - o, y1 = 0.0;
+                const double X = ww / 2 + o, slope = rise / (alongX ? D / 2 + o : W / 2 + o);
+                part(W / 2 - ww / 2, (y0 + y1) / 2, X, (y1 - y0) / 2, false, slope * X);
+            }
+        }
+        MeshSolid roof = roofs.size() == 1 ? roofs[0] : meshkernel::merged(roofs);
+        std::vector<MeshSolid> clear;
+        if (droop > 0) {
+            // Clear of the walls and all that stands out of them under its eaves (frames, shutters,
+            // window boxes, posts), with a little room.
+            clear.push_back(planPrism(offsetPlan(planOf(s, g), cottageMost(s, g) + proud + 0.3), g.H - droop - 1, g.H));
+            clear.push_back(meshkernel::intersected({house, box({-1e4, -1e4, g.H - droop - 2}, {1e4, 1e4, g.H})}));
+            if (s.posts) {
+                const double rp = std::max(140.0 * g.k, 2.5 * g.sm) * 1.25 + 0.3;
+                for (const P2& c : ex.posts)
+                    clear.push_back(box({c[0] - rp, c[1] - rp, g.H - droop - 2}, {c[0] + rp, c[1] + rp, g.H + 0.01}));
+            }
+        }
+        if (s.chimney) {
+            const double c = 0.65 * ex.cw + 0.03 * ex.cw * 12 + 0.4;
+            clear.push_back(box({ex.chimney[0] - c, ex.chimney[1] - c, g.H - droop - 2}, {ex.chimney[0] + c, ex.chimney[1] + c, g.H + rise * 3 + g.H}));
+        }
+        if (s.turret)
+            clear.push_back(solid(lathe::turned(4, 64, [&](int i, double) -> std::array<double, 2> {
+                static const double rs[] = {0.3, 1, 1, 0.3};
+                return {(ex.rt + cottageMost(s, g) + 0.3) * rs[i], i < 2 ? g.H - droop - 2 : ex.ht + 1};
+            }, ex.turret[0], ex.turret[1])));
+        if (!clear.empty())
+            roof = meshkernel::subtracted(roof, {meshkernel::merged(clear)});
+        // The turret's own pointed roof, part of it.
+        if (s.turret) {
+            const double tr = ex.rt + 0.6 * o, trise = std::max(2.4 * ex.rt, 0.6 * rise);
+            const Mesh tm = s.roof == FairyRoof::Thatch ? thatch::cone(ex.turret[0], ex.turret[1], ex.ht, tr, trise, true, k, sm, s.seed, quick)
+                                                       : thatch::shingleCone(ex.turret[0], ex.turret[1], ex.ht, tr, trise, true, k, sm, s.seed, quick);
+            house = meshkernel::merged({house, solid(tm)});
+        }
+        if (s.roofSeparate)
+            made.pieces.push_back({"roof", meshOf(roof)});
+        else
+            house = meshkernel::merged({house, roof});
+    }
+
 
     // A stump's top, if it's bare, and a log's ends: rings of growth, engraved.
     const double gd = std::max(sm, 25.0 * k), gw = std::max(sm, 20.0 * k);
@@ -817,9 +1384,18 @@ FairyOpening openingAt(const FairyHouseSpec& s, bool door, const Spot& spot)
 std::optional<std::size_t> pickedOpening(const FairyHouseSpec& s, const Spot& spot)
 {
     const double R = s.diameter / 2;
+    const Geo g = geoOf(s);
+    // How far apart round the walls two angles' places are (real mm).
+    const auto apart = [&](double a0, double a1) {
+        if (s.kind != FairyKind::Cottage)
+            return std::abs(std::remainder((a0 - a1) * kPi / 180, 2 * kPi)) * R;
+        const Place p0 = placeOf(s, g, a0 * kPi / 180), p1 = placeOf(s, g, a1 * kPi / 180);
+        const double back = 1.5 * g.wall + 2;  // (as placeOf sets it back)
+        return std::hypot(p0.o[0] + p0.n[0] * back - p1.o[0] - p1.n[0] * back, p0.o[1] + p0.n[1] * back - p1.o[1] - p1.n[1] * back) / g.k;
+    };
     for (std::size_t i = s.openings.size(); i-- > 0;) {
         const FairyOpening o = keptIn(s, s.openings[i]);
-        const double da = std::abs(std::remainder((spot.angle - o.angle) * kPi / 180, 2 * kPi)) * R;
+        const double da = apart(spot.angle, o.angle);
         if (da <= o.width / 2 + 100 && spot.up >= o.bottom - 100 && spot.up <= o.bottom + o.height + 100)
             return i;
     }
@@ -836,11 +1412,12 @@ Mesh openingMarker(const FairyHouseSpec& s, const FairyOpening& raw)
         bodies.snailZc = sb.zc;
     }
     const double k = g.k, a = o.angle * kPi / 180;
+    const Place pl = placeOf(s, g, a);
     const double fw = std::max(90.0 * k, 1.5 * g.sm) + 0.6;
     const auto shape = outlineOf(o.shape, o.width * k, o.bottom * k, o.height * k);
     const auto grown = outlineOf(o.shape, o.width * k + 2 * fw, o.bottom * k - fw, o.height * k + 2 * fw);
     const double far = 4 * std::max({g.R, g.H, 1.0}) + 10;
-    const MeshSolid ring = meshkernel::subtracted(radial(grown, a, 0.0, far), {radial(shape, a, -1.0, far + 1)});
+    const MeshSolid ring = meshkernel::subtracted(along(grown, pl, 0.0, far), {along(shape, pl, -1.0, far + 1)});
     return meshOf(meshkernel::intersected({ring, meshkernel::subtracted(bodies.at(2.0), {bodies.at(0.6)})}));
 }
 
@@ -852,6 +1429,8 @@ std::uint32_t colour(const FairyHouseSpec& s)
     case FairyKind::Snail: return 0xC08A4A;
     case FairyKind::Log: return 0x6F4F32;
     case FairyKind::Hill: return 0x5E8A3A;
+    case FairyKind::Cottage:
+        return s.walls == FairyWalls::Fieldstone ? 0xA89C8A : s.walls == FairyWalls::Brick ? 0xA0522D : 0xEFE3C8;
     }
     return 0x7A5A3A;
 }
@@ -862,6 +1441,9 @@ std::uint32_t roofColour(const FairyHouseSpec& s)
     case FairyRoof::Thatch: return 0xC9A45C;
     case FairyRoof::Cap: return 0xB83228;
     case FairyRoof::Shingles: return 0x6E5A52;
+    case FairyRoof::Swoop: return 0x9A8470;
+    case FairyRoof::Wavy: return 0xB5482E;
+    case FairyRoof::Moss: return 0x5E8A3A;
     case FairyRoof::None: break;
     }
     return 0x6E5A52;

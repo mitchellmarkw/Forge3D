@@ -445,8 +445,8 @@ json bodyToJson(const Body& b)
     }
     if (b.fairy) {
         const FairyHouseSpec& f = *b.fairy;
-        static const char* kinds[] = {"stump", "toadstool", "snail", "log", "hill"};
-        static const char* roofs[] = {"none", "thatch", "cap", "shingles"};
+        static const char* kinds[] = {"stump", "toadstool", "snail", "log", "hill", "cottage"};
+        static const char* roofs[] = {"none", "thatch", "cap", "shingles", "swoop", "wavy", "moss"};
         static const char* shapes[] = {"round", "arched", "crooked"};
         json openings = json::array();
         for (const auto& o : f.openings)
@@ -455,10 +455,10 @@ json bodyToJson(const Body& b)
                                     {"width", o.width},   {"height", o.height},
                                     {"bars", o.bars}});
         j["fairy"] = json{{"scale", f.scale},
-                          {"kind", kinds[std::clamp(int(f.kind), 0, 4)]},
+                          {"kind", kinds[std::clamp(int(f.kind), 0, 5)]},
                           {"diameter", f.diameter},
                           {"height", f.height},
-                          {"roof", roofs[std::clamp(int(f.roof), 0, 3)]},
+                          {"roof", roofs[std::clamp(int(f.roof), 0, 6)]},
                           {"roofSize", {f.roofWidth, f.roofHeight}},
                           {"roofSeparate", f.roofSeparate},
                           {"spots", f.spots},
@@ -466,6 +466,19 @@ json bodyToJson(const Body& b)
                           {"seed", f.seed},
                           {"smallest", f.smallest},
                           {"offset", f.offset}};
+        if (f.kind == FairyKind::Cottage) {
+            static const char* plans[] = {"rect", "l", "round"};
+            static const char* walls[] = {"fieldstone", "stucco", "brick"};
+            j["fairy"]["cottage"] = json{{"plan", plans[std::clamp(int(f.plan), 0, 2)]},
+                                         {"walls", walls[std::clamp(int(f.walls), 0, 2)]},
+                                         {"depth", f.depth},
+                                         {"overhang", f.overhang},
+                                         {"posts", f.posts},
+                                         {"chimney", f.chimney},
+                                         {"turret", f.turret},
+                                         {"steps", f.steps},
+                                         {"shutters", f.shutters}};
+        }
     }
     if (b.boundary) {
         const BoundarySpec& t = *b.boundary;
@@ -1091,11 +1104,24 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             f.scale = fj->value("scale", f.scale);
             const std::string k = fj->value("kind", std::string("stump"));
             f.kind = k == "toadstool" ? FairyKind::Toadstool : k == "snail" ? FairyKind::Snail : k == "log" ? FairyKind::Log
-                   : k == "hill" ? FairyKind::Hill : FairyKind::Stump;
+                   : k == "hill" ? FairyKind::Hill : k == "cottage" ? FairyKind::Cottage : FairyKind::Stump;
             f.diameter = fj->value("diameter", f.diameter);
             f.height = fj->value("height", f.height);
             const std::string r = fj->value("roof", std::string("thatch"));
-            f.roof = r == "none" ? FairyRoof::None : r == "cap" ? FairyRoof::Cap : r == "shingles" ? FairyRoof::Shingles : FairyRoof::Thatch;
+            f.roof = r == "none" ? FairyRoof::None : r == "cap" ? FairyRoof::Cap : r == "shingles" ? FairyRoof::Shingles
+                   : r == "swoop" ? FairyRoof::Swoop : r == "wavy" ? FairyRoof::Wavy : r == "moss" ? FairyRoof::Moss : FairyRoof::Thatch;
+            if (const auto cj = fj->find("cottage"); cj != fj->end() && cj->is_object()) {
+                const std::string pl = cj->value("plan", std::string("rect")), w = cj->value("walls", std::string("stucco"));
+                f.plan = pl == "l" ? FairyPlan::L : pl == "round" ? FairyPlan::Round : FairyPlan::Rect;
+                f.walls = w == "fieldstone" ? FairyWalls::Fieldstone : w == "brick" ? FairyWalls::Brick : FairyWalls::Stucco;
+                f.depth = cj->value("depth", f.depth);
+                f.overhang = cj->value("overhang", f.overhang);
+                f.posts = cj->value("posts", f.posts);
+                f.chimney = cj->value("chimney", f.chimney);
+                f.turret = cj->value("turret", f.turret);
+                f.steps = cj->value("steps", f.steps);
+                f.shutters = cj->value("shutters", f.shutters);
+            }
             if (const auto rs = fj->find("roofSize"); rs != fj->end() && rs->is_array() && rs->size() == 2)
                 f.roofWidth = (*rs)[0].get<double>(), f.roofHeight = (*rs)[1].get<double>();
             f.roofSeparate = fj->value("roofSeparate", f.roofSeparate);

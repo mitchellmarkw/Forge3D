@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.139.0 Beta — Slice 132: opens Scenery's storybook cottages (2026-12-01)
+
+- Forge3D opens Scenery 0.21's storybook cottages.
+- File format 75 (a fairy house's "cottage": plan, walls, extras; roofs "swoop", "wavy", "moss").
+
 ## 0.138.0 Beta — Slice 131: opens Scenery's fairy houses and thatch (2026-12-01)
 
 - Forge3D opens Scenery 0.20's fairy houses (and their roofs, as their own bodies) and thatched buildings.

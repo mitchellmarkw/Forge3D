@@ -80,9 +80,11 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
     auto* houseBox = new QGroupBox(tr("House"));
     auto* house = new QVBoxLayout(houseBox);
     m_kind = new QComboBox;
-    for (FairyKind k : {FairyKind::Stump, FairyKind::Toadstool, FairyKind::Snail, FairyKind::Log, FairyKind::Hill})
+    for (FairyKind k : {FairyKind::Stump, FairyKind::Toadstool, FairyKind::Snail, FairyKind::Log, FairyKind::Hill,
+                        FairyKind::Cottage})
         m_kind->addItem(tr(fairy::title(k)));
-    m_kind->setToolTip(tr("A hollowed tree stump, a toadstool, a snail's shell, a log on its side, or a grassy hill"));
+    m_kind->setToolTip(tr("A hollowed tree stump, a toadstool, a snail's shell, a log on its side, a grassy hill, or a "
+                          "storybook cottage (built: crooked walls, a swooping roof)"));
     house->addWidget(labelled(tr("Kind:"), m_kind));
     auto* form = new QFormLayout;
     m_diameter = spin(300, 100000, 0, 100, real, tr("Across its body (a toadstool's stem; a snail's shell)"));
@@ -92,6 +94,32 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
     form->addRow(m_heightLabel, m_height);
     house->addLayout(form);
     layout->addWidget(houseBox);
+
+    // A storybook cottage's plan, walls and extras.
+    auto* cottageBox = new QGroupBox(tr("Cottage"));
+    m_cottageBox = cottageBox;
+    auto* cottage = new QVBoxLayout(cottageBox);
+    m_plan = new QComboBox;
+    m_plan->addItems({tr("Rectangle"), tr("L (a wing at the front right)"), tr("Round")});
+    m_plan->setToolTip(tr("Its plan, as seen from above"));
+    cottage->addWidget(labelled(tr("Plan:"), m_plan));
+    m_walls = new QComboBox;
+    m_walls->addItems({tr("Cobbled fieldstone"), tr("Smooth stucco"), tr("Brick")});
+    m_walls->setToolTip(tr("What its walls are: rounded stones of mixed sizes, gently bulging plaster, or old bricks"));
+    cottage->addWidget(labelled(tr("Walls:"), m_walls));
+    auto* cform = new QFormLayout;
+    m_depth = spin(600, 100000, 0, 100, real, tr("From front to back"));
+    m_depthLabel = new QLabel(tr("Deep:"));
+    cform->addRow(m_depthLabel, m_depth);
+    cottage->addLayout(cform);
+    m_posts = new QCheckBox(tr("Timber posts at its corners"));
+    m_chimney = new QCheckBox(tr("A crooked chimney"));
+    m_turret = new QCheckBox(tr("A turret at its front left"));
+    m_steps = new QCheckBox(tr("Curved steps up to the door"));
+    m_shutters = new QCheckBox(tr("Shutters and window boxes"));
+    for (QCheckBox* c : {m_posts, m_chimney, m_turret, m_steps, m_shutters})
+        cottage->addWidget(c);
+    layout->addWidget(cottageBox);
 
     // The roof.
     auto* roofBox = new QGroupBox(tr("Roof"));
@@ -105,7 +133,11 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
     auto* roofForm = new QFormLayout(m_roofDetails);
     roofForm->setContentsMargins(0, 0, 0, 0);
     m_roofWidth = spin(300, 100000, 0, 100, real, tr("Across the roof, at its eaves (the cap's rim)"));
-    roofForm->addRow(tr("Roof across:"), m_roofWidth);
+    m_roofWidthLabel = new QLabel(tr("Roof across:"));
+    roofForm->addRow(m_roofWidthLabel, m_roofWidth);
+    m_overhang = spin(0, 5000, 0, 50, real, tr("How far its eaves reach past the walls"));
+    m_overhangLabel = new QLabel(tr("Overhang:"));
+    roofForm->addRow(m_overhangLabel, m_overhang);
     m_roofHeight = spin(100, 100000, 0, 100, real, tr("How far it rises"));
     roofForm->addRow(tr("Roof height:"), m_roofHeight);
     m_spots = new QCheckBox(tr("Spots on the cap"));
@@ -190,11 +222,13 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
         readFields();
         emit changed();
     };
-    for (QDoubleSpinBox* b : {m_diameter, m_height, m_roofWidth, m_roofHeight, m_smallest})
+    for (QDoubleSpinBox* b : {m_diameter, m_height, m_roofWidth, m_roofHeight, m_smallest, m_depth, m_overhang})
         connect(b, &QDoubleSpinBox::valueChanged, this, edited);
     connect(m_seed, &QSpinBox::valueChanged, this, edited);
-    for (QCheckBox* c : {m_spots, m_roofSeparate})
+    for (QCheckBox* c : {m_spots, m_roofSeparate, m_posts, m_chimney, m_turret, m_steps, m_shutters})
         connect(c, &QCheckBox::toggled, this, edited);
+    for (QComboBox* c : {m_plan, m_walls})
+        connect(c, &QComboBox::currentIndexChanged, this, edited);
     connect(m_roof, &QComboBox::currentIndexChanged, this, [this, edited] {
         edited();
         showKind();
@@ -320,6 +354,15 @@ void FairyPanel::load()
     m_roofHeight->setValue(m_spec.roofHeight);
     m_spots->setChecked(m_spec.spots);
     m_roofSeparate->setChecked(m_spec.roofSeparate);
+    m_plan->setCurrentIndex(int(m_spec.plan));
+    m_walls->setCurrentIndex(int(m_spec.walls));
+    m_depth->setValue(m_spec.depth);
+    m_overhang->setValue(m_spec.overhang);
+    m_posts->setChecked(m_spec.posts);
+    m_chimney->setChecked(m_spec.chimney);
+    m_turret->setChecked(m_spec.turret);
+    m_steps->setChecked(m_spec.steps);
+    m_shutters->setChecked(m_spec.shutters);
     m_seed->setValue(int(m_spec.seed));
     m_smallest->setValue(m_spec.smallest);
     m_loading = false;
@@ -337,6 +380,15 @@ void FairyPanel::readFields()
     m_spec.roofHeight = m_roofHeight->value();
     m_spec.spots = m_spots->isChecked();
     m_spec.roofSeparate = m_roofSeparate->isChecked();
+    m_spec.plan = FairyPlan(m_plan->currentIndex());
+    m_spec.walls = FairyWalls(m_walls->currentIndex());
+    m_spec.depth = m_spec.plan == FairyPlan::Round ? m_spec.diameter : m_depth->value();
+    m_spec.overhang = m_overhang->value();
+    m_spec.posts = m_posts->isChecked();
+    m_spec.chimney = m_chimney->isChecked();
+    m_spec.turret = m_turret->isChecked();
+    m_spec.steps = m_steps->isChecked();
+    m_spec.shutters = m_shutters->isChecked();
     m_spec.seed = std::uint32_t(m_seed->value());
     m_spec.smallest = m_smallest->value();
     preferences().setValue(QStringLiteral("building/smallest"), m_spec.smallest);
@@ -349,12 +401,22 @@ void FairyPanel::showKind()
     m_roofBox->setVisible(roofs);
     m_roofDetails->setVisible(roofs && m_spec.roof != FairyRoof::None);
     m_spots->setVisible(m_spec.roof == FairyRoof::Cap);
+    const bool cottage = m_spec.kind == FairyKind::Cottage;
+    m_cottageBox->setVisible(cottage);
+    m_depth->setVisible(cottage && m_spec.plan != FairyPlan::Round);
+    m_depthLabel->setVisible(cottage && m_spec.plan != FairyPlan::Round);
+    m_posts->setEnabled(m_spec.plan != FairyPlan::Round);
+    m_roofWidth->setVisible(!cottage);
+    m_roofWidthLabel->setVisible(!cottage);
+    m_overhang->setVisible(cottage);
+    m_overhangLabel->setVisible(cottage);
     m_heightLabel->setText(m_spec.kind == FairyKind::Log ? tr("Length:") : tr("Height:"));
     m_height->setToolTip(m_spec.kind == FairyKind::Log ? tr("The log's length") : tr("Its body's height (under the roof)"));
     m_height->setVisible(m_spec.kind != FairyKind::Snail);
     m_heightLabel->setVisible(m_spec.kind != FairyKind::Snail);
     const double k = 1.0 / m_spec.scale;
-    const double across = std::max(m_spec.diameter, m_spec.roof != FairyRoof::None && roofs ? m_spec.roofWidth : 0.0);
+    const double across = cottage ? std::max(m_spec.diameter, m_spec.depth * (m_spec.plan == FairyPlan::L ? 1.5 : 1.0)) + 2 * m_spec.overhang
+                                  : std::max(m_spec.diameter, m_spec.roof != FairyRoof::None && roofs ? m_spec.roofWidth : 0.0);
     const double high = m_spec.kind == FairyKind::Log ? m_spec.diameter : m_spec.kind == FairyKind::Snail ? 1.9 * m_spec.diameter
                         : m_spec.height + (m_spec.roof != FairyRoof::None && roofs ? m_spec.roofHeight : 0.0);
     const double longest = m_spec.kind == FairyKind::Log ? m_spec.height : m_spec.kind == FairyKind::Snail ? 2.6 * m_spec.diameter / 2 * 1.0 : across;

@@ -72,6 +72,40 @@ inline Mesh turned(int rings, int around, const std::function<std::array<double,
     return m;
 }
 
+// Rings 0..rings-1 of `around` points each, `at(ring, point)` giving each (anticlockwise seen
+// from above, the rings going up), closed by fans to `bottom` and `top` (points each ring can
+// see all of: the plan's star-shaped about them).
+inline Mesh rings(int rings, int around, const std::function<std::array<double, 3>(int, int)>& at,
+                  const std::array<double, 3>& bottom, const std::array<double, 3>& top)
+{
+    Mesh m;
+    const auto put = [&m](const std::array<double, 3>& p) {
+        for (double c : p)
+            m.positions.push_back(float(c));
+        return std::uint32_t(m.positions.size() / 3 - 1);
+    };
+    for (int i = 0; i < rings; ++i)
+        for (int j = 0; j < around; ++j)
+            put(at(i, j));
+    const std::uint32_t c0 = put(bottom), c1 = put(top);
+    const auto v = [around](int i, int j) { return std::uint32_t(i * around + (j % around)); };
+    const auto tri = [&m](std::uint32_t a, std::uint32_t b, std::uint32_t c) {
+        m.indices.push_back(a);
+        m.indices.push_back(b);
+        m.indices.push_back(c);
+    };
+    for (int i = 0; i + 1 < rings; ++i)
+        for (int j = 0; j < around; ++j) {
+            tri(v(i, j), v(i, j + 1), v(i + 1, j + 1));
+            tri(v(i, j), v(i + 1, j + 1), v(i + 1, j));
+        }
+    for (int j = 0; j < around; ++j) {
+        tri(c0, v(0, j + 1), v(0, j));
+        tri(c1, v(rings - 1, j), v(rings - 1, j + 1));
+    }
+    return m;
+}
+
 // A solid from z = zb up to h(x, y) over the rectangle, nx by ny cells.
 inline Mesh heightField(double x0, double y0, double x1, double y1, int nx, int ny, double zb,
                         const std::function<double(double, double)>& h)
