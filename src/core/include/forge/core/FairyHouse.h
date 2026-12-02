@@ -58,6 +58,7 @@ Mesh openingMarker(const FairyHouseSpec& s, const FairyOpening& o);
 
 std::uint32_t colour(const FairyHouseSpec& s);
 std::uint32_t roofColour(const FairyHouseSpec& s);
+inline constexpr std::uint32_t mossColour = 0x4E7A2E;  // the moss piece's (slice 134)
 Body body(const FairyHouseSpec& s, const Mesh& made, const std::string& name, double x, double y);
 ObjectId add(CommandStack& stack, Document& doc, FairyHouseSpec s, const std::string& name, double x, double y);
 void update(CommandStack& stack, Document& doc, ObjectId id, FairyHouseSpec s);

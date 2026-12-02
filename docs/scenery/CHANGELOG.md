@@ -1,5 +1,12 @@
 # Forge3D Scenery changelog
 
+## 0.23.0 Beta — Moss its own piece (2026-12-02)
+
+- A roof's **moss** is now its own shape ("… moss", green), sitting on the roof: colour it apart, or print it in
+  another filament. The roof under it is as it was without moss.
+- Lifting a roof off with its arrows takes its moss with it; moving the house takes both.
+- A roof joined to its house still has its moss apart.
+
 ## 0.22.0 Beta — Moss on roofs; round fieldstone fixed (2026-12-02)
 
 - **Add moss** (under Roof, for every roof a fairy house can have): rough, tufted patches of moss here and there

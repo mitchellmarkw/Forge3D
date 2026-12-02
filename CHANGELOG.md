@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.141.0 Beta — Slice 134: Scenery's moss as its own piece (2026-12-02)
+
+- Forge3D opens Scenery 0.23's fairy houses, their moss its own body (file format unchanged, 76).
+
 ## 0.140.0 Beta — Slice 133: opens Scenery's mossy roofs (2026-12-02)
 
 - Forge3D opens Scenery 0.22's fairy houses with moss on their roofs.

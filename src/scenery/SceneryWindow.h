@@ -130,7 +130,7 @@ private:
         bool active = false;
         ObjectId editing = kInvalidId;
         double x = 0.0, y = 0.0, z = 0.0;
-        std::shared_ptr<const Mesh> mesh, roof, marker;
+        std::shared_ptr<const Mesh> mesh, roof, marker, moss;
         std::shared_ptr<const Mesh> raw;  // the house as made (for clicks to find)
         int generation = 0;
         int dragging = -1;

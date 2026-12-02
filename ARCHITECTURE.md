@@ -2217,6 +2217,12 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Moss its own piece (slice 134, Forge3D 0.141.0, Scenery 0.23.0)
+
+- `mossOn(roof, ...)`: the mossed roof less the roof: a piece "moss" (`fairy::mossColour`), after "roof" (or alone,
+  the roof joined to the house). Pieces are matched by role on update, as before.
+- Scenery's Move: a picked piece named "… roof" takes the "… moss" of the same house with it.
+
 ## Moss on roofs (slice 133, Forge3D 0.140.0, Scenery 0.22.0)
 
 - `FairyHouseSpec::moss`, `mossCover` (%); file format 76 saves "moss": cover. `FairyRoof::Moss` stays in the
