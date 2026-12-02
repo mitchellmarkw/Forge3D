@@ -171,3 +171,77 @@ TEST_CASE("Thatched roofs on buildings and towers", "[fairy]")
         CHECK(c.bounds().min[2] >= 9.99f);
     }
 }
+
+TEST_CASE("Fairy houses: storybook cottages, their plans, walls, roofs and extras", "[fairy]")
+{
+    FairyHouseSpec from;
+    from.kind = FairyKind::Cottage;
+    for (FairyPlan plan : {FairyPlan::Rect, FairyPlan::L, FairyPlan::Round})
+        for (FairyWalls walls : {FairyWalls::Fieldstone, FairyWalls::Stucco, FairyWalls::Brick}) {
+            from.plan = plan;
+            from.walls = walls;
+            FairyHouseSpec s = fairy::defaults(FairyKind::Cottage, from);
+            CHECK(s.plan == plan);
+            const double k = 1.0 / s.scale, H = s.height * k;
+            for (FairyRoof roof : fairy::roofsFor(FairyKind::Cottage)) {
+                INFO(int(plan) << " " << int(walls) << " " << fairy::title(roof));
+                s.roof = roof;
+                const bool full = plan == FairyPlan::Rect && walls == FairyWalls::Stucco;  // the rest quick
+                const auto m = fairy::make(s, !full);
+                CHECK(volumeOf(m.house) > 0);
+                CHECK_THAT(double(m.house.bounds().min[2]), WithinAbs(0.0, 0.05));
+                REQUIRE(m.pieces.size() == 1);
+                const MeshSolid house = meshkernel::fromTriangles(m.house.positions, m.house.indices);
+                const MeshSolid r = meshkernel::fromTriangles(m.pieces[0].second.positions, m.pieces[0].second.indices);
+                // The roof lifts straight off, clear of the walls (and the chimney through it).
+                CHECK(meshkernel::volume(meshkernel::intersected({house, r})) < 1e-2);
+                // It's whole over the walls: just above the front wall's top, there's roof.
+                const double y = plan == FairyPlan::Round ? -s.diameter * k / 2 : -s.depth * k / 2;
+                const Mesh probe = [&] {
+                    Mesh b;
+                    const float x0 = -3, x1 = 3, y0 = float(y - 1), y1 = float(y + 3), z0 = float(H + 0.2), z1 = float(H + 1.0);
+                    b.positions = {x0, y0, z0, x1, y0, z0, x0, y1, z0, x1, y1, z0, x0, y0, z1, x1, y0, z1, x0, y1, z1, x1, y1, z1};
+                    b.indices = {0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5};
+                    return b;
+                }();
+                if (plan != FairyPlan::L || true)
+                    CHECK(meshkernel::volume(meshkernel::intersected({r, meshkernel::fromTriangles(probe.positions, probe.indices)})) > 0.1);
+            }
+        }
+    // The extras each add to it; the turret and chimney stand above the walls.
+    FairyHouseSpec s = fairy::defaults(FairyKind::Cottage);
+    s.chimney = s.turret = s.steps = s.posts = s.shutters = false;
+    const double bare = volumeOf(fairy::make(s, true).house);
+    for (int e = 0; e < 5; ++e) {
+        INFO(e);
+        FairyHouseSpec u = s;
+        (e == 0 ? u.chimney : e == 1 ? u.turret : e == 2 ? u.steps : e == 3 ? u.posts : u.shutters) = true;
+        CHECK(volumeOf(fairy::make(u, true).house) > bare);
+    }
+    s.turret = true;
+    CHECK(fairy::make(s, true).house.bounds().max[2] > float(1.5 * s.height / s.scale));
+    // A window clicked on the side wall faces straight out of it.
+    s.plan = FairyPlan::Rect;
+    const auto m = fairy::make(s, true);
+    const double k = 1.0 / s.scale;
+    const auto spot = fairy::spotAt(s, m.house, {1000, -5, s.height * k / 2}, {-1, 0, 0});
+    REQUIRE(spot);
+    CHECK(std::abs(std::remainder(spot->angle, 360.0)) < 5.0);
+    FairyHouseSpec w = s;
+    w.openings.push_back(fairy::openingAt(w, false, *spot));
+    REQUIRE(fairy::pickedOpening(w, *spot));
+    CHECK(*fairy::pickedOpening(w, *spot) == w.openings.size() - 1);
+    CHECK(volumeOf(fairy::make(w, true).house) < volumeOf(m.house));
+    // Saved and read back.
+    Document doc;
+    CommandStack stack(doc);
+    s.walls = FairyWalls::Brick;
+    s.roof = FairyRoof::Wavy;
+    const ObjectId id = fairy::add(stack, doc, s, "Cottage", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_cottage.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(*other.find(id)->fairy == *doc.find(id)->fairy);
+}

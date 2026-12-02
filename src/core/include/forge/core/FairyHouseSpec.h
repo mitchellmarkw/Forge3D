@@ -13,9 +13,15 @@ namespace forge {
 // Stump: a hollowed tree stump, bark and spreading roots. Toadstool: a fat stem for walls,
 // a spotted cap for a roof. Snail: a spiral shell on a snail's foot, the door in the spiral.
 // Log: a hollow log on its side. Hill: a grassy mound with a round door (a gnome's).
-enum class FairyKind { Stump, Toadstool, Snail, Log, Hill };
+// Cottage (slice 132): a storybook cottage, built: crooked walls on a plan, a swooping roof.
+enum class FairyKind { Stump, Toadstool, Snail, Log, Hill, Cottage };
 // Its roof: none, thatch, a mushroom cap (spotted, or not), or a cone of scalloped shingles.
-enum class FairyRoof { None, Thatch, Cap, Shingles };
+// (A cottage's, slice 132: swooping shingles, the eaves curling and the ends rolling down; wavy
+// tiles over drooping eaves; a lumpy mossy mound.)
+enum class FairyRoof { None, Thatch, Cap, Shingles, Swoop, Wavy, Moss };
+// A cottage's plan and walls.
+enum class FairyPlan { Rect, L, Round };
+enum class FairyWalls { Fieldstone, Stucco, Brick };
 // A door's or window's shape: round, arched (round-topped), or crooked (leaning, peaked).
 enum class FairyShape { Round, Arched, Crooked };
 
@@ -40,6 +46,16 @@ struct FairyHouseSpec {
     double roofHeight = 1800.0;  // the roof's (cap's) rise
     bool roofSeparate = true;    // the roof its own shape (it lifts off)
     bool spots = true;           // a cap's spots
+    // A cottage's (slice 132): `diameter` its width (X), this its depth (Y); its roof's overhang.
+    FairyPlan plan = FairyPlan::Rect;
+    FairyWalls walls = FairyWalls::Stucco;
+    double depth = 3600.0;
+    double overhang = 500.0;
+    bool posts = false;     // timber posts at its corners
+    bool chimney = true;    // crooked, of stacked stones
+    bool turret = false;    // a round tower at its front left, its own pointed roof
+    bool steps = true;      // curved stone steps up to its first door
+    bool shutters = false;  // shutters and a window box at each window
     std::vector<FairyOpening> openings;
     std::uint32_t seed = 1;
     double smallest = 0.4;  // model mm: the finest detail the printer makes

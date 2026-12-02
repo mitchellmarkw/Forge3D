@@ -12,6 +12,9 @@ section; move an item to the roadmap when it's picked up.
 
 ## Buildings
 
+- **Draw a house's outline** (asked for, 2026-12-01): a sketch option to draw an outline on the base plane (the
+  plate) and build a house in that shape: a building, or a storybook cottage (its walls and roof following the
+  outline, whatever its shape).
 - (Fairy houses: tree stump, toadstool, snail shell, hollow log, gnome hill: done, S20.) Still to come: chimneys,
   leaf roofs, more kinds (a teapot, a boot, a pumpkin, an acorn), moss and climbing ivy.
 - (Thatched roofs: done, S20, for buildings, towers and fairy houses.)

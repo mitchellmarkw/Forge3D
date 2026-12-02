@@ -2217,6 +2217,25 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Storybook cottages (slice 132, Forge3D 0.139.0, Scenery 0.21.0)
+
+- `FairyKind::Cottage`, with `FairyPlan` (Rect, L, Round), `FairyWalls` (Fieldstone, Stucco, Brick), `depth`,
+  `overhang`, `posts`, `chimney`, `turret`, `steps`, `shutters`; roofs `Swoop`, `Wavy`, `Moss` (and Thatch).
+  File format 75 saves them under "fairy" / "cottage".
+- Walls: `lathe::rings` rings up a closed mesh from points round the plan's foot, each pushed out along its way
+  out (mitred at corners) by a `Finish` (fieldstone: Worley cells' F2 − F1, joints where it's small; brick:
+  courses and staggered joints; stucco: low waves), plus each wall's bulge and lean. The grid is as fine as the
+  finish needs, up to ~200k cells.
+- `Bodies::at(d)` for a cottage is the plain plan prism, offset (out past the finish when d > 0): frames, door
+  leaves, bars, shutters and window boxes are cut to those, as for the other kinds.
+- Openings: `placeOf` finds where a ray from the middle at the opening's angle leaves the plan and that wall's
+  way out; `along` runs an outline out from there, so openings face out of the wall.
+- Roofs: per rectangle of the plan (an L's wing its own, its ridge across), `cottageRoofPart` (a height field:
+  swoop's eaves thick and curling, `u^1.5` to the ridge, ends hipped by the same profile; wavy's barrel tiles and
+  sagging ridge; moss a squarish mound) or `thatch::roof`; round plans a cone or dome. A mossy mound droops over
+  the walls' tops and is cut clear of the walls and what stands out of them; all roofs are cut round the chimney
+  and turret.
+
 ## Fairy houses and thatch (slice 131, Forge3D 0.138.0, Scenery 0.20.0)
 
 - `FairyHouseSpec` (FairyHouseSpec.h; `Body::fairy`), `fairy::` (FairyHouse.h): kinds Stump, Toadstool, Snail,

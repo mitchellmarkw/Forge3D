@@ -1,5 +1,21 @@
 # Forge3D Scenery changelog
 
+## 0.21.0 Beta — Storybook cottages (2026-12-01)
+
+- **Storybook cottage**, a new kind in the fairy house designer: built, not grown.
+  - **Plan**: a rectangle, an L (a wing at the front right), or round; **Deep** sets it front to back.
+  - **Walls**: cobbled fieldstone (rounded stones of mixed sizes, deep joints), smooth stucco (gently bulging),
+    or old brick; each wall leaning a little and bulging in its middle. **Timber posts at its corners**, splaying
+    at their feet.
+  - **Roof**: swooping shingles (thick, curling up at the eaves, sweeping to the ridge, its ends hipped and
+    shaggy), wavy tiles (rippling, the ridge sagging, the eaves waving), a mossy mound (lumpy, coming down over
+    the walls' tops), or thatch; **Overhang** sets how far the eaves reach. Its own piece to lift off; it lifts
+    clear of everything under it.
+  - **Extras**: a crooked chimney of stacked stones with a pot (the roof cut round it); a turret at the front
+    left with its own pointed roof; curved steps up to the door (the floor inside raised to them); shutters
+    either side of each window, with a window box of flowers under it.
+  - Doors and windows go straight into the wall clicked on, facing out of it.
+
 ## 0.20.0 Beta — Fairy houses and thatched roofs (2026-12-01)
 
 - **New Fairy House**: a designer for fairy and mythical houses, from real sizes at the model scale. **Kind**:
