@@ -139,7 +139,8 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
     m_overhangLabel = new QLabel(tr("Overhang:"));
     roofForm->addRow(m_overhangLabel, m_overhang);
     m_roofHeight = spin(100, 100000, 0, 100, real, tr("How far it rises"));
-    roofForm->addRow(tr("Roof height:"), m_roofHeight);
+    m_roofHeightLabel = new QLabel(tr("Roof height:"));
+    roofForm->addRow(m_roofHeightLabel, m_roofHeight);
     m_spots = new QCheckBox(tr("Spots on the cap"));
     roofForm->addRow(m_spots);
     m_moss = new QCheckBox(tr("Add moss"));
@@ -429,8 +430,11 @@ void FairyPanel::showKind()
     m_depth->setVisible(cottage && m_spec.plan != FairyPlan::Round);
     m_depthLabel->setVisible(cottage && m_spec.plan != FairyPlan::Round);
     m_posts->setEnabled(m_spec.plan != FairyPlan::Round);
-    m_roofWidth->setVisible(!cottage);
-    m_roofWidthLabel->setVisible(!cottage);
+    const bool flat = m_spec.roof == FairyRoof::Flat;  // (a stump's lid: as wide as its top)
+    m_roofWidth->setVisible(!cottage && !flat);
+    m_roofWidthLabel->setVisible(!cottage && !flat);
+    m_roofHeight->setVisible(!flat);
+    m_roofHeightLabel->setVisible(!flat);
     m_overhang->setVisible(cottage);
     m_overhangLabel->setVisible(cottage);
     m_heightLabel->setText(m_spec.kind == FairyKind::Log ? tr("Length:") : tr("Height:"));

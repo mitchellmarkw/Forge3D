@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.142.0 Beta — Slice 135: opens Scenery's lids (2026-12-02)
+
+- Forge3D opens Scenery 0.24's fairy houses: lids with lips, stumps open at the top or with a flat ring top.
+- File format 77 (a fairy roof "flat"; a stump's "open").
+
 ## 0.141.0 Beta — Slice 134: Scenery's moss as its own piece (2026-12-02)
 
 - Forge3D opens Scenery 0.23's fairy houses, their moss its own body (file format unchanged, 76).

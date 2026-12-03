@@ -19,7 +19,9 @@ enum class FairyKind { Stump, Toadstool, Snail, Log, Hill, Cottage };
 // (A cottage's, slice 132: swooping shingles, the eaves curling and the ends rolling down; wavy
 // tiles over drooping eaves; a lumpy mossy mound.)
 // (Moss: no longer offered — moss is a roof's patches now, slice 133 — read as swooping shingles with moss.)
-enum class FairyRoof { None, Thatch, Cap, Shingles, Swoop, Wavy, Moss };
+// (Flat, slice 135: a stump's flat top, its rings of growth on it, a lid like the others. A
+// stump's None is open at the top.)
+enum class FairyRoof { None, Thatch, Cap, Shingles, Swoop, Wavy, Moss, Flat };
 // A cottage's plan and walls.
 enum class FairyPlan { Rect, L, Round };
 enum class FairyWalls { Fieldstone, Stucco, Brick };

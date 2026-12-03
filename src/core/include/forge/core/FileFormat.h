@@ -141,7 +141,9 @@ namespace forge::file {
 //  75  A fairy "cottage" (its plan, walls, depth, overhang, posts, chimney, turret, steps,
 //      shutters) and its roofs "swoop", "wavy", "moss"
 //  76  A fairy house's "moss" (its cover, %); a "moss" roof read as swooping shingles with moss
-inline constexpr int kFormatVersion = 76;
+//  77  A fairy house's roof "flat" (a stump's lid, its rings), "open" (a stump open at the top;
+//      a stump's "none" before was its flat top); lids have lips under them
+inline constexpr int kFormatVersion = 77;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";

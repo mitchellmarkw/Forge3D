@@ -785,6 +785,12 @@ Mesh mossed(const Mesh& roof, double cover, double k, double sm, std::uint32_t s
     return m;
 }
 
+// A lid's lip (slice 135): a ring under it, `lipGap` in from the walls' inside, so it can't
+// slide off.
+constexpr double lipGap = 0.3;
+double lipThick(double sm) { return std::max(1.2, 3 * sm); }
+double lipDepth(const Geo& g) { return std::max({3.0, 5 * g.sm, 0.04 * g.H}); }
+
 // The moss on a roof as its own piece (slice 134): the mossed roof less the roof, so the patches
 // sit on it exactly, to colour (or print) apart.
 Mesh mossOn(const MeshSolid& roof, double cover, double k, double sm, std::uint32_t seed, bool quick)
@@ -835,7 +841,8 @@ struct Bodies {
         switch (s.kind) {
         case FairyKind::Stump:
         case FairyKind::Toadstool: {
-            const double ri = g.R - w, top = g.H - w;
+            // Open at the top (slice 135): the roof's a lid on it.
+            const double ri = g.R - w, top = g.H + 1;
             return solid(lathe::turned(4, quick ? 40 : 96, [&](int i, double) -> std::array<double, 2> {
                 static const double rs[] = {0.3, 1, 1, 0.3};
                 return {ri * rs[i], i < 2 ? g.fl : top};
@@ -953,7 +960,8 @@ const char* title(FairyKind k)
 const char* title(FairyRoof r)
 {
     switch (r) {
-    case FairyRoof::None: return "None (a flat top)";
+    case FairyRoof::None: return "None (open at the top)";
+    case FairyRoof::Flat: return "Flat top (tree rings)";
     case FairyRoof::Thatch: return "Thatch";
     case FairyRoof::Cap: return "Mushroom cap";
     case FairyRoof::Shingles: return "Shingles (scalloped)";
@@ -977,7 +985,7 @@ const char* title(FairyShape s)
 std::vector<FairyRoof> roofsFor(FairyKind k)
 {
     switch (k) {
-    case FairyKind::Stump: return {FairyRoof::None, FairyRoof::Thatch, FairyRoof::Cap, FairyRoof::Shingles};
+    case FairyKind::Stump: return {FairyRoof::Flat, FairyRoof::Thatch, FairyRoof::Cap, FairyRoof::Shingles, FairyRoof::None};
     case FairyKind::Toadstool: return {FairyRoof::Cap, FairyRoof::Thatch, FairyRoof::Shingles};
     case FairyKind::Cottage: return {FairyRoof::Swoop, FairyRoof::Wavy, FairyRoof::Thatch};
     default: return {FairyRoof::None};
@@ -1360,6 +1368,19 @@ Made make(const FairyHouseSpec& spec, bool quick)
                                                        : thatch::shingleCone(ex.turret[0], ex.turret[1], ex.ht, tr, trise, true, k, sm, s.seed, quick);
             house = meshkernel::merged({house, solid(tm)});
         }
+        // A lip under it, just inside the walls' top, so it sits on firmly (slice 135); clear of the
+        // chimney, where it stands inside.
+        if (s.roofSeparate) {
+            const std::vector<P2> plan = planOf(s, g);
+            const double ld = lipDepth(g);
+            MeshSolid lip = meshkernel::subtracted(planPrism(offsetPlan(plan, -g.wall - lipGap), g.H - ld, g.H + 0.05),
+                                                   {planPrism(offsetPlan(plan, -g.wall - lipGap - lipThick(sm)), g.H - ld - 1, g.H + 1)});
+            if (s.chimney) {
+                const double c = 0.6 * ex.cw + 0.03 * ex.cw * 12 + lipGap;
+                lip = meshkernel::subtracted(lip, {box({ex.chimney[0] - c, ex.chimney[1] - c, g.H - ld - 2}, {ex.chimney[0] + c, ex.chimney[1] + c, g.H + 2})});
+            }
+            roof = meshkernel::merged({roof, lip});
+        }
         if (s.roofSeparate)
             made.pieces.push_back({"roof", meshOf(roof)});
         else
@@ -1369,22 +1390,8 @@ Made make(const FairyHouseSpec& spec, bool quick)
     }
 
 
-    // A stump's top, if it's bare, and a log's ends: rings of growth, engraved.
+    // A log's ends: rings of growth, engraved.
     const double gd = std::max(sm, 25.0 * k), gw = std::max(sm, 20.0 * k);
-    if (!quick && s.kind == FairyKind::Stump && s.roof == FairyRoof::None) {
-        std::vector<MeshSolid> rings;
-        for (double f : {0.2, 0.4, 0.6, 0.8}) {
-            const double r = f * g.R;
-            rings.push_back(meshkernel::subtracted(solid(lathe::turned(4, 96, [&](int i, double) -> std::array<double, 2> {
-                static const double rs[] = {0.3, 1, 1, 0.3};
-                return {(r + gw / 2) * rs[i], i < 2 ? g.H - gd : g.H + 5};
-            })), {solid(lathe::turned(4, 96, [&](int i, double) -> std::array<double, 2> {
-                static const double rs[] = {0.3, 1, 1, 0.3};
-                return {(r - gw / 2) * rs[i], i < 2 ? g.H - gd - 1 : g.H + 6};
-            }))}));
-        }
-        house = meshkernel::subtracted(house, {meshkernel::merged(rings)});
-    }
     if (!quick && s.kind == FairyKind::Log) {
         std::vector<MeshSolid> rings;
         const double lift = 0.8 * g.R, L = g.H;
@@ -1414,8 +1421,49 @@ Made make(const FairyHouseSpec& spec, bool quick)
         switch (s.roof) {
         case FairyRoof::Thatch: roof = thatch::cone(0, 0, top, Rr, Hr, true, k, sm, s.seed, quick); break;
         case FairyRoof::Shingles: roof = thatch::shingleCone(0, 0, top, Rr, Hr, true, k, sm, s.seed, quick); break;
-        case FairyRoof::Cap: roof = capMesh(s, Rr, Hr, top, std::min(0.9 * g.R, Rr * 0.9), sm, s.spots, quick); break;
+        case FairyRoof::Cap: roof = capMesh(s, Rr, Hr, top, std::min(1.05 * g.R, Rr * 0.9), sm, s.spots, quick); break;
+        case FairyRoof::Flat: {
+            // A flat lid as wide as the stump's top, its edge rounded, rings of growth engraved on it.
+            const double tl = std::max({2.0, 0.035 * g.H, 3 * sm}), rl = g.R * 1.01 + std::max(0.035 * g.R, 1.2 * sm) * 0.5;
+            const double round = 0.35 * tl;
+            MeshSolid lid = solid(lathe::turned(8, quick ? 48 : 160, [&](int i, double) -> std::array<double, 2> {
+                if (i == 0)
+                    return {0.3 * rl, top};
+                if (i == 7)
+                    return {0.3 * rl, top + tl};
+                const double a = -kPi / 2 + kPi * (i - 1) / 5;  // its edge, rounded over
+                return {rl - round + round * std::cos(a), top + tl / 2 + (tl / 2) * std::sin(a)};
+            }));
+            if (!quick) {
+                std::vector<MeshSolid> rings;
+                for (double f : {0.15, 0.3, 0.45, 0.6, 0.75, 0.88}) {
+                    const double r = f * rl;
+                    rings.push_back(meshkernel::subtracted(solid(lathe::turned(4, 96, [&](int i, double) -> std::array<double, 2> {
+                        static const double rs[] = {0.3, 1, 1, 0.3};
+                        return {(r + gw / 2) * rs[i], i < 2 ? top + tl - gd : top + tl + 5};
+                    })), {solid(lathe::turned(4, 96, [&](int i, double) -> std::array<double, 2> {
+                        static const double rs[] = {0.3, 1, 1, 0.3};
+                        return {(r - gw / 2) * rs[i], i < 2 ? top + tl - gd - 1 : top + tl + 6};
+                    }))}));
+                }
+                lid = meshkernel::subtracted(lid, {meshkernel::merged(rings)});
+            }
+            roof = meshOf(lid);
+            break;
+        }
         default: break;
+        }
+        // A lip under it, just inside the walls' top, so it sits on firmly (slice 135).
+        if (s.roofSeparate) {
+            const double ri = g.R - g.wall - lipGap, lt = std::min(lipThick(sm), 0.5 * ri), ld = lipDepth(g);
+            const auto cylinder = [&](double r, double z0, double z1) {
+                return solid(lathe::turned(4, quick ? 48 : 128, [&](int i, double) -> std::array<double, 2> {
+                    static const double rs[] = {0.3, 1, 1, 0.3};
+                    return {r * rs[i], i < 2 ? z0 : z1};
+                }));
+            };
+            roof = meshOf(meshkernel::merged(
+                {solid(roof), meshkernel::subtracted(cylinder(ri, top - ld, top + 0.05), {cylinder(ri - lt, top - ld - 1, top + 1)})}));
         }
         if (s.roofSeparate)
             made.pieces.push_back({"roof", roof});

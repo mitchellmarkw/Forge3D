@@ -2217,6 +2217,15 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Lids with lips (slice 135, Forge3D 0.142.0, Scenery 0.24.0)
+
+- `FairyRoof::Flat` (a stump's lid: a rounded disc as wide as its top, rings engraved); a stump's `None` is open.
+  File format 77: "flat"; a stump's `None` saved as "open"; a stump's "none" read as Flat (its old flat top).
+- Stumps and toadstools are hollow to the top (their insides reach `H + 1`).
+- A separate roof gets a lip: a ring `lipGap` (0.3) in from the walls' inside, `lipThick` (≥ 1.2) thick, `lipDepth`
+  (≥ 3, 4 % of H) deep, under the walls' top: a cylinder less a smaller one round; a cottage's its plan offset in
+  (and cut round the chimney). It's part of the roof (and the moss is made from that).
+
 ## Moss its own piece (slice 134, Forge3D 0.141.0, Scenery 0.23.0)
 
 - `mossOn(roof, ...)`: the mossed roof less the roof: a piece "moss" (`fairy::mossColour`), after "roof" (or alone,
