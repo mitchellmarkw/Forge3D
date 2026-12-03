@@ -1942,9 +1942,8 @@ Made make(const FairyHouseSpec& spec, bool quick)
             const double lo = depth ? depth->first : 1.5 * g.wall + 2, hi = depth ? depth->second : 1.5 * g.wall + 2;
             const double P = o.proud ? hi + proud : lo - inset;  // the door's face
             const double fd = proud;                              // its frame out past its face
-            // Its frame runs back from its face right through the wall (a lining round the way in),
-            // so the door's joined to the wall however sharply the wall curves away round it (slice 140).
-            const double back = o.proud ? P - leaf : std::min(P - leaf, lo - g.wall - leaf);
+            // (Set in, the wall's carried in round it to its frame: see below.)
+            const double back = P - leaf;
             MeshSolid surround = meshkernel::subtracted(along(grownShape, pl, back, P + fd), {along(shape, pl, back - 1, P + fd + 1)});
             if (s.kind == FairyKind::Hill || s.kind == FairyKind::Snail) {
                 std::vector<MeshSolid> gaps;
@@ -1967,6 +1966,14 @@ Made make(const FairyHouseSpec& spec, bool quick)
                 frames.push_back(fill);
                 holes.push_back(along(shape, pl, 0.0, P - leaf + 0.02));
             } else {
+                // Its face can be well inside the wall where the wall curves away round it (a pumpkin's
+                // door, its face set back to where the wall curves in under it, is inside the hollow
+                // half way up). So the wall's carried in, a frame's width thick round the reveal, from
+                // the house's face to the door, the door set into wall all round (slice 140).
+                const double bt = std::max(0.0, b - fw);
+                MeshSolid jamb = meshkernel::subtracted(along(outlineOf(o.shape, w + 4 * fw, bt, b + h + 2 * fw - bt), pl, P - leaf, far),
+                                                        {along(grownShape, pl, P - leaf - 1, far + 1)});
+                frames.push_back(meshkernel::intersected({jamb, bodies.at(0)}));
                 // Cut back flat to the door's face round it, and through behind.
                 // (only out past the wall's farthest point there, not on through whatever's beyond)
                 holes.push_back(along(grownShape, pl, P - leaf, hi + 2 * proud + 1));

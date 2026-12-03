@@ -2,9 +2,11 @@
 
 ## 0.29.0 Beta — Doors joined on curved houses; no snail (2026-12-03)
 
-- On sharply curved houses (the log, the acorn, the pumpkin, the teapot…) a door set into the wall was left
-  floating, not joined to the wall. Its frame now runs back from the door right through the wall, lining the way
-  in, so it's always joined; specks left from cutting it are dropped.
+- Specks left from cutting doors on curved houses are dropped.
+- **Set-in doors are walled in all round.** Set at the wall's deepest point over it, a door on a round house
+  (the pumpkin, the acorn, the teapot…) could end up inside the hollow half way up, joined to the wall only at
+  its foot. The wall is now carried in round it, a frame's width thick, from the house's face to the door: a
+  flat-sided recess with the door at the back of it, joined all round.
 - A door set into the wall no longer cuts its recess on through the house: it went on past the wall and cut
   through a window beside it (the log's), leaving that window's frame and bars floating. The recess now stops
   just past the wall's face, and the log's default window is placed clear of its door.

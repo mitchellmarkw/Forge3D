@@ -2219,8 +2219,11 @@ and sharp across edges.
 
 ## Doors on curved houses (slice 140, Forge3D 0.147.0, Scenery 0.29.0)
 
-- A set-in door's frame ring now runs from its face back to a wall's thickness behind the face's nearest point
-  (`lo - wall - leaf`): a lining through the wall, so the slab is joined however far the wall curves away.
+- A set-in door's face (`P`, at the face's nearest point over it) can be inside the hollow part of the way up
+  (a pumpkin's: the nearest point is at its foot, where the body curves in). A jamb carries the wall in round it:
+  the frame's outline grown by a frame's width (from a frame's width below the door), less the reveal, from
+  `P - leaf` out, kept within `bodies.at(0)` — the recess's flat sides, joined to the shell and to the frame
+  (`P - leaf .. P + proud`) all round. Not less the inside: it's meant to cross the hollow.
 - `meshkernel::pieces` (Manifold's `Decompose`); a fairy house with openings drops pieces of no volume left
   by the cuts.
 - The fairy panel's kinds carry their `FairyKind` as item data; the snail isn't offered.
