@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.148.0 Beta — Slice 141: Split to Fit shared with Scenery (2026-12-03)
+
+- Split to Fit's panel and its planes in the view moved into the parts both apps share, so Forge3D Scenery has
+  Split to Fit too (Scenery 0.30). Forge3D's own Split to Fit works as before.
+
 ## 0.147.0 Beta — Slice 140: (Scenery's door fix) (2026-12-03)
 
 - No change to Forge3D itself beyond the version (Scenery 0.29's fairy doors stay joined to their houses).

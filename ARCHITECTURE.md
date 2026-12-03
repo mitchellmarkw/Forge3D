@@ -2217,6 +2217,24 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Split to Fit in Scenery (slice 141, Forge3D 0.148.0, Scenery 0.30.0)
+
+- `FitPanel` moved from `src/app` to `src/shell` (shared); `setNotes(help, planesInView)` for each app's words.
+  The plane's square and arrow meshes and `planeFrame` moved out of `MainWindow.cpp` into `shell/PlaneMarks`.
+- `SceneryWindow::FitMode`: the target, its box, the `FitPlan`, the picked and dragged cut. Planned with
+  `planFitCuts`, checked with `fitProblems`, made with `splitAlong` (then `layOut`, favouring the cuts'
+  directions), all in one macro — as Forge3D's. The printer volume is the viewport's plate; the `KeyOptions` are
+  read from Forge3D's settings (`split/*`), as the plate is.
+- `ownPieces(id)`: top-level shapes whose `roofOf` is the shape or one of those (roof, lid, moss, ivy). Each is
+  split with the same cuts after the shape (`splitAlong` skips a cut that misses it); their problems are listed
+  too (bar "misses"/"cross inside", which don't matter for them). Picking one splits its owner.
+- Dragging a plane: the press ray-casts the cuts' squares (as `planeFrame` draws them); the drag finds the point
+  on the line along the plane's normal nearest the ray and moves the cut's position by that over the normal's
+  part along the cut's axis (more when it leans). `designing()` includes Split to Fit, so nothing else can be
+  started or picked meanwhile.
+- Plates 2, 3... are drawn (`setPlateCount`) while something lies wholly on them, as in Forge3D.
+- A roof whose house was split (its `roofOf` no longer top-level) can't be Changed.
+
 ## Doors on curved houses (slice 140, Forge3D 0.147.0, Scenery 0.29.0)
 
 - A set-in door's face (`P`, at the face's nearest point over it) can be inside the hollow part of the way up

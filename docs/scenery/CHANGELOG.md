@@ -1,5 +1,19 @@
 # Forge3D Scenery changelog
 
+## 0.30.0 Beta — Split to Fit (2026-12-03)
+
+- **Split to Fit** (on the ribbon, and Edit > Split to Fit): a shape too big for your printer is cut into pieces
+  that fit, keyed with tapered pegs and matching holes so they glue back one way.
+  - The cuts are planned first and shown as planes in the view: drag a plane (or use the panel) to move a cut,
+    lean it, or let the cuts lean ("angled cuts"); the panel says whether every piece will fit.
+  - A building's or fairy house's own pieces (its roof, a lid, moss, ivy) are cut along the same lines; picking
+    the roof splits the house with it.
+  - "Then lay the pieces out on plates" turns each piece onto a cut face or its flattest side and sets them out
+    on as many plates as it takes (the extra plates are drawn beside the first).
+  - The printer's size and the pegs are the ones set in Forge3D (Edit > Build Plate Size; Design > Split), as
+    the plate already was. One Undo puts it all back.
+  - The pieces are plain shapes: Change doesn't open them in a designer (Undo the split to change the design).
+
 ## 0.29.0 Beta — Doors joined on curved houses; no snail (2026-12-03)
 
 - Specks left from cutting doors on curved houses are dropped.

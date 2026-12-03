@@ -36,7 +36,8 @@ FitPanel::FitPanel(QWidget* parent) : QWidget(parent)
     layout->addWidget(m_summary);
     layout->addSpacing(6);
 
-    layout->addWidget(new QLabel(tr("Cuts (click one, or its plane in the view):")));
+    m_cutsLabel = new QLabel(tr("Cuts (click one, or its plane in the view):"));
+    layout->addWidget(m_cutsLabel);
     m_list = new QListWidget;
     m_list->setMaximumHeight(130);
     m_list->setToolTip(tr("The cuts Split to Fit would make. Pick one to move or lean it."));
@@ -74,7 +75,7 @@ FitPanel::FitPanel(QWidget* parent) : QWidget(parent)
                             "leaning arm or neck, say)"));
     layout->addWidget(m_angled);
     auto* again = new QPushButton(tr("Plan Again"));
-    again->setToolTip(tr("Forget the changes and let Forge3D place the cuts again"));
+    again->setToolTip(tr("Forget the changes and place the cuts again"));
     layout->addWidget(again);
 
     m_problems = new QLabel;
@@ -86,11 +87,11 @@ FitPanel::FitPanel(QWidget* parent) : QWidget(parent)
                             "its flattest side, and set them out side by side on as many plates as it takes"));
     layout->addWidget(m_layOut);
 
-    auto* help = new QLabel(tr("Each cut goes right through the model and is keyed with pegs (set in Design > "
-                               "Split). One Undo puts it all back."));
-    help->setWordWrap(true);
-    help->setStyleSheet(QStringLiteral("color: palette(mid);"));
-    layout->addWidget(help);
+    m_help = new QLabel(tr("Each cut goes right through the model and is keyed with pegs (set in Design > "
+                           "Split). One Undo puts it all back."));
+    m_help->setWordWrap(true);
+    m_help->setStyleSheet(QStringLiteral("color: palette(mid);"));
+    layout->addWidget(m_help);
 
     auto* buttons = new QHBoxLayout;
     m_apply = new QPushButton(tr("Split"));
@@ -136,6 +137,15 @@ void FitPanel::start(const QString& title, const QString& summary, bool angled, 
     const QSignalBlocker block(m_angled), block2(m_layOut);
     m_angled->setChecked(angled);
     m_layOut->setChecked(layOut);
+}
+
+void FitPanel::setNotes(const QString& help, bool planesInView)
+{
+    m_help->setText(help);
+    m_cutsLabel->setText(planesInView ? tr("Cuts (click one, or its plane in the view):") : tr("Cuts (click one):"));
+    m_position->setToolTip(planesInView ? tr("Where the cut crosses the middle of the model (plate mm). You can also "
+                                             "drag its plane in the view.")
+                                        : tr("Where the cut crosses the middle of the model (plate mm)"));
 }
 
 bool FitPanel::layOut() const

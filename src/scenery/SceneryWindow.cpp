@@ -8,6 +8,8 @@
 #include "TreePanel.h"
 #include "FairyPanel.h"
 #include "BoundaryPanel.h"
+#include "FitPanel.h"
+#include "PlaneMarks.h"
 #include "Theme.h"
 #include "Viewport.h"
 #include "forge/core/Commands.h"
@@ -17,6 +19,7 @@
 #include "forge/core/Outline.h"
 #include "forge/core/FileFormat.h"
 #include "forge/core/Updates.h"
+#include "forge/core/Layout.h"
 
 #include <QAction>
 #include <QApplication>
@@ -67,6 +70,19 @@ QSettings preferences()
 QSettings forgePreferences()
 {
     return QSettings(QSettings::NativeFormat, QSettings::UserScope, QStringLiteral("Forge3D"), QStringLiteral("Forge3D"));
+}
+
+// What's wrong with a split's cuts for the pieces that go with the shape being split (its
+// roof...): too long anywhere the cuts leave them (a cut missing them is no matter).
+std::vector<std::string> ownProblems(const Document& doc, const std::vector<ObjectId>& own, const FitPlan& plan,
+                                     const std::array<double, 3>& volume, const KeyOptions& keys)
+{
+    std::vector<std::string> out;
+    for (ObjectId id : own)
+        for (const std::string& p : fitProblems(doc, id, plan, volume, keys))
+            if (p.find("misses") == std::string::npos && p.find("cross inside") == std::string::npos)
+                out.push_back(doc.find(id)->name + ": " + p);
+    return out;
 }
 
 std::filesystem::path toPath(const QString& s)
@@ -373,6 +389,44 @@ SceneryWindow::SceneryWindow()
     });
     connect(m_boundaryPanel, &BoundaryPanel::applyRequested, this, [this] { applyBoundary(); });
     connect(m_boundaryPanel, &BoundaryPanel::cancelRequested, this, [this] { endBoundary(); });
+    // Split to Fit's panel (slice 141), in the same place.
+    m_fitDock = new QDockWidget(tr("Split to Fit"), this);
+    m_fitDock->setObjectName(QStringLiteral("fit"));
+    m_fitDock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+    auto* fitScroll = new QScrollArea;
+    fitScroll->setWidgetResizable(true);
+    fitScroll->setFrameShape(QFrame::NoFrame);
+    m_fitPanel = new app::FitPanel;
+    m_fitPanel->setNotes(tr("Each cut goes right through the shape and is keyed with pegs, so the pieces glue back "
+                            "one way (the pegs as set in Forge3D's Split; 5 mm at first). One Undo puts it all back."),
+                         true);
+    fitScroll->setWidget(m_fitPanel);
+    fitScroll->setMinimumWidth(320);
+    m_fitDock->setWidget(fitScroll);
+    addDockWidget(Qt::RightDockWidgetArea, m_fitDock);
+    m_fitDock->hide();
+    connect(m_fitPanel, &app::FitPanel::cutSelected, this, [this](int index) {
+        m_fit.selected = index;
+        refreshScene();
+    });
+    connect(m_fitPanel, &app::FitPanel::cutEdited, this, [this](int index, FitCut cut) {
+        if (!m_fit.active || index < 0 || index >= int(m_fit.plan.cuts.size()))
+            return;
+        m_fit.plan.cuts[std::size_t(index)] = cut;
+        m_fit.selected = index;
+        m_fitPanel->setCuts(m_fit.plan.cuts, m_fit.selected);
+        updateFit();
+    });
+    connect(m_fitPanel, &app::FitPanel::angledChanged, this, [this](bool angled) {
+        preferences().setValue(QStringLiteral("fit/angled"), angled);
+        planFit(angled);
+    });
+    connect(m_fitPanel, &app::FitPanel::layOutChanged, this,
+            [](bool on) { preferences().setValue(QStringLiteral("fit/layOut"), on); });
+    connect(m_fitPanel, &app::FitPanel::replanRequested, this, [this] { planFit(m_fitPanel->angled()); });
+    connect(m_fitPanel, &app::FitPanel::applyRequested, this, [this] { applyFit(); });
+    connect(m_fitPanel, &app::FitPanel::cancelRequested, this, [this] { endFit(); });
+
     connect(m_viewport, &app::Viewport::clicked, this,
             [this](const QVector3D& o, const QVector3D& d, Qt::KeyboardModifiers) { onViewClicked(o, d); });
     connect(m_viewport, &app::Viewport::leftPressed, this,
@@ -392,6 +446,10 @@ SceneryWindow::SceneryWindow()
     });
     auto* escape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
     connect(escape, &QShortcut::activated, this, [this] {
+        if (m_fit.active) {
+            endFit();
+            return;
+        }
         if (m_rock.active) {
             endRock();
             return;
@@ -630,6 +688,17 @@ QWidget* SceneryWindow::buildRibbon()
     mythical->addWidget(m_newFairy);
     mythical->addStretch(1);
     row->addLayout(mythical);
+    // Printing (slice 141).
+    row->addSpacing(18);
+    auto* printing = new QVBoxLayout;
+    printing->setSpacing(4);
+    m_splitFit = new QPushButton(tr("Split to Fit"));
+    m_splitFit->setToolTip(tr("Cut the shape picked in Objects into pieces that fit your printer, keyed with pegs so "
+                              "they glue back one way (the printer's size is the one set in Forge3D)"));
+    printing->addWidget(m_splitFit);
+    printing->addStretch(1);
+    row->addLayout(printing);
+    connect(m_splitFit, &QPushButton::clicked, this, [this] { splitToFit(); });
     connect(m_newFairy, &QPushButton::clicked, this, [this] { startFairy(kInvalidId); });
     connect(m_newBuilding, &QPushButton::clicked, this, [this] { startBuilding(kInvalidId); });
     connect(m_newRock, &QPushButton::clicked, this, [this] { startRock(kInvalidId); });
@@ -666,7 +735,10 @@ void SceneryWindow::buildMenus()
     QAction* redo = edit->addAction(tr("&Redo"), QKeySequence::Redo, this, [this] { m_stack.redo(); });
     edit->addSeparator();
     edit->addAction(tr("&Delete"), QKeySequence::Delete, this, [this] { deleteSelected(); });
-    connect(edit, &QMenu::aboutToShow, this, [this, undo, redo] {
+    edit->addSeparator();
+    QAction* fit = edit->addAction(tr("Split to &Fit..."), this, [this] { splitToFit(); });
+    connect(edit, &QMenu::aboutToShow, this, [this, undo, redo, fit] {
+        fit->setEnabled(m_splitFit->isEnabled());
         undo->setEnabled(m_stack.canUndo());
         redo->setEnabled(m_stack.canRedo());
     });
@@ -1031,6 +1103,19 @@ void SceneryWindow::refreshScene()
     } catch (const std::exception& e) {
         statusBar()->showMessage(tr("Something couldn't be shown: %1").arg(QString::fromUtf8(e.what())), 8000);
     }
+    addFitItems(items);
+    {
+        // Plates 2, 3...: drawn while something lies wholly on them (Split to Fit lays pieces out on them).
+        int plates = 1;
+        const auto volume = printerVolume();
+        for (ObjectId id : m_doc.topLevelIds()) {
+            try {
+                plates = std::max(plates, plateHolding(m_doc.worldBounds(id), volume) + 1);
+            } catch (const std::exception&) {
+            }
+        }
+        m_viewport->setPlateCount(plates);
+    }
     m_viewport->setItems(std::move(items));
     if (!m_move)
         m_viewport->setGizmo(designing() ? std::nullopt : moveGizmo(), view::GizmoMode::Move);
@@ -1271,13 +1356,15 @@ void SceneryWindow::showAbout()
 void SceneryWindow::refreshCommands()
 {
     const Body* b = m_doc.find(m_selected);
-    const bool building = b && (b->building || (b->roofOf != kInvalidId && m_doc.find(b->roofOf)));
+    // (A roof whose house was split to fit: the house is in pieces now, not to be changed.)
+    const bool building = b && (b->building || (b->roofOf != kInvalidId && m_doc.find(b->roofOf) && m_doc.isTopLevel(b->roofOf)));
     m_newBuilding->setEnabled(!designing());
     m_newRock->setEnabled(!designing());
     m_newTerrain->setEnabled(!designing());
     m_newTree->setEnabled(!designing());
     m_newBoundary->setEnabled(!designing());
     m_newFairy->setEnabled(!designing());
+    m_splitFit->setEnabled(!designing() && b && m_doc.isTopLevel(m_selected));
     m_editBuilding->setEnabled(!designing() && (building || (b && (b->rock || b->terrain || b->tree || b->boundary || b->fairy))));
 }
 
@@ -1285,6 +1372,8 @@ void SceneryWindow::changeSelected()
 {
     const Body* b = m_doc.find(m_selected);
     // A fairy house's roof: its house.
+    if (b && b->roofOf != kInvalidId && !m_doc.isTopLevel(b->roofOf))
+        return;  // its house was split to fit (slice 141)
     if (b && b->roofOf != kInvalidId) {
         if (const Body* owner = m_doc.find(b->roofOf); owner && owner->fairy) {
             startFairy(owner->id);
@@ -1733,6 +1822,8 @@ void SceneryWindow::onViewClicked(const QVector3D& origin, const QVector3D& dire
 
 void SceneryWindow::onViewPressed(const QVector3D& origin, const QVector3D& direction)
 {
+    if (fitPressed(origin, direction))
+        return;
     if (fairyPressed(origin, direction))
         return;
     if (boundaryPressed(origin, direction))
@@ -1825,6 +1916,8 @@ void SceneryWindow::onViewPressed(const QVector3D& origin, const QVector3D& dire
 
 void SceneryWindow::onViewDragged(const QVector3D& origin, const QVector3D& direction)
 {
+    if (fitDragged(origin, direction))
+        return;
     if (fairyDragged(origin, direction))
         return;
     if (boundaryDragged(origin, direction))
@@ -1923,6 +2016,8 @@ void SceneryWindow::onViewDragged(const QVector3D& origin, const QVector3D& dire
 
 void SceneryWindow::onViewReleased()
 {
+    if (fitReleased())
+        return;
     if (fairyReleased())
         return;
     if (m_boundary.active) {
@@ -3488,6 +3583,390 @@ bool SceneryWindow::boundaryDragged(const QVector3D& origin, const QVector3D& di
                                                      std::round((*spot)[1] / 10.0) * 10.0};
     m_boundaryPanel->setSpec(spec);
     updateBoundaryPreview(true);
+    return true;
+}
+
+// ---- Split to Fit (slice 141) ----------------------------------------------------------
+
+std::array<double, 3> SceneryWindow::printerVolume() const
+{
+    return {double(m_viewport->plateSize().width()), double(m_viewport->plateSize().height()),
+            double(m_viewport->plateHeight())};
+}
+
+// The pegs: as set in Forge3D's Split (the two share them, as they share the plate).
+KeyOptions SceneryWindow::keyOptions() const
+{
+    const QSettings s = forgePreferences();
+    KeyOptions o;
+    o.keys = s.value(QStringLiteral("split/keys"), true).toBool();
+    o.loosePins = s.value(QStringLiteral("split/pins"), false).toBool();
+    o.diameter = s.value(QStringLiteral("split/diameter"), 5.0).toDouble();
+    o.length = s.value(QStringLiteral("split/length"), 6.0).toDouble();
+    o.taper = s.value(QStringLiteral("split/taper"), 2.0).toDouble();
+    o.clearance = s.value(QStringLiteral("split/clearance"), 0.2).toDouble();
+    return o;
+}
+
+// The shapes that go with `id` (its roof, a lid, moss, ivy...: made as their own shapes,
+// naming it, or naming one of them), top-level ones only.
+std::vector<ObjectId> SceneryWindow::ownPieces(ObjectId id) const
+{
+    std::vector<ObjectId> out{id};
+    for (std::size_t i = 0; i < out.size(); ++i)
+        for (ObjectId other : m_doc.topLevelIds())
+            if (const Body* b = m_doc.find(other); b && b->roofOf == out[i] &&
+                                                   std::find(out.begin(), out.end(), other) == out.end())
+                out.push_back(other);
+    out.erase(out.begin());
+    return out;
+}
+
+void SceneryWindow::splitToFit()
+{
+    if (designing())
+        return;
+    ObjectId target = m_selected;
+    // Its roof (or moss...) picked: the house, which takes its own pieces with it.
+    for (const Body* b = m_doc.find(target); b && b->roofOf != kInvalidId && m_doc.isTopLevel(b->roofOf);
+         b = m_doc.find(target))
+        target = b->roofOf;
+    const Body* body = m_doc.find(target);
+    if (!body || !m_doc.isTopLevel(target)) {
+        statusBar()->showMessage(tr("Pick a shape in Objects first, then Split to Fit."), 8000);
+        return;
+    }
+    const QString name = QString::fromStdString(body->name);
+    const auto volume = printerVolume();
+    const QString printer = tr("%1 × %2 × %3 mm").arg(volume[0]).arg(volume[1]).arg(volume[2]);
+    SmartPlan smart;
+    try {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        struct RestoreCursor {
+            ~RestoreCursor() { QApplication::restoreOverrideCursor(); }
+        } restore;
+        smart = planSmartSplit(m_doc, target, volume, keyOptions());
+    } catch (const std::exception& e) {
+        QMessageBox::warning(this, tr("Split to Fit"), QString::fromUtf8(e.what()));
+        return;
+    }
+    if (smart.pieces <= 1) {
+        QMessageBox::information(this, tr("Split to Fit"),
+                                 tr("'%1' already fits your printer (%2): there's nothing to split.\n\n"
+                                    "(The printer's size is the one set in Forge3D: Edit > Build Plate Size.)")
+                                     .arg(name, printer));
+        return;
+    }
+    m_move.reset();
+    m_fit = FitMode{};
+    m_fit.active = true;
+    m_fit.target = target;
+    const bool angled = preferences().value(QStringLiteral("fit/angled"), false).toBool();
+    m_fitPanel->start(tr("Split '%1' to fit the printer").arg(name), QString(), angled,
+                      preferences().value(QStringLiteral("fit/layOut"), true).toBool());
+    m_fitDock->show();
+    planFit(angled);
+    if (!m_fit.active)
+        return;  // couldn't plan
+    statusBar()->showMessage(tr("Split to Fit: these are the cuts it would make. Drag a plane (or use the panel) to "
+                                "move a cut, then click Split. Esc cancels."));
+    refreshCommands();
+}
+
+void SceneryWindow::planFit(bool angled)
+{
+    if (!m_fit.active)
+        return;
+    try {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        struct RestoreCursor {
+            ~RestoreCursor() { QApplication::restoreOverrideCursor(); }
+        } restore;
+        m_fit.box = m_doc.worldBounds(m_fit.target);
+        m_fit.plan = planFitCuts(m_doc, m_fit.target, printerVolume(), keyOptions(), angled);
+    } catch (const std::exception& e) {
+        const QString why = QString::fromUtf8(e.what());
+        endFit();
+        QTimer::singleShot(0, this, [this, why] { QMessageBox::warning(this, tr("Split to Fit"), why); });
+        return;
+    }
+    m_fit.selected = m_fit.plan.cuts.empty() ? -1 : 0;
+    m_fitPanel->setCuts(m_fit.plan.cuts, m_fit.selected);
+    updateFit();
+}
+
+void SceneryWindow::updateFit()
+{
+    if (!m_fit.active)
+        return;
+    const auto volume = printerVolume();
+    const KeyOptions keys = keyOptions();
+    const auto size = m_fit.box.size();
+    QString summary = tr("%1 × %2 × %3 mm; your printer takes %4 × %5 × %6 mm. ")
+                          .arg(std::round(size[0] * 10) / 10)
+                          .arg(std::round(size[1] * 10) / 10)
+                          .arg(std::round(size[2] * 10) / 10)
+                          .arg(volume[0])
+                          .arg(volume[1])
+                          .arg(volume[2]);
+    summary += tr("%n cut(s), making about %1 pieces.", nullptr, int(m_fit.plan.cuts.size())).arg(m_fit.plan.pieces);
+    if (m_fit.plan.turned)
+        summary += tr(" The pieces are meant to lie turned a quarter on the plate.");
+    if (!ownPieces(m_fit.target).empty())
+        summary += tr(" Its own pieces (its roof...) are cut along the same lines.");
+    if (!keys.keys)
+        summary += tr(" The cuts won't be keyed (alignment pegs are off in Forge3D's Split).");
+    m_fitPanel->setSummary(summary);
+    QStringList problems;
+    try {
+        for (const std::string& p : fitProblems(m_doc, m_fit.target, m_fit.plan, volume, keys))
+            problems << QString::fromStdString(p);
+        for (const std::string& p : ownProblems(m_doc, ownPieces(m_fit.target), m_fit.plan, volume, keys))
+            problems << QString::fromStdString(p);
+    } catch (const std::exception& e) {
+        problems << QString::fromUtf8(e.what());
+    }
+    m_fitPanel->setProblems(problems);
+    refreshScene();
+}
+
+void SceneryWindow::endFit()
+{
+    if (!m_fit.active)
+        return;
+    m_fit = FitMode{};
+    m_fitDock->hide();
+    statusBar()->clearMessage();
+    refreshScene();
+    refreshCommands();
+}
+
+void SceneryWindow::applyFit()
+{
+    if (!m_fit.active)
+        return;
+    const ObjectId target = m_fit.target;
+    const std::vector<FitCut> cuts = m_fit.plan.cuts;
+    const KeyOptions keys = keyOptions();
+    const bool thenLayOut = m_fitPanel->layOut();
+    std::vector<Vec3> cutDirections;
+    for (const FitCut& c : cuts)
+        cutDirections.push_back(planeOf(c, m_fit.box).normal);
+    std::vector<std::string> problems;
+    const std::vector<ObjectId> own = ownPieces(target);
+    try {
+        problems = fitProblems(m_doc, target, m_fit.plan, printerVolume(), keys);
+        for (const std::string& p : ownProblems(m_doc, own, m_fit.plan, printerVolume(), keys))
+            problems.push_back(p);
+    } catch (const std::exception&) {
+    }
+    if (!problems.empty()) {
+        QStringList lines;
+        for (const std::string& p : problems)
+            lines << QString::fromStdString(p);
+        if (QMessageBox::question(this, tr("Split to Fit"),
+                                  tr("These cuts may not make pieces that fit:\n\n%1\n\nSplit anyway?")
+                                      .arg(lines.join(QStringLiteral("\n"))),
+                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+            return;
+    }
+    endFit();
+    KeyedSplit made;
+    try {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        struct RestoreCursor {
+            ~RestoreCursor() { QApplication::restoreOverrideCursor(); }
+        } restore;
+        const std::string name = m_doc.find(target)->name;
+        m_stack.beginMacro("Split " + name + " to fit the printer");
+        try {
+            made = splitAlong(m_stack, m_doc, target, cuts, keys);
+            for (ObjectId piece : own) {  // its roof and so on, along the same lines
+                const KeyedSplit more = splitAlong(m_stack, m_doc, piece, cuts, keys);
+                made.pieces.insert(made.pieces.end(), more.pieces.begin(), more.pieces.end());
+                made.pins.insert(made.pins.end(), more.pins.begin(), more.pins.end());
+                made.keys += more.keys;
+            }
+            if (thenLayOut) {
+                LayoutOptions options;
+                options.plate = printerVolume();
+                options.favour = cutDirections;  // pegs up and holes down: they print round
+                std::vector<ObjectId> all = made.pieces;
+                all.insert(all.end(), made.pins.begin(), made.pins.end());
+                layOut(m_stack, m_doc, all, options);
+            }
+        } catch (...) {
+            m_stack.abortMacro();  // undo what was done of it
+            throw;
+        }
+        m_stack.endMacro();
+    } catch (const std::exception& e) {
+        QMessageBox::warning(this, tr("Split to Fit"), tr("Split to Fit did not work:\n%1").arg(QString::fromUtf8(e.what())));
+        return;
+    }
+    qInfo().noquote() << "Command:" << QString::fromStdString(m_stack.undoLabel()) << "-" << made.pieces.size()
+                      << "pieces," << made.keys << "keys";
+    m_selected = made.pieces.empty() ? kInvalidId : made.pieces.front();
+    refreshScene();
+    refreshCommands();
+    if (thenLayOut)
+        QTimer::singleShot(50, this, [this] { m_viewport->fitView(); });  // once the plates are drawn
+    statusBar()->showMessage((thenLayOut ? tr("Split into %1 pieces (%2 alignment %3), laid out on the plates. Undo "
+                                              "puts it back in one piece.")
+                                         : tr("Split into %1 pieces (%2 alignment %3). Undo puts it back in one piece."))
+                                 .arg(made.pieces.size())
+                                 .arg(made.keys)
+                                 .arg(made.keys == 1 ? tr("key") : tr("keys")),
+                             20000);
+}
+
+namespace {
+constexpr std::uint64_t kFitItemBase = ~std::uint64_t{0} - 100;  // ids no shape will reach
+
+// The size a cut's plane is drawn (half its width), for a shape whose box is `box`.
+float fitPlaneSize(const Bounds& box)
+{
+    const auto size = box.size();
+    return std::max({float(size[0]), float(size[1]), float(size[2]), 2.0f}) * 0.6f;
+}
+
+Vec3 unit(const Vec3& v)
+{
+    const double l = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    return l > 0 ? Vec3{v[0] / l, v[1] / l, v[2] / l} : Vec3{0, 0, 1};
+}
+double dot(const Vec3& a, const Vec3& b)
+{
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+// How far along the line through `p` in direction `n` (unit) the point nearest the ray is;
+// none when the ray runs along the line.
+std::optional<double> alongLine(const QVector3D& origin, const QVector3D& direction, const Vec3& p, const Vec3& n)
+{
+    const Vec3 d{direction.x(), direction.y(), direction.z()}, w{p[0] - origin.x(), p[1] - origin.y(), p[2] - origin.z()};
+    const double b = dot(n, d), c = dot(d, d), dn = dot(n, w), e = dot(d, w);
+    const double den = c - b * b;
+    if (std::abs(den) < 1e-9 * c)
+        return std::nullopt;
+    return (b * e - c * dn) / den;
+}
+}  // namespace
+
+void SceneryWindow::addFitItems(std::vector<app::DisplayItem>& items) const
+{
+    if (!m_fit.active)
+        return;
+    const float s = fitPlaneSize(m_fit.box);
+    for (std::size_t i = 0; i < m_fit.plan.cuts.size(); ++i) {
+        SplitPlane plane;
+        try {
+            plane = planeOf(m_fit.plan.cuts[i], m_fit.box);
+        } catch (const std::exception&) {
+            continue;
+        }
+        const bool picked = int(i) == m_fit.selected;
+        app::DisplayItem quad;
+        quad.id = kFitItemBase - i * 3;
+        quad.mesh = app::splitPlaneMesh();
+        quad.model = app::planeFrame(plane.point, plane.normal, s);
+        quad.color = picked ? QVector3D(1.0f, 0.82f, 0.1f) : QVector3D(0.35f, 0.65f, 1.0f);
+        quad.alpha = picked ? 0.45f : 0.28f;
+        quad.helper = true;
+        items.push_back(quad);
+        if (!picked)
+            continue;
+        for (const bool head : {false, true}) {
+            app::DisplayItem arrow;
+            arrow.id = kFitItemBase - i * 3 - (head ? 1 : 2);
+            arrow.mesh = app::splitArrowMesh(head);
+            arrow.model = app::planeFrame(plane.point, plane.normal, s * 0.6f);
+            arrow.color = QVector3D(1.0f, 0.75f, 0.0f);
+            arrow.helper = true;
+            items.push_back(arrow);
+        }
+    }
+}
+
+// A cut's plane clicked: it's picked, and dragged along the way it faces.
+bool SceneryWindow::fitPressed(const QVector3D& origin, const QVector3D& direction)
+{
+    if (!m_fit.active)
+        return false;
+    const float s = fitPlaneSize(m_fit.box);
+    const Vec3 o{origin.x(), origin.y(), origin.z()}, d{direction.x(), direction.y(), direction.z()};
+    int best = -1;
+    double bestT = 1e300;
+    SplitPlane bestPlane;
+    for (std::size_t i = 0; i < m_fit.plan.cuts.size(); ++i) {
+        SplitPlane plane;
+        try {
+            plane = planeOf(m_fit.plan.cuts[i], m_fit.box);
+        } catch (const std::exception&) {
+            continue;
+        }
+        const Vec3 n = unit(plane.normal);
+        const double den = dot(d, n);
+        if (std::abs(den) < 1e-9)
+            continue;
+        const double t = dot({plane.point[0] - o[0], plane.point[1] - o[1], plane.point[2] - o[2]}, n) / den;
+        if (t < 0 || t >= bestT)
+            continue;
+        // Within its square (as drawn: planeFrame's axes)?
+        const Vec3 r{o[0] + t * d[0] - plane.point[0], o[1] + t * d[1] - plane.point[1], o[2] + t * d[2] - plane.point[2]};
+        const Vec3 helper = std::abs(n[2]) < 0.9 ? Vec3{0, 0, 1} : Vec3{1, 0, 0};
+        const Vec3 u = unit({helper[1] * n[2] - helper[2] * n[1], helper[2] * n[0] - helper[0] * n[2], helper[0] * n[1] - helper[1] * n[0]});
+        const Vec3 v{n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]};
+        if (std::abs(dot(r, u)) > s || std::abs(dot(r, v)) > s)
+            continue;
+        best = int(i);
+        bestT = t;
+        bestPlane = plane;
+    }
+    if (best < 0)
+        return true;  // (nothing else to click while splitting)
+    const Vec3 n = unit(bestPlane.normal);
+    const auto k = alongLine(origin, direction, bestPlane.point, n);
+    m_fit.selected = best;
+    m_fitPanel->setCuts(m_fit.plan.cuts, m_fit.selected);
+    if (k) {
+        m_fit.dragging = best;
+        m_fit.grab = *k;
+        m_fit.grabbedAt = m_fit.plan.cuts[std::size_t(best)].position;
+        m_fit.grabPoint = bestPlane.point;
+        m_fit.grabNormal = n;
+    }
+    refreshScene();
+    return true;
+}
+
+bool SceneryWindow::fitDragged(const QVector3D& origin, const QVector3D& direction)
+{
+    if (!m_fit.active)
+        return false;
+    if (m_fit.dragging < 0 || m_fit.dragging >= int(m_fit.plan.cuts.size()))
+        return true;
+    const auto k = alongLine(origin, direction, m_fit.grabPoint, m_fit.grabNormal);
+    if (!k)
+        return true;
+    FitCut& cut = m_fit.plan.cuts[std::size_t(m_fit.dragging)];
+    // Moved this far along the way it faces: its crossing moves along its axis by as much,
+    // more when it leans.
+    const double across = m_fit.grabNormal[std::size_t(cut.axis)];
+    if (std::abs(across) < 0.2)
+        return true;
+    cut.position = std::round((m_fit.grabbedAt + (*k - m_fit.grab) / across) * 10) / 10;
+    m_fitPanel->setCuts(m_fit.plan.cuts, m_fit.selected);
+    statusBar()->showMessage(tr("Cut %1 at %2 mm").arg(m_fit.dragging + 1).arg(cut.position, 0, 'f', 1));
+    updateFit();
+    return true;
+}
+
+bool SceneryWindow::fitReleased()
+{
+    if (!m_fit.active)
+        return false;
+    m_fit.dragging = -1;
     return true;
 }
 
