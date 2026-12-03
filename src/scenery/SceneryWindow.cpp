@@ -879,6 +879,7 @@ void SceneryWindow::refreshScene()
             for (const auto& [m, id, colour, alpha] :
                  {std::tuple{m_fairy.mesh, 0xB000000Cull, rgb(fairy::colour(spec)), 1.0f},
                   std::tuple{m_fairy.roof, 0xB000000Dull, rgb(fairy::roofColour(spec)), 1.0f},
+                  std::tuple{m_fairy.moss, 0xB000000Full, rgb(fairy::mossColour), 1.0f},
                   std::tuple{m_fairy.marker, 0xB000000Eull, QVector3D(1.0f, 0.6f, 0.1f), 0.6f}}) {
                 if (!m || m->empty())
                     continue;
@@ -1697,6 +1698,14 @@ bool SceneryWindow::movePressed(const QVector3D& origin, const QVector3D& direct
     for (ObjectId id : m_doc.topLevelIds())
         if (const Body* b = m_doc.find(id); b && id != m_selected && b->roofOf == m_selected)
             d.before.push_back({id, b->placement});
+    // A roof lifted off takes its moss with it (slice 134).
+    const auto endsWith = [](const std::string& s, const std::string& end) {
+        return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0;
+    };
+    if (const Body* picked = m_doc.find(m_selected); picked && picked->roofOf != kInvalidId && endsWith(picked->name, " roof"))
+        for (ObjectId id : m_doc.topLevelIds())
+            if (const Body* b = m_doc.find(id); b && b->roofOf == picked->roofOf && endsWith(b->name, " moss"))
+                d.before.push_back({id, b->placement});
     m_move = d;
     m_viewport->setActiveHandle(handle);
     return true;
@@ -2206,10 +2215,11 @@ void SceneryWindow::updateFairyPreview()
         const fairy::Made made = fairy::make(spec, true);
         m_fairy.raw = std::make_shared<const Mesh>(made.house);
         m_fairy.mesh = shownMesh(made.house);
-        Mesh roof;
+        Mesh roof, moss;
         for (const auto& [role, m] : made.pieces)
-            roof = m;
+            (role == "moss" ? moss : roof) = m;
         m_fairy.roof = shownMesh(roof);
+        m_fairy.moss = shownMesh(moss);
         m_fairyPanel->setStatus({}, false);
     } catch (const std::exception& e) {
         m_fairyPanel->setStatus(QString::fromUtf8(e.what()), true);
@@ -2243,20 +2253,20 @@ void SceneryWindow::requestFairyDetail()
     if (m_fairyDetail.valid())
         m_fairyDetail.wait();  // one at a time
     m_fairyDetail = std::async(std::launch::async, [self, spec, generation] {
-        std::shared_ptr<const Mesh> house, roof, raw;
+        std::shared_ptr<const Mesh> house, roof, raw, moss;
         QString problem;
         try {
             const fairy::Made made = fairy::make(spec);
             raw = std::make_shared<const Mesh>(made.house);
             house = shownMesh(made.house);
             for (const auto& [role, m] : made.pieces)
-                roof = shownMesh(m);
+                (role == "moss" ? moss : roof) = shownMesh(m);
         } catch (const std::exception& e) {
             problem = QString::fromUtf8(e.what());
         }
         QMetaObject::invokeMethod(
             qApp,
-            [self, generation, house, roof, raw, problem] {
+            [self, generation, house, roof, raw, moss, problem] {
                 if (!self || !self->m_fairy.active || self->m_fairy.generation != generation)
                     return;
                 if (!problem.isEmpty()) {
@@ -2265,6 +2275,7 @@ void SceneryWindow::requestFairyDetail()
                 }
                 self->m_fairy.mesh = house;
                 self->m_fairy.roof = roof;
+                self->m_fairy.moss = moss;
                 self->m_fairy.raw = raw;
                 self->refreshScene();
             },

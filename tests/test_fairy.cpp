@@ -260,20 +260,32 @@ TEST_CASE("Fairy houses: moss on their roofs, and a mossy mound read as moss", "
             s.roof = roof;
             const auto bare = fairy::make(s, true);
             REQUIRE(bare.pieces.size() == 1);
-            double last = volumeOf(bare.pieces[0].second);
+            const double roofAlone = volumeOf(bare.pieces[0].second);
+            double last = 0;
             for (double cover : {20.0, 60.0}) {
                 s.moss = true;
                 s.mossCover = cover;
                 const auto m = fairy::make(s, true);
-                REQUIRE(m.pieces.size() == 1);
-                const double v = volumeOf(m.pieces[0].second);
-                CHECK(v > last);  // more moss, more roof
+                // The roof as it was, and the moss its own piece on it.
+                REQUIRE(m.pieces.size() == 2);
+                CHECK(m.pieces[0].first == "roof");
+                CHECK(m.pieces[1].first == "moss");
+                CHECK_THAT(volumeOf(m.pieces[0].second), Catch::Matchers::WithinRel(roofAlone, 1e-6));
+                const double v = volumeOf(m.pieces[1].second);
+                CHECK(v > last);  // more cover, more moss
                 last = v;
-                // Still lifts off clear.
-                CHECK(meshkernel::volume(meshkernel::intersected(
-                          {meshkernel::fromTriangles(m.house.positions, m.house.indices),
-                           meshkernel::fromTriangles(m.pieces[0].second.positions, m.pieces[0].second.indices)})) < 1e-2);
+                const MeshSolid house = meshkernel::fromTriangles(m.house.positions, m.house.indices);
+                const MeshSolid roofS = meshkernel::fromTriangles(m.pieces[0].second.positions, m.pieces[0].second.indices);
+                const MeshSolid mossS = meshkernel::fromTriangles(m.pieces[1].second.positions, m.pieces[1].second.indices);
+                CHECK(meshkernel::volume(meshkernel::intersected({mossS, roofS})) < 1e-2);   // on it, not in it
+                CHECK(meshkernel::volume(meshkernel::intersected({mossS, house})) < 1e-2);
+                CHECK(meshkernel::volume(meshkernel::intersected({roofS, house})) < 1e-2);  // still lifts off
             }
+            // A roof joined to the house keeps its moss apart.
+            s.roofSeparate = false;
+            const auto joined = fairy::make(s, true);
+            REQUIRE(joined.pieces.size() == 1);
+            CHECK(joined.pieces[0].first == "moss");
         }
     }
     const auto roofs = fairy::roofsFor(FairyKind::Cottage);
@@ -292,4 +304,16 @@ TEST_CASE("Fairy houses: moss on their roofs, and a mossy mound read as moss", "
     std::filesystem::remove(path);
     CHECK(other.find(id)->fairy->roof == FairyRoof::Swoop);
     CHECK(other.find(id)->fairy->moss);
+    // Added: a roof and a moss shape, each its own body, the moss green.
+    int roofs2 = 0, mosses = 0;
+    for (ObjectId o : other.topLevelIds())
+        if (const Body* b = other.find(o); b->roofOf == id) {
+            roofs2 += b->name.ends_with(" roof");
+            if (b->name.ends_with(" moss")) {
+                ++mosses;
+                CHECK(b->colour == fairy::mossColour);
+            }
+        }
+    CHECK(roofs2 == 1);
+    CHECK(mosses == 1);
 }

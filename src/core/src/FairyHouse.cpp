@@ -785,6 +785,14 @@ Mesh mossed(const Mesh& roof, double cover, double k, double sm, std::uint32_t s
     return m;
 }
 
+// The moss on a roof as its own piece (slice 134): the mossed roof less the roof, so the patches
+// sit on it exactly, to colour (or print) apart.
+Mesh mossOn(const MeshSolid& roof, double cover, double k, double sm, std::uint32_t seed, bool quick)
+{
+    const Mesh plain = meshOf(roof);
+    return meshOf(meshkernel::subtracted(solid(mossed(plain, cover, k, sm, seed, quick)), {roof}));
+}
+
 // The house's body grown by d (model mm), and its inside. Cached: openings need several.
 struct Bodies {
     const FairyHouseSpec& s;
@@ -1352,12 +1360,12 @@ Made make(const FairyHouseSpec& spec, bool quick)
                                                        : thatch::shingleCone(ex.turret[0], ex.turret[1], ex.ht, tr, trise, true, k, sm, s.seed, quick);
             house = meshkernel::merged({house, solid(tm)});
         }
-        if (s.moss)
-            roof = solid(mossed(meshOf(roof), s.mossCover, k, sm, s.seed, quick));
         if (s.roofSeparate)
             made.pieces.push_back({"roof", meshOf(roof)});
         else
             house = meshkernel::merged({house, roof});
+        if (s.moss)
+            made.pieces.push_back({"moss", mossOn(roof, s.mossCover, k, sm, s.seed, quick)});
     }
 
 
@@ -1409,12 +1417,12 @@ Made make(const FairyHouseSpec& spec, bool quick)
         case FairyRoof::Cap: roof = capMesh(s, Rr, Hr, top, std::min(0.9 * g.R, Rr * 0.9), sm, s.spots, quick); break;
         default: break;
         }
-        if (s.moss)
-            roof = mossed(roof, s.mossCover, k, sm, s.seed, quick);
         if (s.roofSeparate)
             made.pieces.push_back({"roof", roof});
         else
             house = meshkernel::merged({house, solid(roof)});
+        if (s.moss)
+            made.pieces.push_back({"moss", mossOn(solid(roof), s.mossCover, k, sm, s.seed, quick)});
     }
     made.house = meshOf(house);
     return made;
@@ -1563,7 +1571,7 @@ std::vector<Body> pieceBodies(const FairyHouseSpec& s, const std::vector<std::pa
         if (mesh.indices.empty())
             continue;
         Body p = hinge::pieceBody(mesh, name + " " + role);
-        p.colour = roofColour(s);
+        p.colour = role == "moss" ? mossColour : roofColour(s);
         p.roofOf = of;
         p.placement.x += x;
         p.placement.y += y;
