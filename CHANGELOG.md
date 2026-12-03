@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.145.0 Beta — Slice 138: opens Scenery's drawn cottages (2026-12-03)
+
+- Forge3D opens Scenery 0.27's storybook cottages with a drawn plan.
+- File format 80 (a cottage's plan "drawn" and its "outline").
+
 ## 0.144.0 Beta — Slice 137: opens Scenery's drawn buildings (2026-12-02)
 
 - Forge3D opens Scenery 0.26's buildings with a drawn outline (any shape, curved walls, hipped roofs).

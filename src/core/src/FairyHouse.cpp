@@ -6,6 +6,7 @@
 #include "forge/core/Document.h"
 #include "forge/core/Hinge.h"
 #include "forge/core/MeshKernel.h"
+#include "forge/core/Outline.h"
 #include "forge/core/Thatch.h"
 #include "forge/core/Transform.h"
 
@@ -375,11 +376,19 @@ std::vector<P2> planOf(const FairyHouseSpec& s, const Geo& g)
             p.push_back({W / 2 * std::cos(2 * kPi * i / 96), W / 2 * std::sin(2 * kPi * i / 96)});
         return p;
     }
+    case FairyPlan::Drawn: {  // slice 138
+        std::vector<P2> p = outline::polygon(s.outline);
+        for (P2& q : p)
+            q = {q[0] * g.k, q[1] * g.k};
+        return p;
+    }
     }
     return {};
 }
 P2 planCentre(const FairyHouseSpec& s, const Geo& g)
 {
+    if (s.plan == FairyPlan::Drawn)
+        return outline::innermost(planOf(s, g));
     if (s.plan == FairyPlan::L)
         return {g.R - 0.45 * g.R, -0.4 * s.depth * g.k};
     return {0, 0};
@@ -407,7 +416,8 @@ std::vector<P2> offsetPlan(const std::vector<P2>& p, double d)
 // A plan's prism from z0 to z1.
 MeshSolid planPrism(const std::vector<P2>& p, double z0, double z1)
 {
-    return prism(p, {0, 0, z0}, {0, 0, z1 - z0}, {1, 0, 0}, {0, 1, 0});
+    // (Any plan, slice 138: one a fan from a corner can't fill is filled properly.)
+    return meshkernel::extruded({p}, z0, z1);
 }
 
 // How a wall finish pushes the wall out at s along its foot (of `perimeter`) and z up it.
@@ -532,7 +542,7 @@ Mesh cottageWalls(const FairyHouseSpec& s, const Geo& g, bool quick)
     const double bulge = round ? 0.0 : 0.012 * std::min(2 * g.R, s.depth * g.k);
     const auto lean = [&](int wall) { return (lathe::hash01(std::uint32_t(300 + wall), s.seed) - 0.5) * 0.035 * g.H; };
     const P2 c = planCentre(s, g);
-    return lathe::rings(nz + 1, int(feet.size()), [&](int i, int j) -> std::array<double, 3> {
+    const auto pointAt = [&](int i, int j) -> std::array<double, 3> {
         const double z = g.H * i / nz;
         const Foot& f = feet[std::size_t(j)];
         double d = quick ? 0.4 * fin.A : fin.at(f.s, z);
@@ -540,7 +550,40 @@ Mesh cottageWalls(const FairyHouseSpec& s, const Geo& g, bool quick)
         d += lean(f.wall) * (z / g.H) * (f.u == 0.0 ? 0.5 : 1.0);
         d += 0.25 * fin.A * std::exp(-z / (0.05 * g.H));  // a little spread at its foot
         return {f.p[0] + f.n[0] * d, f.p[1] + f.n[1] * d, z};
-    }, {c[0], c[1], 0.0}, {c[0], c[1], g.H});
+    };
+    if (s.plan != FairyPlan::Drawn)
+        return lathe::rings(nz + 1, int(feet.size()), pointAt, {c[0], c[1], 0.0}, {c[0], c[1], g.H});
+    // A drawn plan (slice 138): its foot and top filled by triangles, not fanned from a middle
+    // (it may not see all of itself).
+    Mesh m;
+    const int M = int(feet.size());
+    for (int i = 0; i <= nz; ++i)
+        for (int j = 0; j < M; ++j) {
+            const auto p = pointAt(i, j);
+            for (double v : p)
+                m.positions.push_back(float(v));
+        }
+    const auto id = [M](int i, int j) { return std::uint32_t(i * M + (j % M)); };
+    const auto tri = [&m](std::uint32_t a, std::uint32_t b, std::uint32_t c) {
+        m.indices.push_back(a), m.indices.push_back(b), m.indices.push_back(c);
+    };
+    for (int i = 0; i < nz; ++i)
+        for (int j = 0; j < M; ++j) {
+            tri(id(i, j), id(i, j + 1), id(i + 1, j + 1));
+            tri(id(i, j), id(i + 1, j + 1), id(i + 1, j));
+        }
+    for (int i : {0, nz}) {
+        std::vector<std::array<double, 2>> ring;
+        for (int j = 0; j < M; ++j)
+            ring.push_back({m.positions[3 * id(i, j)], m.positions[3 * id(i, j) + 1]});
+        for (const auto& t : meshkernel::triangulated(ring)) {
+            if (i == 0)
+                tri(id(0, t[0]), id(0, t[2]), id(0, t[1]));  // facing down
+            else
+                tri(id(nz, t[0]), id(nz, t[1]), id(nz, t[2]));
+        }
+    }
+    return m;
 }
 
 // An opening's place: where on the wall it goes (at angle a from the middle), facing out.
@@ -580,15 +623,17 @@ Place placeOf(const FairyHouseSpec& s, const Geo& g, double a)
 
 // The roof over a rectangle (its ridge along X if alongX), in the cottage's style: its eaves
 // `droop` below the walls' top (filled under; the walls are cut out of it after).
-Mesh cottageRoofPart(const FairyHouseSpec& s, const Geo& g, double cx, double cy, double X, double Y, double rise,
-                     bool alongX, double droop, bool quick)
+// A cottage roof's height in its style, `up` in from its eave (of `half` to the ridge) and
+// `along` it from its middle (of `halfAlong`); across = half - up.
+double cottageStyle(const FairyHouseSpec& s, const Geo& g, double up, double half, double along, double halfAlong,
+                    double rise, double droop, bool quick)
 {
     const double k = g.k, sm = g.sm, top = g.H;
     const double rw = std::max(260.0 * k, 4.5 * sm), sw = std::max(200.0 * k, 3.5 * sm), A = std::max(0.9 * sm, 45.0 * k);
     const double tw = std::max(250.0 * k, 4 * sm), tr = std::max(300.0 * k, 5 * sm), te = std::max(200.0 * k, 3 * sm);
-    const double half = alongX ? Y : X, halfAlong = alongX ? X : Y;
-    const auto styled = [&](double across, double along) {
-        const double a = std::abs(across), up = half - a, u = std::clamp(up / half, 0.0, 1.0);
+    const double across = half - up;
+    {
+        const double a = std::abs(across), u = std::clamp(up / half, 0.0, 1.0);
         switch (s.roof) {
         case FairyRoof::Swoop: {
             // Thick at the eave and curling up there, then sweeping up, steepening to the ridge.
@@ -624,6 +669,17 @@ Mesh cottageRoofPart(const FairyHouseSpec& s, const Geo& g, double cx, double cy
         }
         default: return top;
         }
+    }
+}
+
+Mesh cottageRoofPart(const FairyHouseSpec& s, const Geo& g, double cx, double cy, double X, double Y, double rise,
+                     bool alongX, double droop, bool quick)
+{
+    const double k = g.k, sm = g.sm, top = g.H;
+    const double rw = std::max(260.0 * k, 4.5 * sm), tw = std::max(250.0 * k, 4 * sm);
+    const double half = alongX ? Y : X, halfAlong = alongX ? X : Y;
+    const auto styled = [&](double across, double along) {
+        return cottageStyle(s, g, half - std::abs(across), half, along, halfAlong, rise, droop, quick);
     };
     const auto h = [&](double x, double y) {
         const double across = alongX ? y - cy : x - cx, along = alongX ? x - cx : y - cy;
@@ -667,6 +723,44 @@ Extras extrasOf(const FairyHouseSpec& s, const Geo& g)
         }
     e.cw = std::max(550.0 * g.k, 7 * g.sm);
     e.chimney = s.plan == FairyPlan::Round ? P2{g.R * std::cos(0.35), g.R * std::sin(0.35)} : P2{W / 2, 0.18 * D};
+    if (s.plan == FairyPlan::Drawn) {
+        // A drawn plan (slice 138): its turret on the corner nearest the front left; its chimney
+        // where a line out from its middle, a little to the right of back-right, meets a wall.
+        double best = 1e300;
+        for (std::size_t i = 0; i < plan.size(); ++i) {
+            const P2 a = plan[(i + plan.size() - 1) % plan.size()], b = plan[i], c = plan[(i + 1) % plan.size()];
+            if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) > 0 && b[0] + b[1] < best)
+                best = b[0] + b[1], e.turret = b;
+        }
+        e.posts.clear();
+        // (At its own corners that turn out, not the many small ones a curved wall is made of.)
+        std::vector<int> from;
+        outline::polygon(s.outline, &from);
+        for (std::size_t i = 0; i < plan.size(); ++i) {
+            if (i > 0 && from[i] == from[i - 1])
+                continue;  // inside a curved wall
+            const P2 a = plan[(i + plan.size() - 1) % plan.size()], b = plan[i], c = plan[(i + 1) % plan.size()];
+            const double cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+            const double la = std::hypot(b[0] - a[0], b[1] - a[1]), lc = std::hypot(c[0] - b[0], c[1] - b[1]);
+            if (cross > 0.25 * la * lc && !(s.turret && std::hypot(b[0] - e.turret[0], b[1] - e.turret[1]) < 1e-6))
+                e.posts.push_back(b);
+        }
+        const P2 mid = outline::innermost(plan);
+        const P2 dir{std::cos(0.35), std::sin(0.35)};
+        double t = 1e300;
+        for (std::size_t i = 0; i < plan.size(); ++i) {
+            const P2 p = plan[i], q = plan[(i + 1) % plan.size()];
+            const double ex = q[0] - p[0], ey = q[1] - p[1], den = dir[0] * ey - dir[1] * ex;
+            if (std::abs(den) < 1e-12)
+                continue;
+            const double px = p[0] - mid[0], py = p[1] - mid[1];
+            const double tt = (px * ey - py * ex) / den, u = (px * dir[1] - py * dir[0]) / den;
+            if (tt > 1e-6 && u >= 0 && u <= 1 && tt < t)
+                t = tt;
+        }
+        if (t < 1e299)
+            e.chimney = {mid[0] + dir[0] * t, mid[1] + dir[1] * t};
+    }
     return e;
 }
 
@@ -1406,6 +1500,63 @@ FairyOpening keptIn(const FairyHouseSpec& s, FairyOpening o)
 
 }  // namespace
 
+const char* title(FairyPlan p)
+{
+    switch (p) {
+    case FairyPlan::Rect: return "Rectangle";
+    case FairyPlan::L: return "L (a wing at the front right)";
+    case FairyPlan::Round: return "Round";
+    case FairyPlan::Drawn: return "Drawn (your own outline)";
+    }
+    return "";
+}
+
+FairyHouseSpec withOutline(const FairyHouseSpec& from, std::vector<OutlinePoint> o)
+{
+    FairyHouseSpec s = from;
+    s.plan = FairyPlan::Drawn;
+    s.outline = outline::anticlockwise(std::move(o));
+    if (s.outline.size() >= 3) {
+        double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+        for (const auto& p : outline::polygon(s.outline))
+            x0 = std::min(x0, p[0]), y0 = std::min(y0, p[1]), x1 = std::max(x1, p[0]), y1 = std::max(y1, p[1]);
+        s.diameter = std::round(x1 - x0), s.depth = std::round(y1 - y0);
+    }
+    return s;
+}
+
+FairyHouseSpec withPlan(const FairyHouseSpec& from, FairyPlan p)
+{
+    FairyHouseSpec s = from;
+    if (p == FairyPlan::Drawn && (from.plan != FairyPlan::Drawn || from.outline.size() < 3)) {
+        // To begin with, the plan it was (real mm), to reshape or draw over.
+        FairyHouseSpec was = from;
+        if (was.plan == FairyPlan::Drawn)
+            was.plan = FairyPlan::Rect;
+        const Geo g = geoOf(was);
+        std::vector<OutlinePoint> o;
+        const std::vector<P2> plan = planOf(was, g);
+        if (was.plan == FairyPlan::Round) {  // a round one: four corners, each wall a quarter circle
+            for (int i = 0; i < 4; ++i)
+                o.push_back({from.diameter / 2 * std::cos(kPi / 2 * i - kPi / 4), from.diameter / 2 * std::sin(kPi / 2 * i - kPi / 4),
+                             std::tan(kPi / 8)});
+        } else
+            for (const P2& q : plan)
+                o.push_back({std::round(q[0] / g.k), std::round(q[1] / g.k), 0.0});
+        return withOutline(s, o);
+    }
+    s.plan = p;
+    if (p == FairyPlan::Round)
+        s.depth = s.diameter;
+    return s;
+}
+
+double wallThickness(const FairyHouseSpec& s)
+{
+    const Geo g = geoOf(s);
+    return g.wall / g.k;
+}
+
 const char* title(FairyKind k)
 {
     switch (k) {
@@ -1514,12 +1665,16 @@ FairyHouseSpec defaults(FairyKind k, const FairyHouseSpec& from)
         s.diameter = 5000, s.depth = 3600, s.height = 2600, s.roof = FairyRoof::Swoop, s.roofHeight = 3000, s.overhang = 500;
         s.roofWidth = 6000;
         s.plan = from.kind == FairyKind::Cottage ? from.plan : FairyPlan::Rect;
+        if (s.plan == FairyPlan::Drawn)
+            s.outline = from.outline;
         s.walls = from.kind == FairyKind::Cottage ? from.walls : FairyWalls::Stucco;
         s.posts = from.kind == FairyKind::Cottage ? from.posts : true;
         s.chimney = true, s.steps = true, s.turret = from.kind == FairyKind::Cottage && from.turret;
         s.shutters = from.kind == FairyKind::Cottage && from.shutters;
         if (s.plan == FairyPlan::Round)
             s.depth = s.diameter;
+        if (s.plan == FairyPlan::Drawn)
+            s = withOutline(s, s.outline);
         break;
     }
     FairyOpening door;
@@ -1568,6 +1723,11 @@ void check(const FairyHouseSpec& s)
         throw std::invalid_argument("The house must be between 300 mm and 100 m across.");
     if (!(s.height >= 300 && s.height <= 100000))
         throw std::invalid_argument("The house must be between 300 mm and 100 m high (a log: long).");
+    if (s.kind == FairyKind::Cottage && s.plan == FairyPlan::Drawn) {
+        const Geo g0 = geoOf(s);
+        if (const auto bad = outline::problem(s.outline, g0.wall / g0.k))
+            throw std::invalid_argument(*bad);
+    }
     if (s.kind == FairyKind::Cottage && s.plan != FairyPlan::Round && !(s.depth >= 600 && s.depth <= 100000))
         throw std::invalid_argument("The cottage must be between 600 mm and 100 m deep.");
     if (s.roof != FairyRoof::None && !(s.roofWidth > 0 && s.roofHeight > 0))
@@ -1903,6 +2063,28 @@ Made make(const FairyHouseSpec& spec, bool quick)
             else
                 m = thatch::shingleCone(0, 0, g.H, Rr, rise, true, k, sm, s.seed, quick);
             roofs.push_back(solid(m));
+        } else if (s.plan == FairyPlan::Drawn) {
+            // A drawn plan (slice 138): every face of its style rising from its own eave, meeting
+            // in hips and valleys.
+            const std::vector<P2> eaves = offsetPlan(planOf(s, g), o);
+            const double peak = std::max(outline::inradius(eaves), 1.0);
+            const double te = std::max(thatch::thickness(k, sm), std::max(200.0 * k, 3 * sm));
+            const double ceiling = g.H + 1.4 * rise + 3 * te + 5;
+            if (s.roof == FairyRoof::Thatch) {
+                const double t = rise / peak;
+                roofs.push_back(outline::styledRoof(eaves, g.H, ceiling, thatch::cell(k, sm, quick),
+                                                    [&](std::size_t, double d, double along, double) {
+                                                        return thatch::surface(d, along, t, k, sm, s.seed, quick);
+                                                    }));
+            } else {
+                const double cell = quick ? 2.0 : std::max(0.4, std::min(std::max(260.0 * k, 4.5 * sm), std::max(250.0 * k, 4 * sm)) / 4);
+                // (Never thinner than its eave: a wavy roof's dips stay roof; its waves along a side at
+                // least as long as the roof is deep, so a short or curved side isn't rippled.)
+                const double least = 0.6 * std::max(200.0 * k, 3 * sm);
+                roofs.push_back(outline::styledRoof(eaves, g.H, ceiling, cell, [&](std::size_t, double d, double along, double half) {
+                    return std::max(least, cottageStyle(s, g, std::min(d, peak), peak, along, std::max(half, peak), rise, 0.0, quick) - g.H);
+                }));
+            }
         } else {
             const auto part = [&](double cx, double cy, double X, double Y, bool alongX, double r) {
                 if (s.roof == FairyRoof::Thatch) {

@@ -1,5 +1,20 @@
 # Forge3D Scenery changelog
 
+## 0.27.0 Beta — Draw a cottage's plan; thatch on drawn buildings (2026-12-03)
+
+- **Plan: Drawn (your own outline)** for storybook cottages. Choosing it starts from the plan the cottage was
+  (a round one becomes four quarter-circle walls), ready to reshape, or press **Draw Outline** to draw a new one.
+  The same three ways to draw as buildings (**Corners**, **Corners and curves**, **Freehand**), the same
+  reshaping: drag a corner's orange post, drag a wall's round handle to bend it, double-click a wall to put a
+  corner in, Delete (or **Remove Corner**) to take one out. **Across** and **Deep** stretch it.
+- Its walls follow the plan in any finish (fieldstone, stucco, brick), posts at its corners (not along a curved
+  wall), steps to its door, a turret on the corner nearest the front left, its chimney where a wall meets it.
+- Its **roof** in any of its styles — **Swooping shingles**, **Wavy thatch**, **Thatch** — over the whole plan,
+  its faces meeting in hips and valleys; moss on it, and its lip, as on the others.
+- **Thatch on a drawn building**: now thatched all round (it was plain in 0.26).
+- Roofs over drawn outlines no longer leave a thin fin standing where three faces meet, and are as high as their
+  faces reach (they could be cut flat on a shape with a sharp inside corner).
+
 ## 0.26.0 Beta — Draw a building's outline (2026-12-02)
 
 - **Shape: Drawn (your own outline)**: a building in any shape you draw on the plate. Choosing it starts from the

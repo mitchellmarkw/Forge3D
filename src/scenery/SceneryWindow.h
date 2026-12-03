@@ -156,8 +156,26 @@ private:
         int generation = 0;
         int dragging = -1;
         double grabAngle = 0.0, grabUp = 0.0;
+        // A drawn plan (slice 138): drawing it (as BuildMode), its corner posts and bend handles.
+        bool drawing = false;
+        std::vector<OutlinePoint> draft;
+        std::vector<std::array<double, 2>> freehand;
+        std::optional<std::array<double, 2>> hover;
+        std::shared_ptr<const Mesh> draftMesh, posts;
+        int corner = -1, bend = -1;
+        double handleZ = 0.0;
+        int pickedCorner = -1;
+        qint64 lastClick = 0;
+        std::array<double, 2> lastAt{0, 0};
     };
     FairyMode m_fairy;
+    // Slice 138: a cottage's drawn plan.
+    std::optional<std::array<double, 2>> fairyPlateSpot(const QVector3D& origin, const QVector3D& direction) const;
+    void updateFairyDraft();
+    void updateFairyPosts();
+    void finishFairyDrawing(std::vector<OutlinePoint> o);
+    void setFairyOutline(const std::vector<OutlinePoint>& o, bool detail);
+    bool fairyBent() const;
     QTimer* m_fairyTimer = nullptr;
     std::future<void> m_fairyDetail;
     // The terrain designer (slice 113).

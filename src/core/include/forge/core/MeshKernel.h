@@ -42,6 +42,10 @@ MeshSolid trimmed(const MeshSolid& solid, const Vec3& point, const Vec3& normal)
 MeshSolid mirrored(const MeshSolid& solid, const Vec3& point, const Vec3& normal);
 // Outlines (anticlockwise; holes clockwise) run straight up from z0 to z1 (slice 137).
 MeshSolid extruded(const std::vector<std::vector<std::array<double, 2>>>& outlines, double z0, double z1);
+// Edges shorter than `tolerance` collapsed (needles and slivers gone) (slice 138).
+MeshSolid simplified(const MeshSolid& solid, double tolerance);
+// A simple polygon's triangles (indices into it, anticlockwise) (slice 138).
+std::vector<std::array<int, 3>> triangulated(const std::vector<std::array<double, 2>>& polygon);
 // Side by side, not merged (a group).
 MeshSolid together(const std::vector<MeshSolid>& solids);
 

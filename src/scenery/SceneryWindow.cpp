@@ -282,6 +282,32 @@ SceneryWindow::SceneryWindow()
     });
     connect(m_fairyPanel, &FairyPanel::applyRequested, this, [this] { applyFairy(); });
     connect(m_fairyPanel, &FairyPanel::cancelRequested, this, [this] { endFairy(); });
+    connect(m_fairyPanel, &FairyPanel::drawRequested, this, [this](bool on) {
+        if (!m_fairy.active)
+            return;
+        m_fairy.drawing = on;
+        m_fairy.draft.clear();
+        m_fairy.freehand.clear();
+        m_fairy.hover.reset();
+        m_fairyPanel->stopPlacing();
+        updateFairyDraft();
+        refreshScene();
+        if (on) {
+            m_viewport->setFocus();
+            statusBar()->showMessage(m_fairyPanel->drawStyle() == FairyPanel::kFreehand
+                                         ? tr("Hold the left button and draw round the plan on the plate; let go to finish. Esc stops.")
+                                         : tr("Click each corner on the plate (Shift: freely); click the first again, or press Enter, to close. Esc stops."));
+        } else {
+            statusBar()->clearMessage();
+        }
+    });
+    connect(m_fairyPanel, &FairyPanel::removeCornerRequested, this, [this] { deleteSelected(); });
+    connect(m_fairyPanel, &FairyPanel::drawStyleChanged, this, [this] {
+        if (m_fairy.active) {
+            updateFairyPosts();
+            refreshScene();
+        }
+    });
 
     // The terrain designer's panel, in the same place.
     m_terrainDock = new QDockWidget(tr("Terrain"), this);
@@ -374,6 +400,17 @@ SceneryWindow::SceneryWindow()
             endTree();
             return;
         }
+        if (m_fairy.active && m_fairy.drawing) {  // stop drawing first (slice 138)
+            m_fairy.drawing = false;
+            m_fairy.draft.clear();
+            m_fairy.freehand.clear();
+            m_fairy.hover.reset();
+            m_fairyPanel->setDrawing(false);
+            updateFairyDraft();
+            refreshScene();
+            statusBar()->clearMessage();
+            return;
+        }
         if (m_fairy.active) {
             if (m_fairyPanel->placing() != FairyPanel::kNone)
                 m_fairyPanel->stopPlacing();  // stop placing first
@@ -424,9 +461,20 @@ SceneryWindow::SceneryWindow()
         connect(enter, &QShortcut::activated, this, [this] {
             if (m_build.active && m_build.drawing && m_build.draft.size() >= 3)
                 finishDrawing(m_build.draft);
+            if (m_fairy.active && m_fairy.drawing && m_fairy.draft.size() >= 3)
+                finishFairyDrawing(m_fairy.draft);
         });
     }
     connect(m_viewport, &app::Viewport::hovered, this, [this](const QVector3D& o, const QVector3D& d, const QPointF&) {
+        if (m_fairy.active && m_fairy.drawing && !m_fairy.draft.empty() && m_fairyPanel->drawStyle() != FairyPanel::kFreehand) {
+            if (const auto p = fairyPlateSpot(o, d)) {
+                const bool free = QGuiApplication::keyboardModifiers() & Qt::ShiftModifier;
+                m_fairy.hover = outline::snapped(*p, m_fairy.draft, free ? 0.0 : 100.0, !free);
+                updateFairyDraft();
+                refreshScene();
+            }
+            return;
+        }
         if (!m_build.active || !m_build.drawing || m_build.draft.empty() || m_buildingPanel->drawStyle() == BuildingPanel::kFreehand)
             return;
         const auto p = plateSpot(o, d);
@@ -935,9 +983,12 @@ void SceneryWindow::refreshScene()
             const auto rgb = [](std::uint32_t c) {
                 return QVector3D(float((c >> 16) & 0xFF) / 255.0f, float((c >> 8) & 0xFF) / 255.0f, float(c & 0xFF) / 255.0f);
             };
+            const float faint = m_fairy.drawing ? 0.25f : 1.0f;  // (while a new plan's drawn over it)
             for (const auto& [m, id, colour, alpha] :
-                 {std::tuple{m_fairy.mesh, 0xB000000Cull, rgb(fairy::colour(spec)), 1.0f},
-                  std::tuple{m_fairy.roof, 0xB000000Dull, rgb(fairy::roofColour(spec)), 1.0f},
+                 {std::tuple{m_fairy.mesh, 0xB000000Cull, rgb(fairy::colour(spec)), faint},
+                  std::tuple{m_fairy.roof, 0xB000000Dull, rgb(fairy::roofColour(spec)), m_fairy.drawing ? 0.2f : 1.0f},
+                  std::tuple{m_fairy.drawing ? std::shared_ptr<const Mesh>{} : m_fairy.posts, 0xB0000012ull, QVector3D(1.0f, 0.55f, 0.1f), 0.45f},
+                  std::tuple{m_fairy.draftMesh, 0xB0000013ull, QVector3D(1.0f, 0.45f, 0.05f), 0.9f},
                   std::tuple{m_fairy.moss, 0xB000000Full, rgb(fairy::mossColour), 1.0f},
                   std::tuple{m_fairy.ivy, 0xB0000010ull, rgb(fairy::ivyColour), 1.0f},
                   std::tuple{m_fairy.marker, 0xB000000Eull, QVector3D(1.0f, 0.6f, 0.1f), 0.6f}}) {
@@ -2028,6 +2079,25 @@ bool SceneryWindow::moveReleased()
 
 void SceneryWindow::deleteSelected()
 {
+    if (m_fairy.active) {
+        // A drawn plan's picked corner taken out (slice 138).
+        const FairyHouseSpec spec = m_fairyPanel->spec();
+        if (spec.plan == FairyPlan::Drawn && m_fairy.pickedCorner >= 0 && m_fairy.pickedCorner < int(spec.outline.size())) {
+            if (spec.outline.size() <= 3) {
+                statusBar()->showMessage(tr("An outline needs at least three corners."), 5000);
+                return;
+            }
+            const auto fewer = outline::withoutCorner(spec.outline, std::size_t(m_fairy.pickedCorner));
+            if (outline::problem(fewer, fairy::wallThickness(spec))) {
+                statusBar()->showMessage(tr("Without that corner the outline would cross itself."), 5000);
+                return;
+            }
+            m_fairy.pickedCorner = -1;
+            m_fairyPanel->setPickedCorner(-1);
+            setFairyOutline(fewer, true);
+        }
+        return;
+    }
     if (m_build.active) {
         // A drawn outline's picked corner taken out (slice 137).
         BuildingSpec spec = m_buildingPanel->spec();
@@ -2516,6 +2586,7 @@ void SceneryWindow::updateFairyPreview()
     } catch (const std::exception& e) {
         m_fairyPanel->setStatus(QString::fromUtf8(e.what()), true);
     }
+    updateFairyPosts();
     updateFairyMarker();
     refreshScene();
 }
@@ -2576,6 +2647,139 @@ void SceneryWindow::requestFairyDetail()
     });
 }
 
+std::optional<std::array<double, 2>> SceneryWindow::fairyPlateSpot(const QVector3D& origin, const QVector3D& direction) const
+{
+    if (std::abs(direction.z()) < 1e-9)
+        return std::nullopt;
+    const double t = (m_fairy.z - origin.z()) / direction.z();
+    if (t < 0)
+        return std::nullopt;
+    const double scale = m_fairyPanel->spec().scale;
+    return std::array<double, 2>{(origin.x() + direction.x() * t - m_fairy.x) * scale,
+                                 (origin.y() + direction.y() * t - m_fairy.y) * scale};
+}
+
+bool SceneryWindow::fairyBent() const
+{
+    const FairyHouseSpec spec = m_fairyPanel->spec();
+    if (m_fairyPanel->drawStyle() == FairyPanel::kCurves)
+        return true;
+    for (const OutlinePoint& p : spec.outline)
+        if (std::abs(p.bulge) > 1e-4)
+            return true;
+    return false;
+}
+
+namespace {
+// A drawn plan's handles (model mm): its corners, then (if shown) its walls' middles.
+struct FairyHandles {
+    std::vector<std::array<double, 2>> corners, bends;
+    double r = 1, top = 1;
+};
+FairyHandles fairyHandles(const FairyHouseSpec& spec, bool bends)
+{
+    FairyHandles h;
+    const double k = 1.0 / spec.scale;
+    h.r = std::max(0.8, 0.012 * std::max(spec.diameter, spec.depth) * k);
+    h.top = (spec.height + 1.3 * spec.roofHeight) * k + 3 * h.r;
+    for (const OutlinePoint& p : spec.outline)
+        h.corners.push_back({p.x * k, p.y * k});
+    if (bends)
+        for (std::size_t i = 0; i < spec.outline.size(); ++i) {
+            const auto m = outline::wallMiddle(spec.outline, i);
+            h.bends.push_back({m[0] * k, m[1] * k});
+        }
+    return h;
+}
+}  // namespace
+
+void SceneryWindow::updateFairyPosts()
+{
+    m_fairy.posts.reset();
+    const FairyHouseSpec spec = m_fairyPanel->spec();
+    if (spec.kind != FairyKind::Cottage || spec.plan != FairyPlan::Drawn)
+        return;
+    const FairyHandles h = fairyHandles(spec, fairyBent());
+    try {
+        std::vector<std::array<double, 2>> all = h.corners;
+        Mesh m = outline::posts(all, h.r, h.top);
+        if (!h.bends.empty()) {
+            const Mesh b = outline::posts(h.bends, 0.8 * h.r, 0.8 * h.top);
+            const auto base = std::uint32_t(m.positions.size() / 3);
+            m.positions.insert(m.positions.end(), b.positions.begin(), b.positions.end());
+            m.normals.insert(m.normals.end(), b.normals.begin(), b.normals.end());
+            for (std::uint32_t i : b.indices)
+                m.indices.push_back(base + i);
+        }
+        m_fairy.posts = std::make_shared<const Mesh>(std::move(m));
+    } catch (const std::exception&) {
+    }
+}
+
+void SceneryWindow::updateFairyDraft()
+{
+    m_fairy.draftMesh.reset();
+    if (!m_fairy.active || !m_fairy.drawing)
+        return;
+    const FairyHouseSpec spec = m_fairyPanel->spec();
+    const double k = 1.0 / spec.scale, w = std::max(0.35, 0.004 * std::max(spec.diameter, spec.depth) * k), h = 0.4;
+    std::vector<std::array<double, 2>> line;
+    if (m_fairyPanel->drawStyle() == FairyPanel::kFreehand)
+        line = m_fairy.freehand;
+    else {
+        for (const OutlinePoint& p : m_fairy.draft)
+            line.push_back({p.x, p.y});
+        if (m_fairy.hover && !line.empty())
+            line.push_back(*m_fairy.hover);
+    }
+    std::vector<MeshSolid> bits;
+    try {
+        for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+            const double ax = line[i][0] * k, ay = line[i][1] * k, bx = line[i + 1][0] * k, by = line[i + 1][1] * k;
+            const double l = std::hypot(bx - ax, by - ay);
+            if (l < 1e-6)
+                continue;
+            const double nx = -(by - ay) / l * w / 2, ny = (bx - ax) / l * w / 2;
+            bits.push_back(meshkernel::extruded({{{ax - nx, ay - ny}, {bx - nx, by - ny}, {bx + nx, by + ny}, {ax + nx, ay + ny}}}, 0, h));
+        }
+        if (m_fairyPanel->drawStyle() != FairyPanel::kFreehand)
+            for (const OutlinePoint& p : m_fairy.draft) {
+                const double x = p.x * k, y = p.y * k, r = 1.6 * w;
+                bits.push_back(meshkernel::extruded({{{x - r, y - r}, {x + r, y - r}, {x + r, y + r}, {x - r, y + r}}}, 0, 3 * h));
+            }
+        if (!bits.empty())
+            m_fairy.draftMesh = std::make_shared<const Mesh>(meshkernel::displayMesh(meshkernel::together(bits)));
+    } catch (const std::exception&) {
+    }
+}
+
+void SceneryWindow::setFairyOutline(const std::vector<OutlinePoint>& o, bool detail)
+{
+    m_fairyPanel->setSpec(fairy::withOutline(m_fairyPanel->spec(), o));
+    updateFairyPreview();
+    if (detail)
+        m_fairyTimer->start();
+}
+
+void SceneryWindow::finishFairyDrawing(std::vector<OutlinePoint> o)
+{
+    m_fairy.drawing = false;
+    m_fairy.draft.clear();
+    m_fairy.freehand.clear();
+    m_fairy.hover.reset();
+    m_fairyPanel->setDrawing(false);
+    updateFairyDraft();
+    o = outline::anticlockwise(std::move(o));
+    const FairyHouseSpec spec = m_fairyPanel->spec();
+    if (const auto bad = outline::problem(o, fairy::wallThickness(fairy::withOutline(spec, o)))) {
+        statusBar()->showMessage(QString::fromStdString(*bad) + tr(" Draw it again (Draw Outline)."), 8000);
+        refreshScene();
+        return;
+    }
+    setFairyOutline(o, true);
+    statusBar()->showMessage(tr("Plan drawn: drag its corners to change it; double-click a wall to put a corner in."), 8000);
+}
+
 std::optional<fairy::Spot> SceneryWindow::fairySpot(const QVector3D& origin, const QVector3D& direction) const
 {
     if (!m_fairy.raw)
@@ -2589,9 +2793,57 @@ bool SceneryWindow::fairyClicked(const QVector3D& origin, const QVector3D& direc
 {
     if (!m_fairy.active)
         return false;
-    const auto spot = fairySpot(origin, direction);
     FairyHouseSpec spec = m_fairyPanel->spec();
+    if (m_fairy.drawing) {
+        // Drawing its plan (slice 138): a corner.
+        if (m_fairyPanel->drawStyle() == FairyPanel::kFreehand)
+            return true;
+        const auto p = fairyPlateSpot(origin, direction);
+        if (!p)
+            return true;
+        const bool free = QGuiApplication::keyboardModifiers() & Qt::ShiftModifier;
+        const auto at = outline::snapped(*p, m_fairy.draft, free ? 0.0 : 100.0, !free);
+        if (!m_fairy.draft.empty()) {
+            const double near = std::max(200.0, 0.03 * std::max(spec.diameter, spec.depth));
+            if (m_fairy.draft.size() >= 3 && std::hypot(at[0] - m_fairy.draft.front().x, at[1] - m_fairy.draft.front().y) < near) {
+                finishFairyDrawing(m_fairy.draft);
+                return true;
+            }
+            if (std::hypot(at[0] - m_fairy.draft.back().x, at[1] - m_fairy.draft.back().y) < 1.0)
+                return true;
+        }
+        m_fairy.draft.push_back({at[0], at[1], 0.0});
+        updateFairyDraft();
+        refreshScene();
+        return true;
+    }
+    const auto spot = fairySpot(origin, direction);
     const int placing = m_fairyPanel->placing();
+    if (placing == FairyPanel::kNone && spot && spec.kind == FairyKind::Cottage && spec.plan == FairyPlan::Drawn) {
+        // A double-click on a wall of a drawn plan: a corner put in there.
+        // (Where the click's line meets the plate is near the wall's foot: its nearest wall.)
+        const auto p = fairyPlateSpot(origin, direction);
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        if (p && now - m_fairy.lastClick < QApplication::doubleClickInterval() &&
+            std::hypot((*p)[0] - m_fairy.lastAt[0], (*p)[1] - m_fairy.lastAt[1]) < 0.05 * std::max(spec.diameter, spec.depth)) {
+            m_fairy.lastClick = 0;
+            std::array<double, 2> on{};
+            const std::size_t wall = outline::nearestWall(spec.outline, *p, &on);
+            const auto more = outline::withCorner(spec.outline, wall, on);
+            if (outline::problem(more, fairy::wallThickness(spec))) {
+                statusBar()->showMessage(tr("A corner can't go there (too near another)."), 5000);
+            } else {
+                setFairyOutline(more, true);
+                m_fairy.pickedCorner = int(wall) + 1;
+                m_fairyPanel->setPickedCorner(m_fairy.pickedCorner);
+                statusBar()->showMessage(tr("Corner put in: drag its post to move it."), 5000);
+            }
+            return true;
+        }
+        m_fairy.lastClick = now;
+        if (p)
+            m_fairy.lastAt = *p;
+    }
     if (placing != FairyPanel::kNone) {
         if (!spot) {
             statusBar()->showMessage(tr("Click on the house itself."), 4000);
@@ -2618,8 +2870,43 @@ bool SceneryWindow::fairyPressed(const QVector3D& origin, const QVector3D& direc
     if (!m_fairy.active)
         return false;
     m_fairy.dragging = -1;
+    m_fairy.corner = m_fairy.bend = -1;
     if (m_fairyPanel->placing() != FairyPanel::kNone)
         return true;
+    if (m_fairy.drawing) {
+        if (m_fairyPanel->drawStyle() == FairyPanel::kFreehand)
+            if (const auto p = fairyPlateSpot(origin, direction)) {
+                m_fairy.freehand = {*p};
+                updateFairyDraft();
+                refreshScene();
+            }
+        return true;
+    }
+    {
+        // A drawn plan's corner post or bend handle (slice 138).
+        const FairyHouseSpec spec = m_fairyPanel->spec();
+        if (spec.kind == FairyKind::Cottage && spec.plan == FairyPlan::Drawn) {
+            const FairyHandles h = fairyHandles(spec, fairyBent());
+            const std::array<double, 3> o{origin.x() - m_fairy.x, origin.y() - m_fairy.y, origin.z() - m_fairy.z},
+                d{direction.x(), direction.y(), direction.z()};
+            // (The nearer of a corner's post and a bend handle along the click's line.)
+            double zc = 0, zb = 0, tc = 1e300, tb = 1e300;
+            const auto c = outline::pickedPost(h.corners, 2 * h.r, h.top, o, d, &zc, &tc);
+            const auto b = outline::pickedPost(h.bends, 2 * h.r, 0.8 * h.top, o, d, &zb, &tb);
+            if (c && (!b || tc <= tb)) {
+                m_fairy.corner = int(*c);
+                m_fairy.handleZ = zc;
+                m_fairy.pickedCorner = int(*c);
+                m_fairyPanel->setPickedCorner(m_fairy.pickedCorner);
+                return true;
+            }
+            if (b) {
+                m_fairy.bend = int(*b);
+                m_fairy.handleZ = zb;
+                return true;
+            }
+        }
+    }
     const auto spot = fairySpot(origin, direction);
     if (!spot)
         return true;
@@ -2640,6 +2927,39 @@ bool SceneryWindow::fairyDragged(const QVector3D& origin, const QVector3D& direc
 {
     if (!m_fairy.active)
         return false;
+    if (m_fairy.drawing) {
+        if (m_fairyPanel->drawStyle() == FairyPanel::kFreehand && !m_fairy.freehand.empty())
+            if (const auto p = fairyPlateSpot(origin, direction)) {
+                const FairyHouseSpec spec = m_fairyPanel->spec();
+                if (std::hypot((*p)[0] - m_fairy.freehand.back()[0], (*p)[1] - m_fairy.freehand.back()[1]) > 0.5 * spec.scale) {
+                    m_fairy.freehand.push_back(*p);
+                    updateFairyDraft();
+                    refreshScene();
+                }
+            }
+        return true;
+    }
+    if (m_fairy.corner >= 0 || m_fairy.bend >= 0) {
+        if (std::abs(direction.z()) < 1e-9)
+            return true;
+        const double t = (m_fairy.handleZ + m_fairy.z - origin.z()) / direction.z();
+        if (t < 0)
+            return true;
+        const FairyHouseSpec spec = m_fairyPanel->spec();
+        const double x = (origin.x() + direction.x() * t - m_fairy.x) * spec.scale;
+        const double y = (origin.y() + direction.y() * t - m_fairy.y) * spec.scale;
+        std::vector<OutlinePoint> o = spec.outline;
+        if (m_fairy.corner >= 0 && m_fairy.corner < int(o.size())) {
+            o[std::size_t(m_fairy.corner)].x = std::round(x / 10.0) * 10.0;
+            o[std::size_t(m_fairy.corner)].y = std::round(y / 10.0) * 10.0;
+        } else if (m_fairy.bend >= 0 && m_fairy.bend < int(o.size())) {
+            o[std::size_t(m_fairy.bend)].bulge = outline::bulgeThrough(o, std::size_t(m_fairy.bend), {x, y});
+        }
+        if (o == spec.outline || outline::problem(o, fairy::wallThickness(spec)))
+            return true;
+        setFairyOutline(o, false);
+        return true;
+    }
     if (m_fairy.dragging < 0)
         return true;
     const auto spot = fairySpot(origin, direction);
@@ -2661,8 +2981,21 @@ bool SceneryWindow::fairyReleased()
 {
     if (!m_fairy.active)
         return false;
-    if (m_fairy.dragging >= 0) {
-        m_fairy.dragging = -1;
+    if (m_fairy.drawing) {
+        if (m_fairyPanel->drawStyle() == FairyPanel::kFreehand && m_fairy.freehand.size() > 2) {
+            double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+            for (const auto& p : m_fairy.freehand)
+                x0 = std::min(x0, p[0]), y0 = std::min(y0, p[1]), x1 = std::max(x1, p[0]), y1 = std::max(y1, p[1]);
+            const double tol = std::max(60.0, 0.025 * std::max(x1 - x0, y1 - y0));
+            std::vector<OutlinePoint> o = outline::simplified(m_fairy.freehand, tol);
+            for (OutlinePoint& p : o)
+                p.x = std::round(p.x / 10.0) * 10.0, p.y = std::round(p.y / 10.0) * 10.0;
+            finishFairyDrawing(o);
+        }
+        return true;
+    }
+    if (m_fairy.dragging >= 0 || m_fairy.corner >= 0 || m_fairy.bend >= 0) {
+        m_fairy.dragging = m_fairy.corner = m_fairy.bend = -1;
         m_fairyTimer->start();
     }
     return true;

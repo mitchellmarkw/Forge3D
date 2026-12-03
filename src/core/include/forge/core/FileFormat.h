@@ -146,7 +146,8 @@ namespace forge::file {
 //  78  Fairy kinds "teapot", "boot", "pumpkin", "acorn"; roofs "leaves", "potlid", "pumpkintop",
 //      "acorncap"; a fairy house's "chimney" (its style, any kind) and "ivy" (its cover, %)
 //  79  A building's shape "drawn" and its "outline" ([x, y, bulge] corners, real mm)
-inline constexpr int kFormatVersion = 79;
+//  80  A cottage's plan "drawn" and its "outline" ([x, y, bulge] corners, real mm)
+inline constexpr int kFormatVersion = 80;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";

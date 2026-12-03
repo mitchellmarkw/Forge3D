@@ -481,9 +481,9 @@ json bodyToJson(const Body& b)
         if (f.chimney && f.kind != FairyKind::Snail)  // its style (slice 136); a cottage's on/off stays below too
             j["fairy"]["chimney"] = f.chimneyStyle == FairyChimney::Pipe ? "pipe" : "stone";
         if (f.kind == FairyKind::Cottage) {
-            static const char* plans[] = {"rect", "l", "round"};
+            static const char* plans[] = {"rect", "l", "round", "drawn"};
             static const char* walls[] = {"fieldstone", "stucco", "brick"};
-            j["fairy"]["cottage"] = json{{"plan", plans[std::clamp(int(f.plan), 0, 2)]},
+            j["fairy"]["cottage"] = json{{"plan", plans[std::clamp(int(f.plan), 0, 3)]},
                                          {"walls", walls[std::clamp(int(f.walls), 0, 2)]},
                                          {"depth", f.depth},
                                          {"overhang", f.overhang},
@@ -492,6 +492,12 @@ json bodyToJson(const Body& b)
                                          {"turret", f.turret},
                                          {"steps", f.steps},
                                          {"shutters", f.shutters}};
+            if (f.plan == FairyPlan::Drawn) {  // slice 138
+                json pts = json::array();
+                for (const OutlinePoint& p : f.outline)
+                    pts.push_back(json::array({p.x, p.y, p.bulge}));
+                j["fairy"]["cottage"]["outline"] = pts;
+            }
         }
     }
     if (b.boundary) {
@@ -1137,7 +1143,13 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                    : r == "acorncap" ? FairyRoof::AcornCap : FairyRoof::Thatch;
             if (const auto cj = fj->find("cottage"); cj != fj->end() && cj->is_object()) {
                 const std::string pl = cj->value("plan", std::string("rect")), w = cj->value("walls", std::string("stucco"));
-                f.plan = pl == "l" ? FairyPlan::L : pl == "round" ? FairyPlan::Round : FairyPlan::Rect;
+                f.plan = pl == "l" ? FairyPlan::L : pl == "round" ? FairyPlan::Round : pl == "drawn" ? FairyPlan::Drawn : FairyPlan::Rect;
+                if (const auto oj = cj->find("outline"); oj != cj->end() && oj->is_array())
+                    for (const auto& p : *oj)
+                        if (p.is_array() && p.size() >= 2)
+                            f.outline.push_back({p[0].get<double>(), p[1].get<double>(), p.size() >= 3 ? p[2].get<double>() : 0.0});
+                if (f.plan == FairyPlan::Drawn && f.outline.size() < 3)
+                    f.plan = FairyPlan::Rect;
                 f.walls = w == "fieldstone" ? FairyWalls::Fieldstone : w == "brick" ? FairyWalls::Brick : FairyWalls::Stucco;
                 f.depth = cj->value("depth", f.depth);
                 f.overhang = cj->value("overhang", f.overhang);

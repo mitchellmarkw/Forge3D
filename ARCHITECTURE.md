@@ -2217,6 +2217,27 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Drawn cottages (slice 138, Forge3D 0.145.0, Scenery 0.27.0)
+
+- **Roofs over any plan, made robust** (`Outline.cpp`, `carved`): the block is a hair inside the plan; each
+  reach is pushed out back along its own sides (so neighbours' sides still meet); and the result is kept under
+  the faces of *wider* reaches (each side's region a little past its bisectors, below its face plus a hair). That
+  never removes anything true (a point's own face is among them) and removes the slivers and zero-width needles
+  that could stand where three reaches meet. The block reaches as high as the plan is across (a face past an
+  inside corner can rise higher than the biggest circle inside).
+- `outline::styledRoof(plan, z0, ceiling, cell, h)`: the same with any surface `h(side, d, along, half)`; each
+  side's part a height field over its reach. Used for thatch (`thatch::surface`, `thatch::cell`) on drawn
+  buildings, and for a drawn cottage's swoop and wavy roofs (`cottageStyle`, taken out of `cottageRoofPart`).
+- `meshkernel::triangulated` (Manifold's `Triangulate`) fills a drawn cottage's wall rings' foot and top (a fan
+  from its middle can't, if it doesn't see all of itself); `meshkernel::simplified`; `planPrism` extrudes.
+- **Cottages**: `FairyPlan::Drawn`, `FairyHouseSpec::outline`; `fairy::withOutline`, `withPlan`,
+  `wallThickness`, `title(FairyPlan)`. `planOf` gives its polygon, `planCentre` its innermost point; posts at its
+  own convex corners; turret at the front-left-most; chimney where a line out from the middle meets a wall.
+- **Scenery**: `FairyMode` draws and reshapes like `BuildMode` (`fairyPlateSpot`, `updateFairyDraft`,
+  `updateFairyPosts`, `finishFairyDrawing`, `setFairyOutline`); handles from `outline::posts`/`pickedPost`, the
+  nearer of a post and a bend handle taken.
+- **File format 80**: a cottage's `"plan": "drawn"` and `"outline"`.
+
 ## Drawn outlines (slice 137, Forge3D 0.144.0, Scenery 0.26.0)
 
 - **Outline** (`forge/core/Outline.h`, `OutlinePoint.h`): corners with a `bulge` per wall (its sagitta over its
