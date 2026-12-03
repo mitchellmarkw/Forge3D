@@ -35,6 +35,12 @@ public:
     int selectedTower() const { return m_tower; }
     void selectTower(int index);
     void setNotes(const QStringList& notes);
+    // A drawn outline (slice 137): how it's drawn (kCorners, kCurves, kFreehand), whether it's
+    // being drawn now, and the corner picked in the view (-1: none).
+    enum DrawStyle { kCorners = 0, kCurves = 1, kFreehand = 2 };
+    int drawStyle() const;
+    void setDrawing(bool on);
+    void setPickedCorner(int i);
     void setStatus(const QString& text, bool problem);
 
 protected:
@@ -47,6 +53,9 @@ signals:
     void selectionChanged(int index);  // the opening picked (-1: none)
     void towerSelectionChanged(int index);  // the tower picked (-1: none)
     void applyRequested();
+    void drawRequested(bool on);    // Draw Outline pressed (or let go)
+    void removeCornerRequested();   // Remove Corner pressed
+    void drawStyleChanged();
     void cancelRequested();
 
 private:
@@ -60,6 +69,13 @@ private:
     QDoubleSpinBox* m_merlon = nullptr;
     QDoubleSpinBox* m_crenel = nullptr;
     QPushButton* m_addTower = nullptr;
+    QWidget* m_drawFields = nullptr;  // slice 137
+    QPushButton* m_draw = nullptr;
+    QComboBox* m_drawStyle = nullptr;
+    QLabel* m_drawHelp = nullptr;
+    QPushButton* m_removeCorner = nullptr;
+    QLabel* m_widthLabel = nullptr;
+    QLabel* m_depthLabel = nullptr;
     QListWidget* m_towers = nullptr;
     QWidget* m_towerDetails = nullptr;
     QComboBox* m_towerShape = nullptr;

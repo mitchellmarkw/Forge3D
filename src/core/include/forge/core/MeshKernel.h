@@ -40,6 +40,8 @@ MeshSolid intersected(const std::vector<MeshSolid>& solids);
 // Keeps the side `normal` points to.
 MeshSolid trimmed(const MeshSolid& solid, const Vec3& point, const Vec3& normal);
 MeshSolid mirrored(const MeshSolid& solid, const Vec3& point, const Vec3& normal);
+// Outlines (anticlockwise; holes clockwise) run straight up from z0 to z1 (slice 137).
+MeshSolid extruded(const std::vector<std::vector<std::array<double, 2>>>& outlines, double z0, double z1);
 // Side by side, not merged (a group).
 MeshSolid together(const std::vector<MeshSolid>& solids);
 

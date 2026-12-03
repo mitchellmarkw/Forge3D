@@ -357,7 +357,7 @@ json bodyToJson(const Body& b)
         json openings = json::array();
         for (const auto& o : s.openings)
             openings.push_back(openingToJson(o));
-        static const char* shapes[] = {"rectangle", "L", "T", "U", "courtyard"};
+        static const char* shapes[] = {"rectangle", "L", "T", "U", "courtyard", "drawn"};
         static const char* tops[] = {"flat", "battlements", "roof"};
         json towers = json::array();
         for (const auto& t : s.towers) {
@@ -379,7 +379,7 @@ json bodyToJson(const Body& b)
             towers.push_back(tj);
         }
         j["building"] = json{{"scale", s.scale},
-                             {"shape", shapes[int(s.shape)]},
+                             {"shape", shapes[std::clamp(int(s.shape), 0, 5)]},
                              {"wings", {s.wingDepth, s.wingWidth}},
                              {"width", s.width},
                              {"depth", s.depth},
@@ -400,6 +400,12 @@ json bodyToJson(const Body& b)
                              {"seed", s.seed},
                              {"smallest", s.smallest},
                              {"offset", s.offset}};
+        if (s.shape == BuildingShape::Drawn) {  // slice 137
+            json pts = json::array();
+            for (const OutlinePoint& p : s.outline)
+                pts.push_back(json::array({p.x, p.y, p.bulge}));
+            j["building"]["outline"] = pts;
+        }
         if (s.roofCovering == RoofCovering::Thatch)
             j["building"]["roofCovering"] = "thatch";
         if (s.floor) {
@@ -956,7 +962,14 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                       : shape == "T"         ? BuildingShape::T
                       : shape == "U"         ? BuildingShape::U
                       : shape == "courtyard" ? BuildingShape::Courtyard
+                      : shape == "drawn"     ? BuildingShape::Drawn
                                              : BuildingShape::Rectangle;
+            if (const auto oj = bj->find("outline"); oj != bj->end() && oj->is_array())
+                for (const auto& p : *oj)
+                    if (p.is_array() && p.size() >= 2)
+                        s.outline.push_back({p[0].get<double>(), p[1].get<double>(), p.size() >= 3 ? p[2].get<double>() : 0.0});
+            if (s.shape == BuildingShape::Drawn && s.outline.size() < 3)
+                s.shape = BuildingShape::Rectangle;
             if (const auto wj = bj->find("wings"); wj != bj->end() && wj->is_array() && wj->size() == 2) {
                 s.wingDepth = (*wj)[0].get<double>();
                 s.wingWidth = (*wj)[1].get<double>();

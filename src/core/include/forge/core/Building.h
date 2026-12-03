@@ -94,6 +94,19 @@ bool cornerUnderTower(const BuildingSpec& s, std::size_t i);
 std::optional<std::size_t> pickedCorner(const BuildingSpec& s, const std::array<double, 3>& origin,
                                         const std::array<double, 3>& direction, double* height = nullptr);
 
+// A drawn outline (slice 137): the spec with this outline (anticlockwise, its width and depth
+// kept to it), doors and windows kept where they were on the nearest wall.
+BuildingSpec withOutline(const BuildingSpec& s, std::vector<OutlinePoint> o);
+// A drawn outline's bend handles, one at each wall's middle (real mm on the plate; model mm
+// for the marker and the ray): which one a ray passes, and the spec with wall i bent through
+// (x, y).
+Mesh bendMarker(const BuildingSpec& s, std::size_t i);
+std::optional<std::size_t> pickedBend(const BuildingSpec& s, const std::array<double, 3>& origin,
+                                      const std::array<double, 3>& direction, double* height = nullptr);
+BuildingSpec bent(const BuildingSpec& s, std::size_t i, double x, double y);
+// Which wall of the outline (not the straight pieces of a curved one) a wall is part of.
+int outlineWall(const BuildingSpec& s, int wall);
+
 // Throws std::invalid_argument, in plain words, if it can't be made.
 void check(const BuildingSpec& s);
 

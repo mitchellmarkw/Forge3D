@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.144.0 Beta — Slice 137: opens Scenery's drawn buildings (2026-12-02)
+
+- Forge3D opens Scenery 0.26's buildings with a drawn outline (any shape, curved walls, hipped roofs).
+- File format 79 (a building's shape "drawn" and its "outline").
+
 ## 0.143.0 Beta — Slice 136: opens Scenery's teapots, boots, pumpkins and acorns (2026-12-02)
 
 - Forge3D opens Scenery 0.25's fairy houses: teapots, boots, pumpkins and acorns, leaf roofs, chimneys on any kind,

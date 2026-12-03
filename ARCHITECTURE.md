@@ -2217,6 +2217,30 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Drawn outlines (slice 137, Forge3D 0.144.0, Scenery 0.26.0)
+
+- **Outline** (`forge/core/Outline.h`, `OutlinePoint.h`): corners with a `bulge` per wall (its sagitta over its
+  half-length; `tan(θ/4)` of the arc's sweep). `polygon()` turns it into straight walls, a curved one into
+  `kArcWalls` (fixed, so walls keep their numbers while a bend is dragged). `anticlockwise`, `crosses`,
+  `problem` (self-crossing, a wall shorter than the thickness, the inner face folding), `simplified`
+  (Douglas–Peucker on a closed freehand path), `snapped` (grid, square with the last wall, lined up with the
+  first corner), `withCorner` (on an arc, two arcs of the same circle), `withoutCorner`, `inradius`.
+- **Hipped roof over any plan** (`outline::hipRoof`): each face rises from its side; a point's height is the
+  lowest of the faces whose *reach* holds it (the wedge between the bisectors at its side's ends — at an inside
+  corner the bisector is the valley). Built by CSG: a block, less for each side the part of its reach above its
+  face. Reaches are widened a hair and pushed out past their wall so no slivers are left where they meet.
+- `meshkernel::extruded(outlines, z0, z1)`: Manifold's `Extrude` (any simple polygon, holes).
+- **Buildings**: `BuildingShape::Drawn`, `BuildingSpec::outline` (width and depth kept to its box by `kept`).
+  `outlines()` gives its polygon, so walls, openings, spots, playsets and towers work unchanged. What assumed
+  square corners now doesn't: `regionOf` extrudes rings that aren't axis-aligned; `Wall` carries its neighbours'
+  ways out (`mitred` cuts on the true bisector) and how far a skin must reach past a sharp corner; bonding
+  alternates relative to the first wall; laid bricks are cut back to the wall shell. `withOutline` keeps doors on
+  the nearest wall; `movedCorner`, `bent`, `bendMarker`, `pickedBend`, `outlineWall` for reshaping.
+- **Scenery**: `BuildMode::drawing`, its draft (shown as a line on the plate), `plateSpot`, `drawClicked`,
+  `finishDrawing`; freehand on press/drag/release; a double-click on a wall puts a corner in; Delete takes the
+  picked corner out. While drawing, the building is faint and its posts hidden.
+- **File format 79**: a building's `"shape": "drawn"` and `"outline"` (`[x, y, bulge]` each).
+
 ## More fairy houses (slice 136, Forge3D 0.143.0, Scenery 0.25.0)
 
 - **Kinds** `FairyKind::Teapot`, `Boot`, `Pumpkin`, `Acorn` (FairyHouse.cpp). The round ones are lathes

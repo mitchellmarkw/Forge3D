@@ -10,12 +10,16 @@
 #include "forge/core/FairyHouse.h"
 #include "forge/core/Boundary.h"
 #include "forge/core/ModelScale.h"
+#include "forge/core/OutlinePoint.h"
 #include "forge/view/Gizmo.h"
 
 #include <QMainWindow>
 
+#include <array>
 #include <future>
 #include <memory>
+#include <optional>
+#include <vector>
 
 class QComboBox;
 class QLabel;
@@ -91,8 +95,25 @@ private:
         double towerZ = 0.0;     // the height it was grabbed at (model mm)
         double cornerZ = 0.0;    // the height it was grabbed at (model mm)
         int generation = 0;  // the latest description (a detailed preview for an older one is dropped)
+        // Drawing an outline (slice 137): its corners so far (real mm about the building's
+        // middle), a freehand path, where the mouse is; the line shown.
+        bool drawing = false;
+        std::vector<OutlinePoint> draft;
+        std::vector<std::array<double, 2>> freehand;
+        std::optional<std::array<double, 2>> hover;
+        std::shared_ptr<const Mesh> draftMesh;
+        int bend = -1;          // the wall whose bend handle is being dragged
+        double bendZ = 0.0;
+        int pickedCorner = -1;  // the corner last grabbed (Delete takes it out)
+        qint64 lastClick = 0;   // for a double-click on a wall
+        int lastWall = -1;
     };
     BuildMode m_build;
+    // Slice 137: drawing an outline.
+    std::optional<std::array<double, 2>> plateSpot(const QVector3D& origin, const QVector3D& direction) const;
+    bool drawClicked(const QVector3D& origin, const QVector3D& direction);
+    void finishDrawing(std::vector<OutlinePoint> o);
+    void updateDraft();
     QTimer* m_detailTimer = nullptr;
     std::future<void> m_detail;
 

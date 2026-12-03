@@ -14,6 +14,7 @@
 #include "forge/core/Picking.h"
 #include "forge/core/Export.h"
 #include "forge/core/MeshKernel.h"
+#include "forge/core/Outline.h"
 #include "forge/core/FileFormat.h"
 #include "forge/core/Updates.h"
 
@@ -21,6 +22,8 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QDateTime>
+#include <QGuiApplication>
 #include <QDesktopServices>
 #include <QDockWidget>
 #include <tuple>
@@ -171,6 +174,31 @@ SceneryWindow::SceneryWindow()
         m_detailTimer->start();
     });
     connect(m_buildingPanel, &BuildingPanel::applyRequested, this, [this] { applyBuilding(); });
+    connect(m_buildingPanel, &BuildingPanel::drawRequested, this, [this](bool on) {
+        if (!m_build.active)
+            return;
+        m_build.drawing = on;
+        m_build.draft.clear();
+        m_build.freehand.clear();
+        m_build.hover.reset();
+        m_build.placing = -1;
+        m_buildingPanel->setPlacing(-1);
+        updateDraft();
+        refreshScene();
+        if (on) {
+            m_viewport->setFocus();
+            statusBar()->showMessage(m_buildingPanel->drawStyle() == BuildingPanel::kFreehand
+                                         ? tr("Hold the left button and draw round the outline on the plate; let go to finish. Esc stops.")
+                                         : tr("Click each corner on the plate (Shift: freely); click the first again, or press Enter, to close. Esc stops."));
+        } else {
+            statusBar()->clearMessage();
+        }
+    });
+    connect(m_buildingPanel, &BuildingPanel::removeCornerRequested, this, [this] { deleteSelected(); });
+    connect(m_buildingPanel, &BuildingPanel::drawStyleChanged, this, [this] {
+        if (m_build.active)
+            updateBuildingPreview(true);
+    });
     connect(m_buildingPanel, &BuildingPanel::cancelRequested, this, [this] { endBuilding(); });
 
     // The rock designer's panel, in the same place.
@@ -373,13 +401,41 @@ SceneryWindow::SceneryWindow()
         }
         if (!m_build.active)
             return;
-        if (m_build.placing >= 0) {  // stop placing first
+        if (m_build.drawing) {  // stop drawing first (slice 137)
+            m_build.drawing = false;
+            m_build.draft.clear();
+            m_build.freehand.clear();
+            m_build.hover.reset();
+            m_buildingPanel->setDrawing(false);
+            updateDraft();
+            refreshScene();
+            statusBar()->clearMessage();
+        } else if (m_build.placing >= 0) {  // stop placing first
             m_build.placing = -1;
             m_buildingPanel->setPlacing(-1);
             statusBar()->clearMessage();
         } else {
             endBuilding();
         }
+    });
+    // Enter closes an outline being drawn (slice 137).
+    for (const auto key : {Qt::Key_Return, Qt::Key_Enter}) {
+        auto* enter = new QShortcut(QKeySequence(key), this);
+        connect(enter, &QShortcut::activated, this, [this] {
+            if (m_build.active && m_build.drawing && m_build.draft.size() >= 3)
+                finishDrawing(m_build.draft);
+        });
+    }
+    connect(m_viewport, &app::Viewport::hovered, this, [this](const QVector3D& o, const QVector3D& d, const QPointF&) {
+        if (!m_build.active || !m_build.drawing || m_build.draft.empty() || m_buildingPanel->drawStyle() == BuildingPanel::kFreehand)
+            return;
+        const auto p = plateSpot(o, d);
+        if (!p)
+            return;
+        const bool free = QGuiApplication::keyboardModifiers() & Qt::ShiftModifier;
+        m_build.hover = outline::snapped(*p, m_build.draft, free ? 0.0 : 100.0, !free);
+        updateDraft();
+        refreshScene();
     });
 
     m_status = new QLabel;
@@ -810,14 +866,17 @@ void SceneryWindow::refreshScene()
                 // The material's own colour, as the made shape gets.
                 static const std::uint32_t colours[] = {0xB5563A, 0x9C978F, 0x8B5A2B, 0xC9B48C, 0x8F8579, 0x86735F};
                 const std::uint32_t c = colours[std::clamp(int(m_buildingPanel->spec().material), 0, 5)];
+                // (Faint while a new outline's drawn over it, slice 137.)
                 add(m_build.walls, 0xB0000001ull,
                     QVector3D(float((c >> 16) & 0xFF) / 255.0f, float((c >> 8) & 0xFF) / 255.0f, float(c & 0xFF) / 255.0f),
-                    1.0f);
+                    m_build.drawing ? 0.25f : 1.0f);
             }
-            add(m_build.roofMesh, 0xB0000002ull, QVector3D(0.45f, 0.38f, 0.36f), 1.0f);
+            add(m_build.roofMesh, 0xB0000002ull, QVector3D(0.45f, 0.38f, 0.36f), m_build.drawing ? 0.2f : 1.0f);
             add(m_build.piecesMesh, 0xB0000009ull, QVector3D(0.35f, 0.27f, 0.2f), 1.0f);
             add(m_build.marker, 0xB0000003ull, QVector3D(1.0f, 0.6f, 0.1f), 0.6f);
-            add(m_build.posts, 0xB0000008ull, QVector3D(1.0f, 0.55f, 0.1f), 0.45f);
+            if (!m_build.drawing)
+                add(m_build.posts, 0xB0000008ull, QVector3D(1.0f, 0.55f, 0.1f), 0.45f);
+            add(m_build.draftMesh, 0xB0000011ull, QVector3D(1.0f, 0.45f, 0.05f), 0.9f);
         }
         if (m_terrain.active) {
             QMatrix4x4 at;
@@ -1319,8 +1378,17 @@ void SceneryWindow::updateBuildingPreview(bool quick)
         {
             // The posts at the footprint's corners, to drag.
             Mesh posts;
-            for (std::size_t i = 0; i < building::corners(spec).size(); ++i) {
-                const Mesh one = building::cornerMarker(spec, i);
+            std::vector<Mesh> markers;
+            for (std::size_t i = 0; i < building::corners(spec).size(); ++i)
+                markers.push_back(building::cornerMarker(spec, i));
+            // A drawn outline's bend handles (drawing with curves, or any wall bent already).
+            bool bentAny = false;
+            for (const OutlinePoint& p : spec.outline)
+                bentAny = bentAny || std::abs(p.bulge) > 1e-4;
+            if (spec.shape == BuildingShape::Drawn && (m_buildingPanel->drawStyle() == BuildingPanel::kCurves || bentAny))
+                for (std::size_t i = 0; i < spec.outline.size(); ++i)
+                    markers.push_back(building::bendMarker(spec, i));
+            for (const Mesh& one : markers) {
                 const auto base = std::uint32_t(posts.positions.size() / 3);
                 posts.positions.insert(posts.positions.end(), one.positions.begin(), one.positions.end());
                 for (std::uint32_t v : one.indices)
@@ -1391,6 +1459,105 @@ void SceneryWindow::requestDetail()
     });
 }
 
+std::optional<std::array<double, 2>> SceneryWindow::plateSpot(const QVector3D& origin, const QVector3D& direction) const
+{
+    // Where the ray meets the plate, real mm about the building's middle.
+    if (std::abs(direction.z()) < 1e-9)
+        return std::nullopt;
+    const double t = (m_build.z - origin.z()) / direction.z();
+    if (t < 0)
+        return std::nullopt;
+    const double scale = m_buildingPanel->spec().scale;
+    return std::array<double, 2>{(origin.x() + direction.x() * t - m_build.x) * scale,
+                                 (origin.y() + direction.y() * t - m_build.y) * scale};
+}
+
+void SceneryWindow::updateDraft()
+{
+    m_build.draftMesh.reset();
+    if (!m_build.active || !m_build.drawing)
+        return;
+    const BuildingSpec spec = m_buildingPanel->spec();
+    const double k = 1.0 / spec.scale, w = std::max(0.35, 0.004 * std::max(spec.width, spec.depth) * k), h = 0.4;
+    std::vector<std::array<double, 2>> line;
+    if (m_buildingPanel->drawStyle() == BuildingPanel::kFreehand)
+        line = m_build.freehand;
+    else {
+        for (const OutlinePoint& p : m_build.draft)
+            line.push_back({p.x, p.y});
+        if (m_build.hover && !line.empty())
+            line.push_back(*m_build.hover);
+    }
+    std::vector<MeshSolid> bits;
+    try {
+        for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+            const double ax = line[i][0] * k, ay = line[i][1] * k, bx = line[i + 1][0] * k, by = line[i + 1][1] * k;
+            const double l = std::hypot(bx - ax, by - ay);
+            if (l < 1e-6)
+                continue;
+            const double nx = -(by - ay) / l * w / 2, ny = (bx - ax) / l * w / 2;
+            bits.push_back(meshkernel::extruded({{{ax - nx, ay - ny}, {bx - nx, by - ny}, {bx + nx, by + ny}, {ax + nx, ay + ny}}}, 0, h));
+        }
+        if (m_buildingPanel->drawStyle() != BuildingPanel::kFreehand)
+            for (const OutlinePoint& p : m_build.draft) {
+                const double x = p.x * k, y = p.y * k, r = 1.6 * w;
+                bits.push_back(meshkernel::extruded({{{x - r, y - r}, {x + r, y - r}, {x + r, y + r}, {x - r, y + r}}}, 0, 3 * h));
+            }
+        if (!bits.empty())
+            m_build.draftMesh = std::make_shared<const Mesh>(meshkernel::displayMesh(meshkernel::together(bits)));
+    } catch (const std::exception&) {
+    }
+}
+
+void SceneryWindow::finishDrawing(std::vector<OutlinePoint> o)
+{
+    m_build.drawing = false;
+    m_build.draft.clear();
+    m_build.freehand.clear();
+    m_build.hover.reset();
+    m_buildingPanel->setDrawing(false);
+    updateDraft();
+    BuildingSpec spec = m_buildingPanel->spec();
+    o = outline::anticlockwise(std::move(o));
+    if (const auto bad = outline::problem(o, spec.material == WallMaterial::Logs ? spec.unitHeight : spec.wallThickness)) {
+        statusBar()->showMessage(QString::fromStdString(*bad) + tr(" Draw it again (Draw Outline)."), 8000);
+        refreshScene();
+        return;
+    }
+    spec.shape = BuildingShape::Drawn;
+    spec = building::withOutline(spec, o);
+    m_buildingPanel->setSpec(spec);
+    statusBar()->showMessage(tr("Outline drawn: drag its corners to change it; double-click a wall to put a corner in."), 8000);
+    updateBuildingPreview(true);
+    m_detailTimer->start();
+}
+
+bool SceneryWindow::drawClicked(const QVector3D& origin, const QVector3D& direction)
+{
+    if (!m_build.active || !m_build.drawing || m_buildingPanel->drawStyle() == BuildingPanel::kFreehand)
+        return m_build.active && m_build.drawing;
+    const auto p = plateSpot(origin, direction);
+    if (!p)
+        return true;
+    const bool free = QGuiApplication::keyboardModifiers() & Qt::ShiftModifier;
+    const auto at = outline::snapped(*p, m_build.draft, free ? 0.0 : 100.0, !free);
+    if (!m_build.draft.empty()) {
+        const BuildingSpec spec = m_buildingPanel->spec();
+        const double near = std::max(250.0, 0.03 * std::max(spec.width, spec.depth));
+        // Back on the first corner: it's closed.
+        if (m_build.draft.size() >= 3 && std::hypot(at[0] - m_build.draft.front().x, at[1] - m_build.draft.front().y) < near) {
+            finishDrawing(m_build.draft);
+            return true;
+        }
+        if (std::hypot(at[0] - m_build.draft.back().x, at[1] - m_build.draft.back().y) < 1.0)
+            return true;  // the same corner again
+    }
+    m_build.draft.push_back({at[0], at[1], 0.0});
+    updateDraft();
+    refreshScene();
+    return true;
+}
+
 std::optional<building::Spot> SceneryWindow::spotFromRay(const QVector3D& origin, const QVector3D& direction) const
 {
     const BuildingSpec spec = m_buildingPanel->spec();
@@ -1413,10 +1580,40 @@ void SceneryWindow::onViewClicked(const QVector3D& origin, const QVector3D& dire
             pickInView(origin, direction);
         return;
     }
+    if (drawClicked(origin, direction))
+        return;
     const auto spot = spotFromRay(origin, direction);
     BuildingSpec spec = m_buildingPanel->spec();
     const std::array<double, 3> o{origin.x() - m_build.x, origin.y() - m_build.y, origin.z() - m_build.z},
         d{direction.x(), direction.y(), direction.z()};
+    if (spec.shape == BuildingShape::Drawn && m_build.placing < 0 && spot && spot->wall < building::kTowerWall) {
+        // A double-click on a wall of a drawn outline: a corner put in there (slice 137).
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        if (spot->wall == m_build.lastWall && now - m_build.lastClick < QApplication::doubleClickInterval()) {
+            m_build.lastClick = 0;
+            m_build.lastWall = -1;
+            const int ow = building::outlineWall(spec, spot->wall);
+            const building::Face f = building::face(spec, spot->wall);
+            const std::array<double, 2> at{(f.start[0] + f.along[0] * spot->along / spec.scale) * spec.scale,
+                                           (f.start[1] + f.along[1] * spot->along / spec.scale) * spec.scale};
+            if (ow >= 0) {
+                const BuildingSpec more = building::withOutline(spec, outline::withCorner(spec.outline, std::size_t(ow), at));
+                if (outline::problem(more.outline, spec.material == WallMaterial::Logs ? spec.unitHeight : spec.wallThickness)) {
+                    statusBar()->showMessage(tr("A corner can't go there (too near another)."), 5000);
+                } else {
+                    m_buildingPanel->setSpec(more);
+                    m_build.pickedCorner = ow + 1;
+                    m_buildingPanel->setPickedCorner(ow + 1);
+                    statusBar()->showMessage(tr("Corner put in: drag its post to move it."), 5000);
+                    updateBuildingPreview(true);
+                    m_detailTimer->start();
+                }
+            }
+            return;
+        }
+        m_build.lastClick = now;
+        m_build.lastWall = spot->wall;
+    }
     if (m_build.placing == BuildingPanel::kPlaceTower) {
         // On a corner's post, or on a wall where it was clicked (snapped onto its middle).
         std::optional<std::array<double, 2>> at;
@@ -1495,6 +1692,33 @@ void SceneryWindow::onViewPressed(const QVector3D& origin, const QVector3D& dire
     }
     if (!m_build.active || m_build.placing >= 0)
         return;
+    if (m_build.drawing) {
+        // Freehand (slice 137): the path begins.
+        if (m_buildingPanel->drawStyle() == BuildingPanel::kFreehand)
+            if (const auto p = plateSpot(origin, direction)) {
+                m_build.freehand = {*p};
+                updateDraft();
+                refreshScene();
+            }
+        return;
+    }
+    {
+        // A drawn outline's bend handle (slice 137).
+        const BuildingSpec spec = m_buildingPanel->spec();
+        double z = 0;
+        bool bentAny = false;
+        for (const OutlinePoint& p : spec.outline)
+            bentAny = bentAny || std::abs(p.bulge) > 1e-4;
+        if (m_buildingPanel->drawStyle() == BuildingPanel::kCurves || bentAny)
+            if (const auto b = building::pickedBend(spec, {origin.x() - m_build.x, origin.y() - m_build.y, origin.z() - m_build.z},
+                                                    {direction.x(), direction.y(), direction.z()}, &z);
+                b && !building::pickedCorner(spec, {origin.x() - m_build.x, origin.y() - m_build.y, origin.z() - m_build.z},
+                                             {direction.x(), direction.y(), direction.z()})) {
+                m_build.bend = int(*b);
+                m_build.bendZ = z;
+                return;
+            }
+    }
     if (const auto spot = spotFromRay(origin, direction); spot && spot->wall >= building::kTowerWall) {
         // A door or window on a tower: drag it round the tower (before dragging the tower).
         const BuildingSpec spec = m_buildingPanel->spec();
@@ -1529,6 +1753,8 @@ void SceneryWindow::onViewPressed(const QVector3D& origin, const QVector3D& dire
                                                   {direction.x(), direction.y(), direction.z()}, &z)) {
             m_build.corner = int(*c);
             m_build.cornerZ = z;
+            m_build.pickedCorner = spec.shape == BuildingShape::Drawn ? int(*c) : -1;
+            m_buildingPanel->setPickedCorner(m_build.pickedCorner);
             return;
         }
     }
@@ -1554,6 +1780,34 @@ void SceneryWindow::onViewDragged(const QVector3D& origin, const QVector3D& dire
         return;
     if (m_terrain.active) {
         terrainDragged(origin, direction);
+        return;
+    }
+    if (m_build.active && m_build.drawing) {
+        if (m_buildingPanel->drawStyle() == BuildingPanel::kFreehand && !m_build.freehand.empty())
+            if (const auto p = plateSpot(origin, direction)) {
+                const BuildingSpec spec = m_buildingPanel->spec();
+                if (std::hypot((*p)[0] - m_build.freehand.back()[0], (*p)[1] - m_build.freehand.back()[1]) > 0.5 * spec.scale) {
+                    m_build.freehand.push_back(*p);
+                    updateDraft();
+                    refreshScene();
+                }
+            }
+        return;
+    }
+    if (m_build.active && m_build.bend >= 0) {
+        if (std::abs(direction.z()) < 1e-9)
+            return;
+        const double t = (m_build.bendZ + m_build.z - origin.z()) / direction.z();
+        if (t < 0)
+            return;
+        const BuildingSpec spec = m_buildingPanel->spec();
+        const double x = (origin.x() + direction.x() * t - m_build.x) * spec.scale;
+        const double y = (origin.y() + direction.y() * t - m_build.y) * spec.scale;
+        const BuildingSpec b = building::bent(spec, std::size_t(m_build.bend), x, y);
+        if (b == spec)
+            return;
+        m_buildingPanel->setSpec(b);
+        updateBuildingPreview(true);
         return;
     }
     if (m_build.active && m_build.tower >= 0) {
@@ -1634,9 +1888,24 @@ void SceneryWindow::onViewReleased()
         }
         return;
     }
-    if (m_build.active && (m_build.corner >= 0 || m_build.tower >= 0)) {
+    if (m_build.active && m_build.drawing) {
+        if (m_buildingPanel->drawStyle() == BuildingPanel::kFreehand && m_build.freehand.size() > 2) {
+            const BuildingSpec spec = m_buildingPanel->spec();
+            double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+            for (const auto& p : m_build.freehand)
+                x0 = std::min(x0, p[0]), y0 = std::min(y0, p[1]), x1 = std::max(x1, p[0]), y1 = std::max(y1, p[1]);
+            const double tol = std::max(80.0, 0.025 * std::max(x1 - x0, y1 - y0));
+            std::vector<OutlinePoint> o = outline::simplified(m_build.freehand, tol);
+            for (OutlinePoint& p : o)
+                p.x = std::round(p.x / 10.0) * 10.0, p.y = std::round(p.y / 10.0) * 10.0;
+            finishDrawing(o);
+        }
+        return;
+    }
+    if (m_build.active && (m_build.corner >= 0 || m_build.tower >= 0 || m_build.bend >= 0)) {
         m_build.corner = -1;
         m_build.tower = -1;
+        m_build.bend = -1;
         m_detailTimer->start();
         return;
     }
@@ -1759,6 +2028,27 @@ bool SceneryWindow::moveReleased()
 
 void SceneryWindow::deleteSelected()
 {
+    if (m_build.active) {
+        // A drawn outline's picked corner taken out (slice 137).
+        BuildingSpec spec = m_buildingPanel->spec();
+        if (spec.shape == BuildingShape::Drawn && m_build.pickedCorner >= 0 && m_build.pickedCorner < int(spec.outline.size())) {
+            if (spec.outline.size() <= 3) {
+                statusBar()->showMessage(tr("An outline needs at least three corners."), 5000);
+                return;
+            }
+            const BuildingSpec fewer = building::withOutline(spec, outline::withoutCorner(spec.outline, std::size_t(m_build.pickedCorner)));
+            if (outline::problem(fewer.outline, spec.material == WallMaterial::Logs ? spec.unitHeight : spec.wallThickness)) {
+                statusBar()->showMessage(tr("Without that corner the outline would cross itself."), 5000);
+                return;
+            }
+            m_build.pickedCorner = -1;
+            m_buildingPanel->setPickedCorner(-1);
+            m_buildingPanel->setSpec(fewer);
+            updateBuildingPreview(true);
+            m_detailTimer->start();
+        }
+        return;
+    }
     if (m_boundary.active) {
         BoundarySpec spec = m_boundaryPanel->spec();
         if (m_boundary.picked >= 0 && m_boundary.picked < int(spec.points.size())) {
