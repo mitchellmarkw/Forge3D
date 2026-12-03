@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.147.0 Beta — Slice 140: (Scenery's door fix) (2026-12-03)
+
+- No change to Forge3D itself beyond the version (Scenery 0.29's fairy doors stay joined to their houses).
+
 ## 0.146.0 Beta — Slice 139: opens Scenery's flat fairy doors (2026-12-03)
 
 - Forge3D opens Scenery 0.28's fairy houses (flat doors, set in or proud).

@@ -1,5 +1,12 @@
 # Forge3D Scenery changelog
 
+## 0.29.0 Beta — Doors joined on curved houses; no snail (2026-12-03)
+
+- On sharply curved houses (the log, the acorn, the pumpkin, the teapot…) a door set into the wall was left
+  floating, not joined to the wall. Its frame now runs back from the door right through the wall, lining the way
+  in, so it's always joined; specks left from cutting it are dropped.
+- The snail-shell house is gone from the Kind list (one in an older file still opens as it was).
+
 ## 0.28.0 Beta — Flat fairy doors, set in or proud; the boot's door in its side (2026-12-03)
 
 - A fairy house's **doors are flat** now, whatever the shape of the wall (they followed its curve).

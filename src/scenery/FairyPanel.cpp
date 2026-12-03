@@ -81,15 +81,16 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
     auto* houseBox = new QGroupBox(tr("House"));
     auto* house = new QVBoxLayout(houseBox);
     m_kind = new QComboBox;
-    for (FairyKind k : {FairyKind::Stump, FairyKind::Toadstool, FairyKind::Snail, FairyKind::Log, FairyKind::Hill,
-                        FairyKind::Cottage, FairyKind::Teapot, FairyKind::Boot, FairyKind::Pumpkin, FairyKind::Acorn})
-        m_kind->addItem(tr(fairy::title(k)));
-    m_kind->setToolTip(tr("A hollowed tree stump, a toadstool, a snail's shell, a log on its side, a grassy hill, a "
+    // (No snail shell from slice 140: one in an older file still opens, and is made as it was.)
+    for (FairyKind k : {FairyKind::Stump, FairyKind::Toadstool, FairyKind::Log, FairyKind::Hill, FairyKind::Cottage,
+                        FairyKind::Teapot, FairyKind::Boot, FairyKind::Pumpkin, FairyKind::Acorn})
+        m_kind->addItem(tr(fairy::title(k)), int(k));
+    m_kind->setToolTip(tr("A hollowed tree stump, a toadstool, a log on its side, a grassy hill, a "
                           "storybook cottage (built: crooked walls, a swooping roof), a teapot, an old boot, a pumpkin "
                           "or an acorn"));
     house->addWidget(labelled(tr("Kind:"), m_kind));
     auto* form = new QFormLayout;
-    m_diameter = spin(300, 100000, 0, 100, real, tr("Across its body (a toadstool's stem; a snail's shell)"));
+    m_diameter = spin(300, 100000, 0, 100, real, tr("Across its body (a toadstool's stem)"));
     form->addRow(tr("Across:"), m_diameter);
     m_height = spin(300, 100000, 0, 100, real, {});
     m_heightLabel = new QLabel(tr("Height:"));
@@ -321,10 +322,10 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
         showKind();
     });
     connect(m_kind, &QComboBox::currentIndexChanged, this, [this](int i) {
-        if (m_loading)
+        if (m_loading || i < 0)
             return;
         // Its usual sizes, roof, door and window.
-        m_spec = fairy::defaults(FairyKind(i), m_spec);
+        m_spec = fairy::defaults(FairyKind(m_kind->itemData(i).toInt()), m_spec);
         m_selected = -1;
         load();
         emit changed();
@@ -437,7 +438,7 @@ void FairyPanel::load()
         m_spec.mossCover = std::max(m_spec.mossCover, 70.0);
     }
     m_loading = true;
-    m_kind->setCurrentIndex(int(m_spec.kind));
+    m_kind->setCurrentIndex(m_kind->findData(int(m_spec.kind)));
     m_diameter->setValue(m_spec.diameter);
     m_height->setValue(m_spec.height);
     m_roof->clear();

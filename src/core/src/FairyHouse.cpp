@@ -1941,7 +1941,10 @@ Made make(const FairyHouseSpec& spec, bool quick)
             const double lo = depth ? depth->first : 1.5 * g.wall + 2, hi = depth ? depth->second : 1.5 * g.wall + 2;
             const double P = o.proud ? hi + proud : lo - inset;  // the door's face
             const double fd = proud;                              // its frame out past its face
-            MeshSolid surround = meshkernel::subtracted(along(grownShape, pl, P - leaf, P + fd), {along(shape, pl, P - leaf - 1, P + fd + 1)});
+            // Its frame runs back from its face right through the wall (a lining round the way in),
+            // so the door's joined to the wall however sharply the wall curves away round it (slice 140).
+            const double back = o.proud ? P - leaf : std::min(P - leaf, lo - g.wall - leaf);
+            MeshSolid surround = meshkernel::subtracted(along(grownShape, pl, back, P + fd), {along(shape, pl, back - 1, P + fd + 1)});
             if (s.kind == FairyKind::Hill || s.kind == FairyKind::Snail) {
                 std::vector<MeshSolid> gaps;
                 const int stones = std::max(5, int((w + h) / std::max(4 * sm, 250.0 * k)));
@@ -2436,6 +2439,18 @@ Made make(const FairyHouseSpec& spec, bool quick)
         const Mesh ivy = ivyOn(s, g, house, quick);
         if (!ivy.indices.empty())
             made.pieces.push_back({"ivy", ivy});
+    }
+    if (!s.openings.empty()) {
+        // (Cutting doors and the rest through curved walls can leave specks of nothing: dropped.)
+        const std::vector<MeshSolid> bits = meshkernel::pieces(house);
+        if (bits.size() > 1) {
+            std::vector<MeshSolid> kept;
+            for (const MeshSolid& b : bits)
+                if (std::abs(meshkernel::volume(b)) > 1e-3)
+                    kept.push_back(b);
+            if (!kept.empty() && kept.size() < bits.size())
+                house = kept.size() == 1 ? kept[0] : meshkernel::together(kept);
+        }
     }
     made.house = meshOf(house);
     return made;

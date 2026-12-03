@@ -2217,6 +2217,14 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Doors on curved houses (slice 140, Forge3D 0.147.0, Scenery 0.29.0)
+
+- A set-in door's frame ring now runs from its face back to a wall's thickness behind the face's nearest point
+  (`lo - wall - leaf`): a lining through the wall, so the slab is joined however far the wall curves away.
+- `meshkernel::pieces` (Manifold's `Decompose`); a fairy house with openings drops pieces of no volume left
+  by the cuts.
+- The fairy panel's kinds carry their `FairyKind` as item data; the snail isn't offered.
+
 ## Flat fairy doors (slice 139, Forge3D 0.146.0, Scenery 0.28.0)
 
 - `FairyOpening::proud` (doors). `faceDepths` casts rays in along the door's way (a grid over its frame's

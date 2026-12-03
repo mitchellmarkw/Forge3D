@@ -168,6 +168,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 137 | Drawn outlines for buildings: corners, curves or freehand; reshaped by dragging corners and bend handles; hipped roofs over any shape (Scenery 0.26.0, file format 79) | Done (unreleased) |
 | 138 | Drawn plans for storybook cottages (corners, curves, freehand; reshaped by handles); their roof styles and thatched drawn buildings over any shape (Scenery 0.27.0, file format 80) | Done (unreleased) |
 | 139 | Flat fairy doors, set into the wall or standing proud; the boot\'s door in its side (Scenery 0.28.0, file format 81) | Done (unreleased) |
+| 140 | Fairy doors joined on sharply curved houses; the snail taken out of the kinds (Scenery 0.29.0) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 
