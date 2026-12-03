@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <stdexcept>
 
 namespace forge::fairy {
@@ -1488,6 +1489,71 @@ MeshSolid along(const std::vector<std::array<double, 2>>& outline, const Place& 
                  pl.t, {0, 0, 1});
 }
 
+// How far out along the place's way out (from its origin) the house's face is over a region
+// (u across, z up: its box, and in it the outline), the nearest and the farthest (slice 139).
+std::optional<std::pair<double, double>> faceDepths(const Mesh& skin, const Place& pl, const std::vector<std::array<double, 2>>& region,
+                                                    double far)
+{
+    double u0 = 1e300, u1 = -1e300, z0 = 1e300, z1 = -1e300;
+    for (const auto& q : region)
+        u0 = std::min(u0, q[0]), u1 = std::max(u1, q[0]), z0 = std::min(z0, q[1]), z1 = std::max(z1, q[1]);
+    const auto P = [&](std::uint32_t v) { return V3{skin.positions[3 * v], skin.positions[3 * v + 1], skin.positions[3 * v + 2]}; };
+    // The triangles over the region (seen along the way out).
+    std::vector<std::array<V3, 3>> tris;
+    for (std::size_t i = 0; i + 2 < skin.indices.size(); i += 3) {
+        std::array<V3, 3> t{P(skin.indices[i]), P(skin.indices[i + 1]), P(skin.indices[i + 2])};
+        double a0 = 1e300, a1 = -1e300, b0 = 1e300, b1 = -1e300;
+        for (const V3& v : t) {
+            const double u = (v[0] - pl.o[0]) * pl.t[0] + (v[1] - pl.o[1]) * pl.t[1];
+            a0 = std::min(a0, u), a1 = std::max(a1, u), b0 = std::min(b0, v[2]), b1 = std::max(b1, v[2]);
+        }
+        if (a1 >= u0 && a0 <= u1 && b1 >= z0 && b0 <= z1)
+            tris.push_back(t);
+    }
+    const auto inside = [&](double u, double z) {
+        bool in = false;
+        for (std::size_t i = 0, j = region.size() - 1; i < region.size(); j = i++)
+            if ((region[i][1] > z) != (region[j][1] > z) &&
+                u < (region[j][0] - region[i][0]) * (z - region[i][1]) / (region[j][1] - region[i][1]) + region[i][0])
+                in = !in;
+        return in;
+    };
+    double lo = 1e300, hi = -1e300;
+    const int N = 11;
+    const V3 dir{-pl.n[0], -pl.n[1], 0};
+    for (int i = 0; i <= N; ++i)
+        for (int j = 0; j <= N; ++j) {
+            const double u = u0 + (u1 - u0) * (0.02 + 0.96 * i / N), z = z0 + (z1 - z0) * (0.02 + 0.96 * j / N);
+            if (!inside(u, z))
+                continue;
+            const V3 o{pl.o[0] + pl.n[0] * far + pl.t[0] * u, pl.o[1] + pl.n[1] * far + pl.t[1] * u, z};
+            double best = 1e300;
+            for (const auto& t : tris) {
+                const V3 e1{t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]}, e2{t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]};
+                const V3 h{dir[1] * e2[2] - dir[2] * e2[1], dir[2] * e2[0] - dir[0] * e2[2], dir[0] * e2[1] - dir[1] * e2[0]};
+                const double det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+                if (std::abs(det) < 1e-14)
+                    continue;
+                const V3 sv{o[0] - t[0][0], o[1] - t[0][1], o[2] - t[0][2]};
+                const double uu = (sv[0] * h[0] + sv[1] * h[1] + sv[2] * h[2]) / det;
+                if (uu < 0 || uu > 1)
+                    continue;
+                const V3 q{sv[1] * e1[2] - sv[2] * e1[1], sv[2] * e1[0] - sv[0] * e1[2], sv[0] * e1[1] - sv[1] * e1[0]};
+                const double vv = (dir[0] * q[0] + dir[1] * q[1] + dir[2] * q[2]) / det;
+                if (vv < 0 || uu + vv > 1)
+                    continue;
+                const double d = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det;
+                if (d > 0 && d < best)
+                    best = d;
+            }
+            if (best < 1e299)
+                lo = std::min(lo, far - best), hi = std::max(hi, far - best);
+        }
+    if (hi < lo)
+        return std::nullopt;
+    return std::pair{lo, hi};
+}
+
 FairyOpening keptIn(const FairyHouseSpec& s, FairyOpening o)
 {
     o.width = std::clamp(o.width, 150.0, std::max(150.0, 0.8 * s.diameter));
@@ -1703,11 +1769,12 @@ FairyHouseSpec defaults(FairyKind k, const FairyHouseSpec& from)
         return s;
     }
     if (k == FairyKind::Boot) {
-        // Its door in the toe, a window either side up its leg.
-        door.height = 1200, door.width = 800;
-        window.angle = 0, window.bottom = 0.62 * s.height;
+        // Its door in the side of its leg (slice 139: not the toe), a window up the other side and
+        // one at the back.
+        door.angle = 0, door.height = 1600, door.width = 800;
+        window.angle = 180, window.bottom = 0.62 * s.height;
         FairyOpening other = window;
-        other.angle = 180;
+        other.angle = 90;
         s.openings = {keptIn(s, door), keptIn(s, window), keptIn(s, other)};
         return s;
     }
@@ -1830,6 +1897,7 @@ Made make(const FairyHouseSpec& spec, bool quick)
     const double inset = std::max(60.0 * k, sm), leaf = std::max(60.0 * k, 2 * sm), bar = std::max(45.0 * k, 1.2 * sm);
     const double far = 4 * std::max({g.R, g.H, 1.0}) + 10;
     std::vector<MeshSolid> frames, holes, fittings;
+    std::unique_ptr<Mesh> skinMesh;  // the house's face, for flat doors (made when first needed)
     for (const FairyOpening& raw : s.openings) {
         const FairyOpening o = keptIn(s, raw);
         const double a = o.angle * kPi / 180, w = o.width * k, b = o.bottom * k, h = o.height * k;
@@ -1862,6 +1930,57 @@ Made make(const FairyHouseSpec& spec, bool quick)
             }
             if (!gaps.empty())
                 ring = meshkernel::subtracted(ring, {meshkernel::merged(gaps)});
+        }
+        if (o.door) {
+            // A flat door (slice 139): set into the wall, its face at the wall's deepest point over
+            // it and the wall cut back flat round it; or standing proud at its farthest point, the
+            // wall built out flat behind it. Its frame flat round it.
+            if (!skinMesh)
+                skinMesh = std::make_unique<Mesh>(meshOf(bodies.at(0)));
+            const auto depth = faceDepths(*skinMesh, pl, grownShape, far);
+            const double lo = depth ? depth->first : 1.5 * g.wall + 2, hi = depth ? depth->second : 1.5 * g.wall + 2;
+            const double P = o.proud ? hi + proud : lo - inset;  // the door's face
+            const double fd = proud;                              // its frame out past its face
+            MeshSolid surround = meshkernel::subtracted(along(grownShape, pl, P - leaf, P + fd), {along(shape, pl, P - leaf - 1, P + fd + 1)});
+            if (s.kind == FairyKind::Hill || s.kind == FairyKind::Snail) {
+                std::vector<MeshSolid> gaps;
+                const int stones = std::max(5, int((w + h) / std::max(4 * sm, 250.0 * k)));
+                const double gw = std::max(sm, 20.0 * k);
+                for (int i = 0; i < stones; ++i) {
+                    const double t = kPi * (i + 0.5) / stones, ang = o.shape == FairyShape::Round ? 2 * t : t;
+                    const double cv = b + (o.shape == FairyShape::Round ? h / 2 : std::max(h - w / 2, 0.05 * h));
+                    const double du = std::cos(ang), dv = std::sin(ang), L = w + h, nu = -dv * gw / 2, nv = du * gw / 2;
+                    gaps.push_back(along({{-nu, cv - nv}, {-nu + L * du, cv - nv + L * dv}, {nu + L * du, cv + nv + L * dv}, {nu, cv + nv}},
+                                         pl, P - 0.45 * leaf, far));
+                }
+                surround = meshkernel::subtracted(surround, {meshkernel::merged(gaps)});
+            }
+            if (o.proud) {
+                // Built out flat behind it, the way in left open behind the door.
+                MeshSolid fill = along(grownShape, pl, lo - 0.5 * g.wall, P - leaf + 0.01);
+                if (meshkernel::volume(inside) > 0)
+                    fill = meshkernel::subtracted(fill, {inside});
+                frames.push_back(fill);
+                holes.push_back(along(shape, pl, 0.0, P - leaf + 0.02));
+            } else {
+                // Cut back flat to the door's face round it, and through behind.
+                holes.push_back(along(grownShape, pl, P - leaf, far));
+                holes.push_back(hole);
+            }
+            MeshSolid door = along(shape, pl, P - leaf, P);
+            std::vector<MeshSolid> grooves;
+            const double pw = std::max(180.0 * k, 4 * sm), gw = std::max(15.0 * k, sm);
+            for (double u = -w / 2 + pw; u < w / 2 - pw / 3; u += pw)
+                grooves.push_back(along({{u - gw / 2, b - 1}, {u + gw / 2, b - 1}, {u + gw / 2, b + h + 1}, {u - gw / 2, b + h + 1}},
+                                        pl, P - 0.45 * leaf, P + 1));
+            if (!grooves.empty())
+                door = meshkernel::subtracted(door, {meshkernel::merged(grooves)});
+            const double kr = std::max(0.06 * w, 1.2 * sm);
+            std::vector<std::array<double, 2>> knob;
+            for (int i = 0; i < 12; ++i)
+                knob.push_back({0.3 * w + kr * std::cos(2 * kPi * i / 12), b + 0.45 * h + kr * std::sin(2 * kPi * i / 12)});
+            fittings.push_back(meshkernel::merged({door, surround, along(knob, pl, P - 0.5 * leaf, P + std::max(2 * kr, 2 * sm))}));
+            continue;
         }
         frames.push_back(ring);
         holes.push_back(hole);

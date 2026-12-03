@@ -1,5 +1,15 @@
 # Forge3D Scenery changelog
 
+## 0.28.0 Beta — Flat fairy doors, set in or proud; the boot's door in its side (2026-12-03)
+
+- A fairy house's **doors are flat** now, whatever the shape of the wall (they followed its curve).
+- Each door has **Door: Set into the wall** (the default) or **Standing proud**:
+  - Set in: its face at the wall's deepest point over the door, the wall cut back flat round it (a flat
+    reveal), its frame flat round it.
+  - Proud: standing out at the wall's farthest point, the wall built out flat behind it, the way in behind it.
+- The **boot house's door** is in the side of its leg now, not the toe; its windows up the other side and at the
+  back.
+
 ## 0.27.0 Beta — Draw a cottage's plan; thatch on drawn buildings (2026-12-03)
 
 - **Plan: Drawn (your own outline)** for storybook cottages. Choosing it starts from the plan the cottage was

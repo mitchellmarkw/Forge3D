@@ -105,6 +105,8 @@ private:
     QLabel* m_bottomLabel = nullptr;
     QDoubleSpinBox* m_bottom = nullptr;
     QCheckBox* m_bars = nullptr;
+    QComboBox* m_doorSet = nullptr;  // slice 139
+    QWidget* m_doorSetBox = nullptr;
     QSpinBox* m_seed = nullptr;
     QDoubleSpinBox* m_smallest = nullptr;
     QLabel* m_size = nullptr;

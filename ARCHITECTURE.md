@@ -2217,6 +2217,20 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Flat fairy doors (slice 139, Forge3D 0.146.0, Scenery 0.28.0)
+
+- `FairyOpening::proud` (doors). `faceDepths` casts rays in along the door's way (a grid over its frame's
+  outline) at the house's outer face (`bodies.at(0)` as a mesh, made once per house when a door needs it): the
+  nearest and farthest the face comes over it.
+- Set in: the door's face `P` at the nearest less an inset; the frame's outline cut away from `P - leaf` out (a
+  flat reveal), the opening through behind; the door a flat slab `P - leaf .. P`, grooved, with its knob, and a
+  flat frame ring `P - leaf .. P + proud`, added after the cuts.
+- Proud: `P` at the farthest plus `proud`; the frame's outline filled from inside the wall to the door's back
+  (less the inside), the opening cut through it to there; the same slab and frame.
+- Hill and snail doors keep their stones (gaps cut in the flat frame). Windows still follow the wall.
+- The boot's default door faces +X (its leg's side).
+- **File format 81**: a door's `"proud"`.
+
 ## Drawn cottages (slice 138, Forge3D 0.145.0, Scenery 0.27.0)
 
 - **Roofs over any plan, made robust** (`Outline.cpp`, `carved`): the block is a hair inside the plan; each

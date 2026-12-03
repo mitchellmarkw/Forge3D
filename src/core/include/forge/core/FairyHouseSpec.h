@@ -45,6 +45,10 @@ struct FairyOpening {
     double width = 600.0;
     double height = 600.0;
     bool bars = true;       // a window's cross bars
+    // A door (slice 139): flat whatever the wall's shape; set into the wall (its face at the wall's
+    // deepest point over it, the wall cut back flat round it) or standing proud (at its farthest
+    // out, the wall built out flat behind it).
+    bool proud = false;
     bool operator==(const FairyOpening&) const = default;
 };
 

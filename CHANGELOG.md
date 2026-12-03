@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.146.0 Beta — Slice 139: opens Scenery's flat fairy doors (2026-12-03)
+
+- Forge3D opens Scenery 0.28's fairy houses (flat doors, set in or proud).
+- File format 81 (a fairy house door's "proud").
+
 ## 0.145.0 Beta — Slice 138: opens Scenery's drawn cottages (2026-12-03)
 
 - Forge3D opens Scenery 0.27's storybook cottages with a drawn plan.
