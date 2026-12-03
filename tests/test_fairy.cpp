@@ -524,3 +524,23 @@ TEST_CASE("Fairy doors are flat, set in or proud; a boot's door is in its side",
     std::filesystem::remove(path);
     CHECK(other.find(id)->fairy->openings[0].proud);
 }
+
+TEST_CASE("Fairy doors stay joined to their house on sharply curved walls", "[fairy]")
+{
+    for (FairyKind kind : {FairyKind::Log, FairyKind::Acorn, FairyKind::Pumpkin, FairyKind::Teapot, FairyKind::Toadstool, FairyKind::Boot,
+                           FairyKind::Stump, FairyKind::Hill, FairyKind::Cottage}) {
+        for (bool proud : {false, true}) {
+            INFO(fairy::title(kind) << (proud ? " proud" : " set in"));
+            FairyHouseSpec s = fairy::defaults(kind);
+            s.roof = FairyRoof::None;
+            for (FairyOpening& o : s.openings)
+                o.proud = proud;  // (all its openings: a door's recess mustn't cut through a window beside it)
+            const auto m = fairy::make(s, true);
+            // one piece: the door and its frame are part of the house, nothing floating
+            int real = 0;  // (pieces with something in them)
+            for (const MeshSolid& p : meshkernel::pieces(meshkernel::fromTriangles(m.house.positions, m.house.indices)))
+                real += std::abs(meshkernel::volume(p)) > 1e-3 ? 1 : 0;
+            CHECK(real == 1);
+        }
+    }
+}

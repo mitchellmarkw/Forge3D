@@ -2217,6 +2217,21 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Doors on curved houses (slice 140, Forge3D 0.147.0, Scenery 0.29.0)
+
+- A set-in door's face (`P`, at the face's nearest point over it) can be inside the hollow part of the way up
+  (a pumpkin's: the nearest point is at its foot, where the body curves in). A jamb carries the wall in round it:
+  the frame's outline grown by a frame's width (from a frame's width below the door), less the reveal, from
+  `P - leaf` out, kept within `bodies.at(0)` — the recess's flat sides, joined to the shell and to the frame
+  (`P - leaf .. P + proud`) all round. Not less the inside: it's meant to cross the hollow.
+- `meshkernel::pieces` (Manifold's `Decompose`); a fairy house with openings drops pieces of no volume left
+  by the cuts.
+- The fairy panel's kinds carry their `FairyKind` as item data; the snail isn't offered.
+- A set-in door's reveal and way in are cut only to just past the face's farthest point (`hi + 2·proud + 1`),
+  not to `far`: cutting on through the house took out a window beside the door (the log's), leaving its frame
+  floating. The log's default window moved from -60° to -35°. The joined-door test now keeps every default
+  opening and covers all the kinds with doors.
+
 ## Flat fairy doors (slice 139, Forge3D 0.146.0, Scenery 0.28.0)
 
 - `FairyOpening::proud` (doors). `faceDepths` casts rays in along the door's way (a grid over its frame's

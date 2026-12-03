@@ -1753,7 +1753,8 @@ FairyHouseSpec defaults(FairyKind k, const FairyHouseSpec& from)
         door.width = door.height = std::min(door.height, 1300.0);
     door.bottom = floorLevel(s);
     FairyOpening window;
-    window.angle = k == FairyKind::Log ? -60 : k == FairyKind::Cottage ? -50 : -30;
+    // (A log's well along it from its door, clear of the door's frame: slice 140.)
+    window.angle = k == FairyKind::Log ? -35 : k == FairyKind::Cottage ? -50 : -30;
     window.width = window.height = 650;
     window.bottom = k == FairyKind::Hill ? 900 : k == FairyKind::Log ? floorLevel(s) + 600 : k == FairyKind::Cottage ? 1100 : 1200;
     if (k == FairyKind::Cottage)
@@ -1941,7 +1942,9 @@ Made make(const FairyHouseSpec& spec, bool quick)
             const double lo = depth ? depth->first : 1.5 * g.wall + 2, hi = depth ? depth->second : 1.5 * g.wall + 2;
             const double P = o.proud ? hi + proud : lo - inset;  // the door's face
             const double fd = proud;                              // its frame out past its face
-            MeshSolid surround = meshkernel::subtracted(along(grownShape, pl, P - leaf, P + fd), {along(shape, pl, P - leaf - 1, P + fd + 1)});
+            // (Set in, the wall's carried in round it to its frame: see below.)
+            const double back = P - leaf;
+            MeshSolid surround = meshkernel::subtracted(along(grownShape, pl, back, P + fd), {along(shape, pl, back - 1, P + fd + 1)});
             if (s.kind == FairyKind::Hill || s.kind == FairyKind::Snail) {
                 std::vector<MeshSolid> gaps;
                 const int stones = std::max(5, int((w + h) / std::max(4 * sm, 250.0 * k)));
@@ -1963,9 +1966,18 @@ Made make(const FairyHouseSpec& spec, bool quick)
                 frames.push_back(fill);
                 holes.push_back(along(shape, pl, 0.0, P - leaf + 0.02));
             } else {
+                // Its face can be well inside the wall where the wall curves away round it (a pumpkin's
+                // door, its face set back to where the wall curves in under it, is inside the hollow
+                // half way up). So the wall's carried in, a frame's width thick round the reveal, from
+                // the house's face to the door, the door set into wall all round (slice 140).
+                const double bt = std::max(0.0, b - fw);
+                MeshSolid jamb = meshkernel::subtracted(along(outlineOf(o.shape, w + 4 * fw, bt, b + h + 2 * fw - bt), pl, P - leaf, far),
+                                                        {along(grownShape, pl, P - leaf - 1, far + 1)});
+                frames.push_back(meshkernel::intersected({jamb, bodies.at(0)}));
                 // Cut back flat to the door's face round it, and through behind.
-                holes.push_back(along(grownShape, pl, P - leaf, far));
-                holes.push_back(hole);
+                // (only out past the wall's farthest point there, not on through whatever's beyond)
+                holes.push_back(along(grownShape, pl, P - leaf, hi + 2 * proud + 1));
+                holes.push_back(along(shape, pl, 0.0, hi + 2 * proud + 1));
             }
             MeshSolid door = along(shape, pl, P - leaf, P);
             std::vector<MeshSolid> grooves;
@@ -2436,6 +2448,18 @@ Made make(const FairyHouseSpec& spec, bool quick)
         const Mesh ivy = ivyOn(s, g, house, quick);
         if (!ivy.indices.empty())
             made.pieces.push_back({"ivy", ivy});
+    }
+    if (!s.openings.empty()) {
+        // (Cutting doors and the rest through curved walls can leave specks of nothing: dropped.)
+        const std::vector<MeshSolid> bits = meshkernel::pieces(house);
+        if (bits.size() > 1) {
+            std::vector<MeshSolid> kept;
+            for (const MeshSolid& b : bits)
+                if (std::abs(meshkernel::volume(b)) > 1e-3)
+                    kept.push_back(b);
+            if (!kept.empty() && kept.size() < bits.size())
+                house = kept.size() == 1 ? kept[0] : meshkernel::together(kept);
+        }
     }
     made.house = meshOf(house);
     return made;

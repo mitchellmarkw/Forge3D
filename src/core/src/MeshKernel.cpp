@@ -148,6 +148,14 @@ std::vector<std::array<int, 3>> triangulated(const std::vector<std::array<double
     return out;
 }
 
+std::vector<MeshSolid> pieces(const MeshSolid& solid)
+{
+    std::vector<MeshSolid> out;
+    for (const manifold::Manifold& m : unwrap(solid).Decompose())
+        out.push_back(wrap(m));
+    return out;
+}
+
 MeshSolid simplified(const MeshSolid& solid, double tolerance)
 {
     return wrap(unwrap(solid).Simplify(tolerance));
