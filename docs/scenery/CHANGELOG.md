@@ -1,5 +1,16 @@
 # Forge3D Scenery changelog
 
+## 0.24.0 Beta — Lids with lips; a stump open at the top (2026-12-02)
+
+- A **tree stump** is open at the top now. Its **Roof**: **Flat top (tree rings)** (a lid, its rings of growth
+  engraved on it), thatch, a mushroom cap, shingles, or **None (open at the top)**. Every one of them is a lid to
+  lift off (unless "The roof its own shape" is unticked).
+- A **toadstool** is open at the top too, under its cap.
+- **Lips**: every roof that lifts off (a stump's, a toadstool's, a cottage's) has a lip under it, a ring just
+  inside the walls' top, so it sits on firmly and can't slide or fall off. On a cottage it's cut round the
+  chimney.
+- A stump saved before with no roof (its flat top) opens with the flat top as a lid.
+
 ## 0.23.0 Beta — Moss its own piece (2026-12-02)
 
 - A roof's **moss** is now its own shape ("… moss", green), sitting on the roof: colour it apart, or print it in

@@ -6,6 +6,7 @@
 #include "forge/core/FileFormat.h"
 #include "forge/core/MeshKernel.h"
 #include "forge/core/Thatch.h"
+#include "forge/core/Transform.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -50,7 +51,7 @@ TEST_CASE("Fairy houses: every kind, hollow, standing, with doors and windows", 
             REQUIRE(m.pieces.size() == 1);
             CHECK(m.pieces[0].first == "roof");
             CHECK(volumeOf(m.pieces[0].second) > 0);
-            CHECK(m.pieces[0].second.bounds().min[2] >= float(s.height * k - 0.1));
+            CHECK(m.pieces[0].second.bounds().min[2] >= float(s.height * k - std::max(3.0, 0.04 * s.height * k) - 0.1));  // (its lip, slice 135)
         } else {
             CHECK(m.pieces.empty());
         }
@@ -316,4 +317,53 @@ TEST_CASE("Fairy houses: moss on their roofs, and a mossy mound read as moss", "
         }
     CHECK(roofs2 == 1);
     CHECK(mosses == 1);
+}
+
+TEST_CASE("Fairy houses: lids with lips; a stump open at the top", "[fairy]")
+{
+    const auto solidOf = [](const Mesh& m) { return meshkernel::fromTriangles(m.positions, m.indices); };
+    for (FairyKind kind : {FairyKind::Stump, FairyKind::Toadstool, FairyKind::Cottage}) {
+        for (FairyRoof roof : fairy::roofsFor(kind)) {
+            INFO(fairy::title(kind) << ", " << fairy::title(roof));
+            FairyHouseSpec s = fairy::defaults(kind);
+            s.roof = roof;
+            const auto m = fairy::make(s, true);
+            if (roof == FairyRoof::None) {
+                CHECK(m.pieces.empty());
+                continue;
+            }
+            REQUIRE(m.pieces.size() == 1);
+            const double H = s.height / s.scale;
+            const MeshSolid house = solidOf(m.house), lid = solidOf(m.pieces[0].second);
+            // Its lip hangs below the walls' top, inside them: it lifts straight off...
+            CHECK(m.pieces[0].second.bounds().min[2] < float(H - 2.5));
+            CHECK(meshkernel::volume(meshkernel::intersected({house, lid})) < 1e-2);
+            // ...but can't slide off: moved a little sideways, it runs into the walls.
+            for (const auto& d : {std::array<double, 3>{1.0, 0, 0}, {0, 1.0, 0}, {-1.0, 0, 0}, {0, -1.0, 0}}) {
+                INFO(d[0] << "," << d[1]);
+                CHECK(meshkernel::volume(meshkernel::intersected({house, meshkernel::transformed(lid, Transform::translation({d[0], d[1], d[2]}))})) > 1e-2);
+            }
+        }
+    }
+    // A stump's roof off: open at the top (a ray straight down its middle reaches its floor).
+    FairyHouseSpec s = fairy::defaults(FairyKind::Stump);
+    s.roof = FairyRoof::None;
+    const auto m = fairy::make(s, true);
+    const auto hit = fairy::spotAt(s, m.house, {0, 0, 500}, {0, 0, -1});
+    REQUIRE(hit);
+    CHECK(hit->up < s.height * 0.2);
+    // Its flat top is a lid with rings, saved and read back; an old stump's "none" was its flat top.
+    s.roof = FairyRoof::Flat;
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId id = fairy::add(stack, doc, s, "Stump", 0, 0);
+    s.roof = FairyRoof::None;
+    const ObjectId open = fairy::add(stack, doc, s, "Open stump", 50, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_lids.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(other.find(id)->fairy->roof == FairyRoof::Flat);
+    CHECK(other.find(open)->fairy->roof == FairyRoof::None);
 }

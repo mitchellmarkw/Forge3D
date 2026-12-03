@@ -29,7 +29,8 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S20 (Forge3D 131) | Fairy houses: tree stump, toadstool, snail shell, hollow log, gnome hill; doors and windows clicked on; thatch, caps and shingles; thatch on buildings and towers | Done |
 | S21 (Forge3D 132) | Storybook cottages: plans, wall finishes, timber posts; swooping, wavy, mossy and thatched roofs; chimney, turret, steps, shutters and window boxes | Done |
 | S22 (Forge3D 133) | Moss on any fairy house roof (rough patches, a cover %), replacing the mossy mound; fix: round cottages' fieldstone and brick | Done |
-| S23 (Forge3D 134) | Moss its own piece (green), going with its roof when lifted off | **Delivered for testing** |
+| S23 (Forge3D 134) | Moss its own piece (green), going with its roof when lifted off | Done |
+| S24 (Forge3D 135) | Lids with lips (stumps, toadstools, cottages); a stump open at the top, or with a flat ring top as a lid | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

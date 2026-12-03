@@ -63,6 +63,7 @@ private:
     QCheckBox* m_steps = nullptr;
     QCheckBox* m_shutters = nullptr;
     QLabel* m_roofWidthLabel = nullptr;
+    QLabel* m_roofHeightLabel = nullptr;
     QLabel* m_overhangLabel = nullptr;
     QDoubleSpinBox* m_overhang = nullptr;
     QWidget* m_roofBox = nullptr;

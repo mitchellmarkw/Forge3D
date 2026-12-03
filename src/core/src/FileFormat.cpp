@@ -446,7 +446,7 @@ json bodyToJson(const Body& b)
     if (b.fairy) {
         const FairyHouseSpec& f = *b.fairy;
         static const char* kinds[] = {"stump", "toadstool", "snail", "log", "hill", "cottage"};
-        static const char* roofs[] = {"none", "thatch", "cap", "shingles", "swoop", "wavy", "moss"};
+        static const char* roofs[] = {"none", "thatch", "cap", "shingles", "swoop", "wavy", "moss", "flat"};
         static const char* shapes[] = {"round", "arched", "crooked"};
         json openings = json::array();
         for (const auto& o : f.openings)
@@ -458,7 +458,8 @@ json bodyToJson(const Body& b)
                           {"kind", kinds[std::clamp(int(f.kind), 0, 5)]},
                           {"diameter", f.diameter},
                           {"height", f.height},
-                          {"roof", roofs[std::clamp(int(f.roof), 0, 6)]},
+                          // (A stump with none is open at the top: "open"; "none" was its flat top before slice 135.)
+                          {"roof", f.kind == FairyKind::Stump && f.roof == FairyRoof::None ? "open" : roofs[std::clamp(int(f.roof), 0, 7)]},
                           {"roofSize", {f.roofWidth, f.roofHeight}},
                           {"roofSeparate", f.roofSeparate},
                           {"spots", f.spots},
@@ -1110,7 +1111,7 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             f.diameter = fj->value("diameter", f.diameter);
             f.height = fj->value("height", f.height);
             const std::string r = fj->value("roof", std::string("thatch"));
-            f.roof = r == "none" ? FairyRoof::None : r == "cap" ? FairyRoof::Cap : r == "shingles" ? FairyRoof::Shingles
+            f.roof = r == "none" ? (f.kind == FairyKind::Stump ? FairyRoof::Flat : FairyRoof::None) : r == "open" ? FairyRoof::None : r == "flat" ? FairyRoof::Flat : r == "cap" ? FairyRoof::Cap : r == "shingles" ? FairyRoof::Shingles
                    : r == "swoop" ? FairyRoof::Swoop : r == "wavy" ? FairyRoof::Wavy : r == "moss" ? FairyRoof::Moss : FairyRoof::Thatch;
             if (const auto cj = fj->find("cottage"); cj != fj->end() && cj->is_object()) {
                 const std::string pl = cj->value("plan", std::string("rect")), w = cj->value("walls", std::string("stucco"));
