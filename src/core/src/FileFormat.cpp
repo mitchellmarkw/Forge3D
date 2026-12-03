@@ -460,7 +460,7 @@ json bodyToJson(const Body& b)
             openings.push_back(json{{"door", o.door},     {"shape", shapes[std::clamp(int(o.shape), 0, 2)]},
                                     {"angle", o.angle},   {"bottom", o.bottom},
                                     {"width", o.width},   {"height", o.height},
-                                    {"bars", o.bars}});
+                                    {"bars", o.bars},     {"proud", o.proud}});
         j["fairy"] = json{{"scale", f.scale},
                           {"kind", kinds[std::clamp(int(f.kind), 0, 9)]},
                           {"diameter", f.diameter},
@@ -1195,6 +1195,7 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     o.width = oj.value("width", o.width);
                     o.height = oj.value("height", o.height);
                     o.bars = oj.value("bars", o.bars);
+                    o.proud = oj.value("proud", false);
                     f.openings.push_back(o);
                 }
             f.seed = fj->value("seed", f.seed);

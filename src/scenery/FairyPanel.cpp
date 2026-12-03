@@ -244,6 +244,13 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
     details->addLayout(openForm);
     m_bars = new QCheckBox(tr("Bars across it"));
     details->addWidget(m_bars);
+    m_doorSet = new QComboBox;
+    m_doorSet->addItems({tr("Set into the wall"), tr("Standing proud")});
+    m_doorSet->setToolTip(tr("The door is flat. Set in: its face at the wall's deepest point there, the wall cut back "
+                             "flat round it. Proud: standing out at the wall's farthest point, the wall built out "
+                             "flat behind it"));
+    m_doorSetBox = labelled(tr("Door:"), m_doorSet);
+    details->addWidget(m_doorSetBox);
     auto* remove = new QPushButton(tr("Remove"));
     details->addWidget(remove);
     open->addWidget(m_openingDetails);
@@ -341,6 +348,7 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
         o.height = m_openHeight->value();
         o.bottom = m_bottom->value();
         o.bars = m_bars->isChecked();
+        o.proud = m_doorSet->currentIndex() == 1;
         fillOpenings();
         emit changed();
     };
@@ -348,6 +356,7 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
     for (QDoubleSpinBox* b : {m_openWidth, m_openHeight, m_bottom})
         connect(b, &QDoubleSpinBox::valueChanged, this, openingEdited);
     connect(m_bars, &QCheckBox::toggled, this, openingEdited);
+    connect(m_doorSet, &QComboBox::currentIndexChanged, this, openingEdited);
     connect(remove, &QPushButton::clicked, this, [this] {
         if (m_selected < 0 || m_selected >= int(m_spec.openings.size()))
             return;
@@ -603,6 +612,8 @@ void FairyPanel::showOpening()
     m_bottom->setValue(o.bottom);
     m_bars->setChecked(o.bars);
     m_bars->setVisible(!o.door);
+    m_doorSet->setCurrentIndex(o.proud ? 1 : 0);
+    m_doorSetBox->setVisible(o.door);
     m_loading = was;
 }
 

@@ -5,6 +5,7 @@
 #include "forge/core/FairyHouse.h"
 #include "forge/core/FileFormat.h"
 #include "forge/core/MeshKernel.h"
+#include "forge/core/Outline.h"
 #include "forge/core/Thatch.h"
 #include "forge/core/Transform.h"
 
@@ -466,4 +467,60 @@ TEST_CASE("Fairy houses: teapots, boots, pumpkins and acorns; leaf roofs; chimne
     CHECK(back.chimneyStyle == FairyChimney::Pipe);
     CHECK(back.ivy);
     CHECK(std::abs(back.ivyCover - 60) < 1e-9);
+}
+
+TEST_CASE("Fairy doors are flat, set in or proud; a boot's door is in its side", "[fairy]")
+{
+    const auto solidOf = [](const Mesh& m) { return meshkernel::fromTriangles(m.positions, m.indices); };
+    // The boot's door faces +X (its leg's side), not the toe.
+    const FairyHouseSpec boot = fairy::defaults(FairyKind::Boot);
+    REQUIRE_FALSE(boot.openings.empty());
+    CHECK(boot.openings[0].door);
+    CHECK(std::abs(boot.openings[0].angle) < 1e-9);
+    for (FairyKind kind : {FairyKind::Stump, FairyKind::Toadstool, FairyKind::Boot, FairyKind::Pumpkin}) {
+        INFO(fairy::title(kind));
+        FairyHouseSpec s = fairy::defaults(kind);
+        s.openings = {s.openings[0]};  // its door alone
+        REQUIRE(s.openings[0].door);
+        const double a = s.openings[0].angle * 3.14159265358979 / 180;
+        const double nx = std::cos(a), ny = std::sin(a);
+        const double k = 1.0 / s.scale, bz = s.openings[0].bottom * k, hz = s.openings[0].height * k;
+        for (bool proud : {false, true}) {
+            INFO(proud);
+            s.openings[0].proud = proud;
+            const auto m = fairy::make(s, true);
+            const MeshSolid house = solidOf(m.house);
+            CHECK(meshkernel::volume(house) > 0);
+            // Across the door's middle, a thin slab at its face: flat (its depth the same across).
+            const auto depthAt = [&](double u) {
+                // the farthest point out of the house in a thin strip out from u across the door, mid-height
+                const double tx = -ny, ty = nx, r = 0.2, L = 4 * s.diameter * k;
+                const double cx = tx * u, cy = ty * u;
+                std::vector<std::array<double, 2>> strip{{cx - tx * r, cy - ty * r}, {cx + tx * r + nx * L, cy + ty * r + ny * L}};
+                strip = {{cx - tx * r, cy - ty * r}, {cx - tx * r + nx * L, cy - ty * r + ny * L},
+                         {cx + tx * r + nx * L, cy + ty * r + ny * L}, {cx + tx * r, cy + ty * r}};
+                if (outline::area(strip) < 0)
+                    std::reverse(strip.begin(), strip.end());
+                const MeshSolid probe = meshkernel::extruded({strip}, bz + 0.3 * hz, bz + 0.35 * hz);
+                const auto bb = meshkernel::bounds(meshkernel::intersected({house, probe}));
+                return nx * (nx > 0 ? bb.max[0] : bb.min[0]) + ny * (ny > 0 ? bb.max[1] : bb.min[1]);
+            };
+            const double w = s.openings[0].width * k;
+            const double d0 = depthAt(-0.25 * w), d1 = depthAt(0.0), d2 = depthAt(0.25 * w);
+            CHECK(std::abs(d0 - d1) < 0.6);
+            CHECK(std::abs(d2 - d1) < 0.6);
+        }
+    }
+    // Saved and read back.
+    FairyHouseSpec s = fairy::defaults(FairyKind::Stump);
+    s.openings[0].proud = true;
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId id = fairy::add(stack, doc, s, "Stump", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_flat_door.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(other.find(id)->fairy->openings[0].proud);
 }
