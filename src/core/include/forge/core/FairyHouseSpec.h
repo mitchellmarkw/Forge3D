@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "forge/core/OutlinePoint.h"
+
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -30,7 +32,7 @@ enum class FairyRoof { None, Thatch, Cap, Shingles, Swoop, Wavy, Moss, Flat, Lea
 // A chimney (slice 136): stacked stones, or a little pipe with a hat.
 enum class FairyChimney { Stone, Pipe };
 // A cottage's plan and walls.
-enum class FairyPlan { Rect, L, Round };
+enum class FairyPlan { Rect, L, Round, Drawn };  // Drawn: slice 138
 enum class FairyWalls { Fieldstone, Stucco, Brick };
 // A door's or window's shape: round, arched (round-topped), or crooked (leaning, peaked).
 enum class FairyShape { Round, Arched, Crooked };
@@ -65,6 +67,9 @@ struct FairyHouseSpec {
     FairyChimney chimneyStyle = FairyChimney::Stone;  // (`chimney`, below: any kind but a snail, slice 136)
     // A cottage's (slice 132): `diameter` its width (X), this its depth (Y); its roof's overhang.
     FairyPlan plan = FairyPlan::Rect;
+    // A drawn plan's outline (slice 138): real mm about the house's middle, anticlockwise; its
+    // width (diameter) and depth kept to it.
+    std::vector<OutlinePoint> outline;
     FairyWalls walls = FairyWalls::Stucco;
     double depth = 3600.0;
     double overhang = 500.0;

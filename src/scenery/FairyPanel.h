@@ -31,6 +31,11 @@ public:
     void stopPlacing();
     int selectedOpening() const { return m_selected; }
     void selectOpening(int i);
+    // A drawn plan (slice 138): how it's drawn, whether it's being drawn, the corner picked.
+    enum DrawStyle { kCorners = 0, kCurves = 1, kFreehand = 2 };
+    int drawStyle() const;
+    void setDrawing(bool on);
+    void setPickedCorner(int i);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -41,6 +46,9 @@ signals:
     void selectionChanged(int opening);
     void applyRequested();
     void cancelRequested();
+    void drawRequested(bool on);
+    void removeCornerRequested();
+    void drawStyleChanged();
 
 private:
     FairyHouseSpec m_spec;
@@ -54,6 +62,11 @@ private:
     QDoubleSpinBox* m_height = nullptr;
     QWidget* m_cottageBox = nullptr;  // slice 132
     QComboBox* m_plan = nullptr;
+    QWidget* m_drawFields = nullptr;  // slice 138
+    QComboBox* m_drawStyle = nullptr;
+    QPushButton* m_draw = nullptr;
+    QLabel* m_drawHelp = nullptr;
+    QPushButton* m_removeCorner = nullptr;
     QComboBox* m_walls = nullptr;
     QLabel* m_depthLabel = nullptr;
     QDoubleSpinBox* m_depth = nullptr;

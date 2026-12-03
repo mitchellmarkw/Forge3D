@@ -24,6 +24,13 @@ namespace fairy {
 
 FairyHouseSpec defaults(FairyKind k, const FairyHouseSpec& from = {});
 const char* title(FairyKind k);
+const char* title(FairyPlan p);
+// A cottage with this drawn outline (slice 138): anticlockwise, its width and depth kept to it.
+FairyHouseSpec withOutline(const FairyHouseSpec& s, std::vector<OutlinePoint> o);
+// A cottage with another plan; Drawn begins as the plan it was.
+FairyHouseSpec withPlan(const FairyHouseSpec& s, FairyPlan p);
+// How thick its walls are (real mm).
+double wallThickness(const FairyHouseSpec& s);
 const char* title(FairyRoof r);
 const char* title(FairyShape s);
 // The roofs a kind can have (a snail, a log and a hill: none).

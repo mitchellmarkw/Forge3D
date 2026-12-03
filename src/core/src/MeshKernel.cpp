@@ -2,6 +2,7 @@
 #include "forge/core/MeshKernel.h"
 
 #include <manifold/manifold.h>
+#include <manifold/polygon.h>
 
 #include <cmath>
 #include <string>
@@ -134,6 +135,22 @@ MeshSolid extruded(const std::vector<std::vector<std::array<double, 2>>>& outlin
     }
     const manifold::Manifold m = manifold::Manifold::Extrude(polys, z1 - z0).Translate({0.0, 0.0, z0});
     return checked(m, "Extruding an outline");
+}
+
+std::vector<std::array<int, 3>> triangulated(const std::vector<std::array<double, 2>>& polygon)
+{
+    manifold::SimplePolygon sp;
+    for (const auto& p : polygon)
+        sp.push_back({p[0], p[1]});
+    std::vector<std::array<int, 3>> out;
+    for (const auto& t : manifold::Triangulate({sp}))
+        out.push_back({t[0], t[1], t[2]});
+    return out;
+}
+
+MeshSolid simplified(const MeshSolid& solid, double tolerance)
+{
+    return wrap(unwrap(solid).Simplify(tolerance));
 }
 
 MeshSolid mirrored(const MeshSolid& solid, const Vec3& point, const Vec3& normal)

@@ -5,6 +5,7 @@
 #include "forge/core/OutlinePoint.h"
 
 #include <array>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -47,6 +48,21 @@ double inradius(const std::vector<P2>& p);
 // A hipped roof over the (anticlockwise) plan: eaves `eave` thick at z0, every face rising
 // `slope` (rise over run) from its side, valleys and hips where they meet.
 MeshSolid hipRoof(const std::vector<P2>& plan, double z0, double eave, double slope);
+// A roof of any style over the plan the same way: each face's height above z0 at d in from its
+// side, `along` from the side's middle (half of it `half`) — rising as d does. Reaches cut to
+// the plan's box; `cell` the grid; `ceiling` above it all.
+using Surface = std::function<double(std::size_t side, double d, double along, double half)>;
+MeshSolid styledRoof(const std::vector<P2>& plan, double z0, double ceiling, double cell, const Surface& h);
+// The point inside farthest from its sides (about), and that distance.
+P2 innermost(const std::vector<P2>& p);
+double innermostRadius(const std::vector<P2>& p, P2* where);
+// The outline's wall nearest p (not the straight pieces of a curve), and the nearest point on it.
+std::size_t nearestWall(const std::vector<OutlinePoint>& o, P2 p, P2* at = nullptr);
+// Round posts at points (radius r, up to top), for a display; which one a ray passes.
+Mesh posts(const std::vector<P2>& at, double r, double top);
+std::optional<std::size_t> pickedPost(const std::vector<P2>& at, double r, double top, const std::array<double, 3>& origin,
+                                      const std::array<double, 3>& direction, double* height = nullptr,
+                                      double* distance = nullptr);
 // The plan moved out by d (in: negative), its corners mitred.
 std::vector<P2> offset(const std::vector<P2>& p, double d);
 

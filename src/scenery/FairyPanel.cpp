@@ -2,6 +2,7 @@
 #include "FairyPanel.h"
 
 #include "forge/core/FairyHouse.h"
+#include "forge/core/Outline.h"
 
 #include <QAbstractSpinBox>
 #include <QCheckBox>
@@ -101,9 +102,31 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
     m_cottageBox = cottageBox;
     auto* cottage = new QVBoxLayout(cottageBox);
     m_plan = new QComboBox;
-    m_plan->addItems({tr("Rectangle"), tr("L (a wing at the front right)"), tr("Round")});
-    m_plan->setToolTip(tr("Its plan, as seen from above"));
+    for (FairyPlan p : {FairyPlan::Rect, FairyPlan::L, FairyPlan::Round, FairyPlan::Drawn})
+        m_plan->addItem(tr(fairy::title(p)));
+    m_plan->setToolTip(tr("Its plan, as seen from above; or draw your own"));
     cottage->addWidget(labelled(tr("Plan:"), m_plan));
+    // Drawing its plan (slice 138).
+    m_drawFields = new QWidget;
+    auto* drawLayout = new QVBoxLayout(m_drawFields);
+    drawLayout->setContentsMargins(0, 0, 0, 0);
+    m_drawStyle = new QComboBox;
+    m_drawStyle->addItems({tr("Corners (straight walls)"), tr("Corners and curves"), tr("Freehand")});
+    m_drawStyle->setToolTip(tr("Corners: click each corner. Corners and curves: the same, then drag the round handle "
+                               "in a wall's middle to bend it. Freehand: hold the button down and draw round"));
+    m_drawStyle->setCurrentIndex(std::clamp(preferences().value(QStringLiteral("fairy/drawStyle"), 0).toInt(), 0, 2));
+    drawLayout->addWidget(labelled(tr("Draw with:"), m_drawStyle));
+    m_draw = new QPushButton(tr("Draw Outline"));
+    m_draw->setCheckable(true);
+    m_draw->setToolTip(tr("Draw a new plan on the plate (it replaces this one)"));
+    drawLayout->addWidget(m_draw);
+    m_drawHelp = wrapped({});
+    drawLayout->addWidget(m_drawHelp);
+    m_removeCorner = new QPushButton(tr("Remove Corner"));
+    m_removeCorner->setToolTip(tr("Take out the corner picked in the view (Delete does too)"));
+    m_removeCorner->setEnabled(false);
+    drawLayout->addWidget(m_removeCorner);
+    cottage->addWidget(m_drawFields);
     m_walls = new QComboBox;
     m_walls->addItems({tr("Cobbled fieldstone"), tr("Smooth stucco"), tr("Brick")});
     m_walls->setToolTip(tr("What its walls are: rounded stones of mixed sizes, gently bulging plaster, or old bricks"));
@@ -255,6 +278,17 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
             w->installEventFilter(this);
         }
 
+    connect(m_draw, &QPushButton::toggled, this, [this](bool on) {
+        showKind();
+        if (!m_loading)
+            emit drawRequested(on);
+    });
+    connect(m_removeCorner, &QPushButton::clicked, this, [this] { emit removeCornerRequested(); });
+    connect(m_drawStyle, &QComboBox::currentIndexChanged, this, [this](int i) {
+        preferences().setValue(QStringLiteral("fairy/drawStyle"), i);
+        showKind();
+        emit drawStyleChanged();
+    });
     const auto edited = [this] {
         if (m_loading)
             return;
@@ -438,9 +472,25 @@ void FairyPanel::readFields()
     m_spec.roofSeparate = m_roofSeparate->isChecked();
     m_spec.moss = m_moss->isChecked();
     m_spec.mossCover = m_mossCover->value();
-    m_spec.plan = FairyPlan(m_plan->currentIndex());
+    if (const FairyPlan np = FairyPlan(m_plan->currentIndex()); np != m_spec.plan)
+        m_spec = fairy::withPlan(m_spec, np);
     m_spec.walls = FairyWalls(m_walls->currentIndex());
-    m_spec.depth = m_spec.plan == FairyPlan::Round ? m_spec.diameter : m_depth->value();
+    if (m_spec.plan == FairyPlan::Drawn && m_spec.outline.size() >= 3) {
+        // A drawn plan's width or depth typed in: the outline stretched to it, about its middle.
+        if (std::abs(m_diameter->value() - m_spec.diameter) > 0.5 || std::abs(m_depth->value() - m_spec.depth) > 0.5) {
+            double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+            for (const auto& p : outline::polygon(m_spec.outline))
+                x0 = std::min(x0, p[0]), y0 = std::min(y0, p[1]), x1 = std::max(x1, p[0]), y1 = std::max(y1, p[1]);
+            const double sx = m_diameter->value() / std::max(1.0, x1 - x0), sy = m_depth->value() / std::max(1.0, y1 - y0);
+            const double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+            std::vector<OutlinePoint> o = m_spec.outline;
+            for (OutlinePoint& p : o)
+                p.x = std::round(cx + (p.x - cx) * sx), p.y = std::round(cy + (p.y - cy) * sy);
+            m_spec = fairy::withOutline(m_spec, o);
+        }
+    } else {
+        m_spec.depth = m_spec.plan == FairyPlan::Round ? m_spec.diameter : m_depth->value();
+    }
     m_spec.overhang = m_overhang->value();
     m_spec.posts = m_posts->isChecked();
     m_spec.chimney = m_chimney->isChecked();
@@ -466,6 +516,28 @@ void FairyPanel::showKind()
     m_mossLabel->setVisible(m_spec.moss);
     const bool cottage = m_spec.kind == FairyKind::Cottage;
     m_cottageBox->setVisible(cottage);
+    m_drawFields->setVisible(cottage && m_spec.plan == FairyPlan::Drawn);
+    switch (m_drawStyle->currentIndex()) {
+    case kCorners:
+    case kCurves:
+        m_drawHelp->setText(m_draw->isChecked()
+                                ? tr("Click each corner on the plate (they snap square and to a 100 mm grid; hold Shift "
+                                     "to place freely). Click the first corner again, or press Enter, to close it. Esc stops.")
+                                : m_drawStyle->currentIndex() == kCurves
+                                    ? tr("Drag the round handle in a wall's middle to bend it (back to the middle: straight), "
+                                         "the orange posts to move corners. Double-click a wall to put a corner in; Delete "
+                                         "takes the picked corner out.")
+                                    : tr("Drag the orange posts to move corners. Double-click a wall to put a corner in; pick a "
+                                         "corner and press Delete (or Remove Corner) to take it out."));
+        break;
+    default:
+        m_drawHelp->setText(m_draw->isChecked()
+                                ? tr("Hold the left button down and draw round the plan on the plate; let go to finish (it "
+                                     "closes itself).")
+                                : tr("Drag the orange posts to move corners. Double-click a wall to put a corner in; Delete "
+                                     "takes the picked corner out."));
+        break;
+    }
     m_extrasBox->setVisible(m_spec.kind != FairyKind::Snail);
     m_chimneyStyleBox->setVisible(m_spec.chimney);
     m_ivyCover->setVisible(m_spec.ivy);
@@ -532,6 +604,24 @@ void FairyPanel::showOpening()
     m_bars->setChecked(o.bars);
     m_bars->setVisible(!o.door);
     m_loading = was;
+}
+
+int FairyPanel::drawStyle() const
+{
+    return m_drawStyle->currentIndex();
+}
+
+void FairyPanel::setDrawing(bool on)
+{
+    m_loading = true;
+    m_draw->setChecked(on);
+    m_loading = false;
+    showKind();
+}
+
+void FairyPanel::setPickedCorner(int i)
+{
+    m_removeCorner->setEnabled(i >= 0 && m_spec.plan == FairyPlan::Drawn && m_spec.outline.size() > 3);
 }
 
 }  // namespace forge::scenery

@@ -154,4 +154,23 @@ Mesh roof(double cx, double cy, double X, double Y, double top, double t, bool a
     });
 }
 
+double surface(double s, double along, double t, double k, double sm, std::uint32_t seed, bool quick)
+{
+    const double te = thickness(k, sm);
+    const double cs = std::max(300.0 * k, 5 * sm), sp = std::max(60.0 * k, 2.5 * sm);
+    const double A = std::max(0.8 * sm, 0.16 * te), a = std::max(0.45 * sm, 0.05 * te);
+    const double ph = lathe::hash01(2, seed) * 6.28;
+    s = std::max(0.0, s);
+    double h = te * std::sqrt(std::clamp(s / te, 0.12, 1.0)) + s * t + A * (1 - frac(s / cs));
+    if (!quick)
+        h += a * std::abs(std::sin(kPi * along / sp + 0.7 * std::sin(s / cs * 2.3 + ph)));
+    return h;
+}
+
+double cell(double k, double sm, bool quick)
+{
+    const double cs = std::max(300.0 * k, 5 * sm), sp = std::max(60.0 * k, 2.5 * sm);
+    return quick ? std::max(cs / 2, 1.5) : sp / 2.5;
+}
+
 }  // namespace forge::thatch

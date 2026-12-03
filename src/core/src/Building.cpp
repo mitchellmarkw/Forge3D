@@ -2971,12 +2971,18 @@ Made make(const BuildingSpec& s, bool quick)
             const std::vector<P2> eaves = outline::offset(modelRings(s).front(), o);
             if (s.roof == RoofKind::Flat)
                 roofs.push_back(meshkernel::extruded({eaves}, top, top + e));
-            else
+            else if (s.roofCovering == RoofCovering::Thatch) {
+                // Thatch all round (slice 138): its courses and straw on every face.
+                const double k = 1.0 / s.scale, sm = s.smallest;
+                const double ceiling = top + 2 * thatch::thickness(k, sm) + t * (outline::inradius(eaves) + 1) + 2;
+                roofs.push_back(outline::styledRoof(eaves, top, ceiling, thatch::cell(k, sm, quick),
+                                                    [&](std::size_t, double d, double along, double) {
+                                                        return thatch::surface(d, along, t, k, sm, s.seed, quick);
+                                                    }));
+            } else
                 roofs.push_back(outline::hipRoof(eaves, top, e, t));
             if (s.roof == RoofKind::Gable)
                 made.notes.push_back("A drawn outline's roof is hipped all round (it has no gable ends).");
-            if (s.roofCovering == RoofCovering::Thatch)
-                made.notes.push_back("Thatch on a drawn outline isn't made yet: its roof is plain for now.");
         }
         for (const auto& wg : s.shape == BuildingShape::Drawn ? std::vector<std::array<double, 4>>{} : wings(s)) {
             const double cx = (wg[0] + wg[2]) / 2 * k, cy = (wg[1] + wg[3]) / 2 * k;

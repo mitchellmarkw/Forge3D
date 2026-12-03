@@ -27,4 +27,9 @@ Mesh leafCone(double cx, double cy, double baseZ, double R, double rise, double 
 Mesh roof(double cx, double cy, double X, double Y, double top, double t, bool alongX, bool hip, double k, double sm,
           std::uint32_t seed, bool quick);
 
+// Thatch's height above its eave's base, s in from the eave and `along` it, rising t per mm (for
+// a roof over any plan, slice 138); the grid it wants.
+double surface(double s, double along, double t, double k, double sm, std::uint32_t seed, bool quick);
+double cell(double k, double sm, bool quick);
+
 }  // namespace forge::thatch

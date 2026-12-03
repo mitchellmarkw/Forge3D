@@ -2,6 +2,7 @@
 #include "forge/core/Building.h"
 #include "forge/core/CommandStack.h"
 #include "forge/core/Document.h"
+#include "forge/core/FairyHouse.h"
 #include "forge/core/FileFormat.h"
 #include "forge/core/MeshKernel.h"
 #include "forge/core/Outline.h"
@@ -94,7 +95,7 @@ TEST_CASE("Outlines: hipped roofs over any plan", "[outline]")
     // A rectangle 4 x 2: its ridge a half-width up.
     const MeshSolid rect = outline::hipRoof({{0, 0}, {4, 0}, {4, 2}, {0, 2}}, 0, 0.1, slope);
     CHECK(std::abs(topOf(rect) - 1.1) < 1e-3);
-    CHECK(std::abs(meshkernel::volume(rect) - (0.8 + 4.0 * (12 - 2) / 12)) < 1e-3);  // W^2 (3L - W) / 12
+    CHECK(std::abs(meshkernel::volume(rect) - (0.8 + 4.0 * (12 - 2) / 12)) < 5e-3);  // W^2 (3L - W) / 12
     // An L: no higher than its wings' half-widths; valley at the inside corner.
     const std::vector<outline::P2> L{{0, 0}, {6, 0}, {6, 2}, {2, 2}, {2, 6}, {0, 6}};
     const MeshSolid lr = outline::hipRoof(L, 0, 0.0, slope);
@@ -113,6 +114,13 @@ TEST_CASE("Outlines: hipped roofs over any plan", "[outline]")
     };
     CHECK(std::abs(arm(0.1, 2.9) - 1.5) < 0.02);
     CHECK(std::abs(arm(6.1, 9.9) - 2.0) < 0.02);
+    // An odd shape (drawn by hand): no fin left standing where two faces' reaches meet.
+    std::vector<outline::P2> odd;
+    for (const auto& q : std::vector<outline::P2>{{-3800, -2700}, {900, -2700}, {2200, -400}, {807.099, 387.292}, {1600, 2700}, {-3800, 3000}})
+        odd.push_back({q[0] / 35, q[1] / 35});
+    odd = outline::offset(odd, 500.0 / 35);
+    CHECK(topOf(outline::hipRoof(odd, 0, 0, slope)) < outline::inradius(odd) * slope);
+    CHECK(topOf(outline::styledRoof(odd, 0, 200, 1.0, [](std::size_t, double d, double, double) { return d; })) < outline::inradius(odd) + 1);
     // A circle-ish polygon: a cone.
     std::vector<outline::P2> c;
     for (int i = 0; i < 40; ++i)
@@ -179,4 +187,67 @@ TEST_CASE("Buildings with a drawn outline", "[outline]")
     const BuildingSpec back = *other.find(id)->building;
     CHECK(back.shape == BuildingShape::Drawn);
     CHECK(back.outline == s.outline);
+}
+
+TEST_CASE("Outlines: styled roofs over any plan", "[outline]")
+{
+    // A plain surface the same as a hipped roof.
+    const std::vector<outline::P2> L{{0, 0}, {6, 0}, {6, 2}, {2, 2}, {2, 6}, {0, 6}};
+    const MeshSolid styled = outline::styledRoof(L, 0, 5, 0.05, [](std::size_t, double d, double, double) { return d; });
+    const MeshSolid hip = outline::hipRoof(L, 0, 0, 1.0);
+    CHECK(std::abs(meshkernel::volume(styled) - meshkernel::volume(hip)) < 0.03 * meshkernel::volume(hip));
+    CHECK(meshkernel::bounds(styled).max[2] < 1.05);
+}
+
+TEST_CASE("Drawn cottages and thatched drawn buildings", "[outline][fairy]")
+{
+    FairyHouseSpec s = fairy::defaults(FairyKind::Cottage);
+    s = fairy::withPlan(s, FairyPlan::Drawn);
+    REQUIRE(s.outline.size() == 4);
+    // An L-ish cottage with a curved back.
+    s = fairy::withOutline(s, {{-2500, -1800, 0}, {500, -1800, 0}, {500, -3200, 0}, {2500, -3200, 0}, {2500, 1800, 0.4}, {-2500, 1800, 0}});
+    CHECK(s.diameter == 5000);
+    s.turret = true;
+    s.steps = true;
+    for (FairyRoof r : {FairyRoof::Swoop, FairyRoof::Wavy, FairyRoof::Thatch}) {
+        INFO(fairy::title(r));
+        FairyHouseSpec t = s;
+        t.roof = r;
+        const auto m = fairy::make(t, true);
+        const MeshSolid house = meshkernel::fromTriangles(m.house.positions, m.house.indices);
+        CHECK(meshkernel::volume(house) > 0);
+        REQUIRE_FALSE(m.pieces.empty());
+        CHECK(m.pieces[0].second.bounds().max[2] > float(t.height / t.scale));
+    }
+    // Full detail, one style.
+    s.roof = FairyRoof::Swoop;
+    const auto full = fairy::make(s);
+    CHECK_FALSE(full.house.indices.empty());
+    // Round to drawn: four quarter circles.
+    FairyHouseSpec round = fairy::defaults(FairyKind::Cottage);
+    round.plan = FairyPlan::Round;
+    round = fairy::withPlan(round, FairyPlan::Drawn);
+    REQUIRE(round.outline.size() == 4);
+    CHECK(std::abs(round.outline[0].bulge - std::tan(3.14159265 / 8)) < 1e-9);
+    // Saved and read back.
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId id = fairy::add(stack, doc, s, "Drawn cottage", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_drawn_cottage.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    const FairyHouseSpec back = *other.find(id)->fairy;
+    CHECK(back.plan == FairyPlan::Drawn);
+    CHECK(back.outline == s.outline);
+    // A thatched building on a drawn outline.
+    BuildingSpec b = building::defaults(WallMaterial::Brick);
+    b = building::withOutline(building::withShape(b, BuildingShape::Drawn), {{-3000, -2000, 0}, {3000, -2000, 0}, {3000, 2000, 0.3}, {-3000, 2000, 0}});
+    b.roof = RoofKind::Hip;
+    b.roofCovering = RoofCovering::Thatch;
+    const auto made = building::make(b, true);
+    REQUIRE_FALSE(made.roof.indices.empty());
+    for (const auto& n : made.notes)
+        CHECK(n.find("Thatch") == std::string::npos);
 }

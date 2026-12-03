@@ -32,8 +32,8 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S23 (Forge3D 134) | Moss its own piece (green), going with its roof when lifted off | Done |
 | S24 (Forge3D 135) | Lids with lips (stumps, toadstools, cottages); a stump open at the top, or with a flat ring top as a lid | Done |
 | S25 (Forge3D 136) | Teapot, boot, pumpkin and acorn houses; leaf roofs; chimneys (stone or pipe) for any kind; ivy as its own piece | Done |
-| S26 (Forge3D 137) | Draw a building's outline (corners, curves, freehand), reshape it, hipped roofs over any shape | **Delivered for testing** |
-| S27 (Forge3D 138) | Drawn outlines for storybook cottages, their roofs (thatch, shingles, swoop, wavy) over any shape | Planned |
+| S26 (Forge3D 137) | Draw a building's outline (corners, curves, freehand), reshape it, hipped roofs over any shape | Done |
+| S27 (Forge3D 138) | Drawn plans for storybook cottages, their roofs (swoop, wavy, thatch) over any shape; thatch on drawn buildings | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.
