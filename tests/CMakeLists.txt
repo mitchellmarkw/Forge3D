@@ -37,6 +37,7 @@ add_executable(forge_tests
     test_taper.cpp
     test_sketch_text.cpp
     test_print_split.cpp
+    test_scenery_fit.cpp
     test_colour.cpp
     test_mesh_steps.cpp
     test_import_ply_gltf.cpp

@@ -18,7 +18,6 @@ add_executable(Forge3D WIN32
     SplitPanel.cpp
     JointAtCutBox.cpp
     RotateForPrintDialog.cpp
-    FitPanel.cpp
     CustomShapesDialog.h
     CustomShapesDialog.cpp
     EdgesPanel.h

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # forge_shell: the window pieces both apps share (Forge3D and Forge3D Scenery): the 3D
-# view and its view cube, the light and dark themes, the log file and the crash handler.
+# view and its view cube, the light and dark themes, the log file and the crash handler;
+# Split to Fit's panel and its planes in the view (slice 141).
 
 set(CMAKE_AUTOMOC ON)
 
@@ -15,6 +16,10 @@ add_library(forge_shell STATIC
     Log.cpp
     CrashHandler.h
     CrashHandler.cpp
+    FitPanel.h
+    FitPanel.cpp
+    PlaneMarks.h
+    PlaneMarks.cpp
 )
 add_library(Forge3D::shell ALIAS forge_shell)
 

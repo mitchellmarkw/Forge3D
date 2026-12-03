@@ -35,7 +35,8 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S26 (Forge3D 137) | Draw a building's outline (corners, curves, freehand), reshape it, hipped roofs over any shape | Done |
 | S27 (Forge3D 138) | Drawn plans for storybook cottages, their roofs (swoop, wavy, thatch) over any shape; thatch on drawn buildings | Done |
 | S28 (Forge3D 139) | Flat fairy doors (set in or proud); the boot's door in its side | Done |
-| S29 (Forge3D 140) | Fairy doors joined on sharply curved houses; no snail | **Delivered for testing** |
+| S29 (Forge3D 140) | Fairy doors joined on sharply curved houses; no snail | Done |
+| S30 (Forge3D 141) | Split to Fit: a shape too big for the printer cut into keyed pieces that fit (its roof and own pieces along the same lines), laid out on plates | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

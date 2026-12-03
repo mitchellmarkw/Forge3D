@@ -11,6 +11,7 @@
 #include "forge/core/Boundary.h"
 #include "forge/core/ModelScale.h"
 #include "forge/core/OutlinePoint.h"
+#include "forge/core/PrintSplit.h"
 #include "forge/view/Gizmo.h"
 
 #include <QMainWindow>
@@ -31,6 +32,8 @@ class QTimer;
 
 namespace forge::app {
 class Viewport;
+struct DisplayItem;
+class FitPanel;
 }
 
 namespace forge::scenery {
@@ -147,6 +150,37 @@ private:
     FairyPanel* m_fairyPanel = nullptr;
     QDockWidget* m_fairyDock = nullptr;
     QPushButton* m_newFairy = nullptr;
+    QPushButton* m_splitFit = nullptr;  // Split to Fit (slice 141)
+
+    // Split to Fit (slice 141): a shape too big for the printer cut into pieces that fit,
+    // keyed with pegs. The cuts are planned first and shown; moved in the panel or by
+    // dragging their planes, then made.
+    app::FitPanel* m_fitPanel = nullptr;
+    QDockWidget* m_fitDock = nullptr;
+    struct FitMode {
+        bool active = false;
+        ObjectId target = kInvalidId;
+        Bounds box;           // the shape's, when the cuts were planned
+        FitPlan plan;
+        int selected = -1;    // the cut picked
+        int dragging = -1;    // the cut whose plane is being dragged
+        double grab = 0.0;    // where along its way it was grabbed
+        double grabbedAt = 0.0;  // its position then
+        Vec3 grabPoint{}, grabNormal{};  // its plane then
+    };
+    FitMode m_fit;
+    std::array<double, 3> printerVolume() const;
+    KeyOptions keyOptions() const;
+    void splitToFit();
+    std::vector<ObjectId> ownPieces(ObjectId id) const;  // its roof, moss, ivy... (roofOf it)
+    void planFit(bool angled);
+    void updateFit();
+    void endFit();
+    void applyFit();
+    bool fitPressed(const QVector3D& origin, const QVector3D& direction);
+    bool fitDragged(const QVector3D& origin, const QVector3D& direction);
+    bool fitReleased();
+    void addFitItems(std::vector<app::DisplayItem>& items) const;
     struct FairyMode {
         bool active = false;
         ObjectId editing = kInvalidId;
@@ -232,7 +266,8 @@ private:
 
     bool designing() const
     {
-        return m_build.active || m_rock.active || m_terrain.active || m_tree.active || m_boundary.active || m_fairy.active;
+        return m_build.active || m_rock.active || m_terrain.active || m_tree.active || m_boundary.active || m_fairy.active ||
+               m_fit.active;
     }
     void startRock(ObjectId editing);
     void endRock();
