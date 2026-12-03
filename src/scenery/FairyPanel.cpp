@@ -81,10 +81,11 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
     auto* house = new QVBoxLayout(houseBox);
     m_kind = new QComboBox;
     for (FairyKind k : {FairyKind::Stump, FairyKind::Toadstool, FairyKind::Snail, FairyKind::Log, FairyKind::Hill,
-                        FairyKind::Cottage})
+                        FairyKind::Cottage, FairyKind::Teapot, FairyKind::Boot, FairyKind::Pumpkin, FairyKind::Acorn})
         m_kind->addItem(tr(fairy::title(k)));
-    m_kind->setToolTip(tr("A hollowed tree stump, a toadstool, a snail's shell, a log on its side, a grassy hill, or a "
-                          "storybook cottage (built: crooked walls, a swooping roof)"));
+    m_kind->setToolTip(tr("A hollowed tree stump, a toadstool, a snail's shell, a log on its side, a grassy hill, a "
+                          "storybook cottage (built: crooked walls, a swooping roof), a teapot, an old boot, a pumpkin "
+                          "or an acorn"));
     house->addWidget(labelled(tr("Kind:"), m_kind));
     auto* form = new QFormLayout;
     m_diameter = spin(300, 100000, 0, 100, real, tr("Across its body (a toadstool's stem; a snail's shell)"));
@@ -113,13 +114,39 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
     cform->addRow(m_depthLabel, m_depth);
     cottage->addLayout(cform);
     m_posts = new QCheckBox(tr("Timber posts at its corners"));
-    m_chimney = new QCheckBox(tr("A crooked chimney"));
     m_turret = new QCheckBox(tr("A turret at its front left"));
     m_steps = new QCheckBox(tr("Curved steps up to the door"));
     m_shutters = new QCheckBox(tr("Shutters and window boxes"));
-    for (QCheckBox* c : {m_posts, m_chimney, m_turret, m_steps, m_shutters})
+    for (QCheckBox* c : {m_posts, m_turret, m_steps, m_shutters})
         cottage->addWidget(c);
     layout->addWidget(cottageBox);
+
+    // Extras for any kind (slice 136): a chimney, ivy up the walls.
+    auto* extrasBox = new QGroupBox(tr("Extras"));
+    m_extrasBox = extrasBox;
+    auto* extras = new QVBoxLayout(extrasBox);
+    m_chimney = new QCheckBox(tr("A chimney"));
+    m_chimney->setToolTip(tr("Half in its wall, rising past the roof"));
+    extras->addWidget(m_chimney);
+    m_chimneyStyle = new QComboBox;
+    m_chimneyStyle->addItems({tr("Stacked stones (crooked)"), tr("A pipe with a hat")});
+    m_chimneyStyle->setToolTip(tr("What the chimney is made of"));
+    m_chimneyStyleBox = labelled(tr("Chimney style:"), m_chimneyStyle);
+    extras->addWidget(m_chimneyStyleBox);
+    m_ivy = new QCheckBox(tr("Add ivy"));
+    m_ivy->setToolTip(tr("Ivy climbing its walls from the ground, round its doors and windows: its own piece, to colour apart"));
+    extras->addWidget(m_ivy);
+    auto* iform = new QFormLayout;
+    m_ivyCover = new QSpinBox;
+    m_ivyCover->setRange(5, 100);
+    m_ivyCover->setSingleStep(5);
+    m_ivyCover->setSuffix(tr(" %"));
+    m_ivyCover->setKeyboardTracking(false);
+    m_ivyCover->setToolTip(tr("About how much of the walls the ivy covers"));
+    m_ivyLabel = new QLabel(tr("Ivy cover:"));
+    iform->addRow(m_ivyLabel, m_ivyCover);
+    extras->addLayout(iform);
+    layout->addWidget(extrasBox);
 
     // The roof.
     auto* roofBox = new QGroupBox(tr("Roof"));
@@ -238,9 +265,15 @@ FairyPanel::FairyPanel(QWidget* parent) : QWidget(parent)
         connect(b, &QDoubleSpinBox::valueChanged, this, edited);
     connect(m_seed, &QSpinBox::valueChanged, this, edited);
     connect(m_mossCover, &QSpinBox::valueChanged, this, edited);
-    for (QCheckBox* c : {m_spots, m_moss, m_roofSeparate, m_posts, m_chimney, m_turret, m_steps, m_shutters})
+    connect(m_ivyCover, &QSpinBox::valueChanged, this, edited);
+    for (QCheckBox* c : {m_spots, m_moss, m_roofSeparate, m_posts, m_turret, m_steps, m_shutters})
         connect(c, &QCheckBox::toggled, this, edited);
-    for (QComboBox* c : {m_plan, m_walls})
+    for (QCheckBox* c : {m_chimney, m_ivy})
+        connect(c, &QCheckBox::toggled, this, [this, edited] {
+            edited();
+            showKind();
+        });
+    for (QComboBox* c : {m_plan, m_walls, m_chimneyStyle})
         connect(c, &QComboBox::currentIndexChanged, this, edited);
     connect(m_roof, &QComboBox::currentIndexChanged, this, [this, edited] {
         edited();
@@ -380,6 +413,9 @@ void FairyPanel::load()
     m_overhang->setValue(m_spec.overhang);
     m_posts->setChecked(m_spec.posts);
     m_chimney->setChecked(m_spec.chimney);
+    m_chimneyStyle->setCurrentIndex(int(m_spec.chimneyStyle));
+    m_ivy->setChecked(m_spec.ivy);
+    m_ivyCover->setValue(int(std::lround(m_spec.ivyCover)));
     m_turret->setChecked(m_spec.turret);
     m_steps->setChecked(m_spec.steps);
     m_shutters->setChecked(m_spec.shutters);
@@ -408,6 +444,9 @@ void FairyPanel::readFields()
     m_spec.overhang = m_overhang->value();
     m_spec.posts = m_posts->isChecked();
     m_spec.chimney = m_chimney->isChecked();
+    m_spec.chimneyStyle = FairyChimney(m_chimneyStyle->currentIndex());
+    m_spec.ivy = m_ivy->isChecked();
+    m_spec.ivyCover = m_ivyCover->value();
     m_spec.turret = m_turret->isChecked();
     m_spec.steps = m_steps->isChecked();
     m_spec.shutters = m_shutters->isChecked();
@@ -427,6 +466,10 @@ void FairyPanel::showKind()
     m_mossLabel->setVisible(m_spec.moss);
     const bool cottage = m_spec.kind == FairyKind::Cottage;
     m_cottageBox->setVisible(cottage);
+    m_extrasBox->setVisible(m_spec.kind != FairyKind::Snail);
+    m_chimneyStyleBox->setVisible(m_spec.chimney);
+    m_ivyCover->setVisible(m_spec.ivy);
+    m_ivyLabel->setVisible(m_spec.ivy);
     m_depth->setVisible(cottage && m_spec.plan != FairyPlan::Round);
     m_depthLabel->setVisible(cottage && m_spec.plan != FairyPlan::Round);
     m_posts->setEnabled(m_spec.plan != FairyPlan::Round);

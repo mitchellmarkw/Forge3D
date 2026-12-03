@@ -164,6 +164,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 133 | Scenery's moss on roofs (patches, a cover %), in place of the mossy mound; round cottages' stonework fixed (Scenery 0.22.0, file format 76) | Done (unreleased) |
 | 134 | Scenery's moss its own piece, to colour or print apart (Scenery 0.23.0) | Done (unreleased) |
 | 135 | Scenery's lids: every roof lifts off and has a lip; stumps open at the top or with a flat ring top (Scenery 0.24.0, file format 77) | Done (unreleased) |
+| 136 | More fairy houses: teapots, boots, pumpkins, acorns; leaf roofs; chimneys for any kind; ivy as its own piece (Scenery 0.25.0, file format 78) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

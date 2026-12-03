@@ -59,6 +59,12 @@ private:
     QDoubleSpinBox* m_depth = nullptr;
     QCheckBox* m_posts = nullptr;
     QCheckBox* m_chimney = nullptr;
+    QWidget* m_extrasBox = nullptr;  // slice 136
+    QComboBox* m_chimneyStyle = nullptr;
+    QWidget* m_chimneyStyleBox = nullptr;
+    QCheckBox* m_ivy = nullptr;
+    QLabel* m_ivyLabel = nullptr;
+    QSpinBox* m_ivyCover = nullptr;
     QCheckBox* m_turret = nullptr;
     QCheckBox* m_steps = nullptr;
     QCheckBox* m_shutters = nullptr;

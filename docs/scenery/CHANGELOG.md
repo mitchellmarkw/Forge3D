@@ -1,5 +1,22 @@
 # Forge3D Scenery changelog
 
+## 0.25.0 Beta — Teapots, boots, pumpkins and acorns; leaf roofs, chimneys, ivy (2026-12-02)
+
+- Four new kinds of fairy house (Kind):
+  - **Teapot house**: a round-bellied pot with bands, a spout and a handle; its **Teapot lid** (a dome with a
+    knob) lifts off.
+  - **Boot house**: an old boot, its door in the toe, windows up its leg, laces up the front, a welt round its
+    sole; its leg roofed (shingles, thatch, leaves) or left open.
+  - **Pumpkin house**: ribbed; **Its own top (with its stalk)** is the lid.
+  - **Acorn house**: its **Acorn cup**, scaly, with a stalk, is the lid.
+- **Leaves**: a roof of overlapping pointed leaves, each with its midrib, for stumps, toadstools and the new kinds.
+- **Extras** (every kind but the snail): **A chimney**, of **Stacked stones (crooked)** or **A pipe with a hat**
+  (the cottage's chimney moved here, and has the style too); the lid is cut round it.
+- **Add ivy**: vines climbing its walls from the ground, wandering and branching, with three-lobed leaves, kept
+  clear of its doors and windows. **Ivy cover** sets how much (5–100 %). The ivy is its own shape ("… ivy",
+  dark green), to colour or print apart.
+- Every new roof is a lid with a lip, like the others.
+
 ## 0.24.0 Beta — Lids with lips; a stump open at the top (2026-12-02)
 
 - A **tree stump** is open at the top now. Its **Roof**: **Flat top (tree rings)** (a lid, its rings of growth

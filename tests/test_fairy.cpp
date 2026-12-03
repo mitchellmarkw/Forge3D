@@ -367,3 +367,103 @@ TEST_CASE("Fairy houses: lids with lips; a stump open at the top", "[fairy]")
     CHECK(other.find(id)->fairy->roof == FairyRoof::Flat);
     CHECK(other.find(open)->fairy->roof == FairyRoof::None);
 }
+
+TEST_CASE("Fairy houses: teapots, boots, pumpkins and acorns; leaf roofs; chimneys; ivy", "[fairy]")
+{
+    const auto solidOf = [](const Mesh& m) { return meshkernel::fromTriangles(m.positions, m.indices); };
+    for (FairyKind kind : {FairyKind::Teapot, FairyKind::Boot, FairyKind::Pumpkin, FairyKind::Acorn}) {
+        for (FairyRoof roof : fairy::roofsFor(kind)) {
+            INFO(fairy::title(kind) << ", " << fairy::title(roof));
+            FairyHouseSpec s = fairy::defaults(kind);
+            CHECK_FALSE(s.chimney);
+            CHECK_FALSE(s.openings.empty());
+            s.roof = roof;
+            const auto m = fairy::make(s, true);
+            // Standing on the plate, hollow.
+            const MeshSolid house = solidOf(m.house);
+            CHECK(std::abs(m.house.bounds().min[2]) < 0.05f);
+            const auto box = m.house.bounds();
+            CHECK(meshkernel::volume(house) < 0.5 * double(box.max[0] - box.min[0]) * double(box.max[1] - box.min[1]) * double(box.max[2]));
+            if (roof == FairyRoof::None) {
+                CHECK(m.pieces.empty());
+                continue;
+            }
+            REQUIRE(m.pieces.size() == 1);
+            // A lid with a lip: lifts off, can't slide off.
+            const MeshSolid lid = solidOf(m.pieces[0].second);
+            CHECK(meshkernel::volume(lid) > 0);
+            CHECK(meshkernel::volume(meshkernel::intersected({house, lid})) < 1e-2);
+            for (const auto& d : {std::array<double, 3>{1.0, 0, 0}, {0, 1.0, 0}, {-1.0, 0, 0}, {0, -1.0, 0}}) {
+                INFO(d[0] << "," << d[1]);
+                CHECK(meshkernel::volume(meshkernel::intersected({house, meshkernel::transformed(lid, Transform::translation({d[0], d[1], d[2]}))})) > 1e-2);
+            }
+        }
+    }
+    // Leaves on a stump and a toadstool.
+    for (FairyKind kind : {FairyKind::Stump, FairyKind::Toadstool}) {
+        FairyHouseSpec s = fairy::defaults(kind);
+        s.roof = FairyRoof::Leaves;
+        const auto m = fairy::make(s, true);
+        REQUIRE(m.pieces.size() == 1);
+        CHECK(m.pieces[0].second.bounds().max[2] > float(s.height / s.scale));
+    }
+    // A chimney, stone or a pipe, on any kind but a snail: it rises past the roof, the roof cut round it.
+    for (FairyKind kind : {FairyKind::Stump, FairyKind::Teapot, FairyKind::Pumpkin, FairyKind::Log, FairyKind::Hill}) {
+        for (FairyChimney style : {FairyChimney::Stone, FairyChimney::Pipe}) {
+            INFO(fairy::title(kind) << ", " << int(style));
+            FairyHouseSpec s = fairy::defaults(kind);
+            const auto plain = fairy::make(s, true);
+            s.chimney = true;
+            s.chimneyStyle = style;
+            const auto m = fairy::make(s, true);
+            CHECK(meshkernel::volume(solidOf(m.house)) > meshkernel::volume(solidOf(plain.house)));
+            CHECK(m.house.bounds().max[2] > plain.house.bounds().max[2]);
+            for (const auto& [role, piece] : m.pieces)
+                CHECK(meshkernel::volume(meshkernel::intersected({solidOf(m.house), solidOf(piece)})) < 1e-2);
+        }
+    }
+    // Ivy: its own piece, up the walls from the ground, more of it as the cover goes up.
+    FairyHouseSpec s = fairy::defaults(FairyKind::Pumpkin);
+    s.ivy = true;
+    s.ivyCover = 20;
+    const auto few = fairy::make(s, true);
+    s.ivyCover = 60;
+    const auto many = fairy::make(s, true);
+    const auto ivyOf = [](const fairy::Made& m) {
+        for (const auto& [role, piece] : m.pieces)
+            if (role == "ivy")
+                return piece;
+        return Mesh{};
+    };
+    REQUIRE_FALSE(ivyOf(few).indices.empty());
+    CHECK(ivyOf(few).bounds().min[2] < 0.15f * float(s.height / s.scale));
+    CHECK(meshkernel::volume(solidOf(ivyOf(many))) > meshkernel::volume(solidOf(ivyOf(few))));
+    CHECK(meshkernel::volume(meshkernel::intersected({solidOf(many.house), solidOf(ivyOf(many))})) < 1e-3 * meshkernel::volume(solidOf(ivyOf(many))));
+    // Saved and read back, coloured apart.
+    s.kind = FairyKind::Acorn;
+    s = fairy::defaults(FairyKind::Acorn, s);
+    s.chimney = true;
+    s.chimneyStyle = FairyChimney::Pipe;
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId id = fairy::add(stack, doc, s, "Acorn", 0, 0);
+    int ivies = 0;
+    for (ObjectId o : doc.topLevelIds())
+        if (const Body* b = doc.find(o); b->roofOf == id && b->name.ends_with(" ivy")) {
+            ++ivies;
+            CHECK(b->colour == fairy::ivyColour);
+        }
+    CHECK(ivies == 1);
+    const auto path = std::filesystem::temp_directory_path() / "forge_more_fairy.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    const FairyHouseSpec back = *other.find(id)->fairy;
+    CHECK(back.kind == FairyKind::Acorn);
+    CHECK(back.roof == FairyRoof::AcornCap);
+    CHECK(back.chimney);
+    CHECK(back.chimneyStyle == FairyChimney::Pipe);
+    CHECK(back.ivy);
+    CHECK(std::abs(back.ivyCover - 60) < 1e-9);
+}

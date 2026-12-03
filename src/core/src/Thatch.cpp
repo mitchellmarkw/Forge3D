@@ -94,6 +94,38 @@ Mesh shingleCone(double cx, double cy, double baseZ, double R, double rise, bool
     }, cx, cy, !round);
 }
 
+Mesh leafCone(double cx, double cy, double baseZ, double R, double rise, double k, double sm, std::uint32_t seed, bool quick)
+{
+    const double te = std::min(std::max(120.0 * k, 2 * sm), 0.3 * std::max(rise, 1.0));
+    const double row = std::max(450.0 * k, 6 * sm), lw = std::max(380.0 * k, 5 * sm);
+    const double A = std::max(1.0 * sm, 0.6 * te);
+    const int steps = std::clamp(int(std::hypot(R, rise) / (quick ? row / 3 : row / 10)), 8, 500);
+    const auto prof = coneProfile(R, baseZ, te, rise, steps);
+    const int M = std::max(6, int(std::lround(2 * kPi * R / lw)));
+    const int around = quick ? std::clamp(int(2 * kPi * R / 2.0), 24, 96) : std::clamp(M * 16, 64, 1200);
+    const double tilt = lathe::hash01(9, seed);
+    return lathe::turned(int(prof.size()), around, [&](int i, double ang) -> std::array<double, 2> {
+        const ProfilePoint& q = prof[std::size_t(i)];
+        double d = 0;
+        if (q.s >= 0) {
+            const double u = q.s / row;
+            const int r = int(std::floor(u));
+            const double f = 1 - (u - r);  // 1 at the leaf's tip (the row's foot), 0 at its stalk
+            // This row's leaves, every other row half a leaf round; which one, and how far across it.
+            const double across = ang / (2 * kPi) * M + (r % 2 ? 0.5 : 0.0) + 0.15 * tilt;
+            const double da = across - std::floor(across) - 0.5;
+            const double half = 0.5 * std::sin(kPi * std::min(1.0, 0.15 + 0.95 * f));  // pointed at its tip
+            if (std::abs(da) < half) {
+                const double edge = 1 - std::pow(std::abs(da) / half, 2);
+                d += A * (0.35 + 0.65 * f) * std::sqrt(edge);
+                if (!quick)
+                    d -= 0.3 * A * std::exp(-(da / 0.04) * (da / 0.04)) * f;  // its rib
+            }
+        }
+        return {q.r + d * q.nr, q.z + d * q.nz};
+    }, cx, cy, false);
+}
+
 Mesh roof(double cx, double cy, double X, double Y, double top, double t, bool alongX, bool hip, double k, double sm,
           std::uint32_t seed, bool quick)
 {

@@ -20,6 +20,8 @@ Mesh cone(double cx, double cy, double baseZ, double R, double rise, bool round,
 // The same in rows of scalloped shingles.
 Mesh shingleCone(double cx, double cy, double baseZ, double R, double rise, bool round, double k, double sm,
                  std::uint32_t seed, bool quick);
+// The same in rows of big overlapping leaves, pointed, each with a rib down it (slice 136).
+Mesh leafCone(double cx, double cy, double baseZ, double R, double rise, double k, double sm, std::uint32_t seed, bool quick);
 // A gable roof over cx ± X, cy ± Y (its ridge along X if `alongX`), or a hip roof, from `top`,
 // rising `t` per mm in from the eave.
 Mesh roof(double cx, double cy, double X, double Y, double top, double t, bool alongX, bool hip, double k, double sm,

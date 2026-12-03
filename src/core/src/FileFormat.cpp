@@ -445,8 +445,9 @@ json bodyToJson(const Body& b)
     }
     if (b.fairy) {
         const FairyHouseSpec& f = *b.fairy;
-        static const char* kinds[] = {"stump", "toadstool", "snail", "log", "hill", "cottage"};
-        static const char* roofs[] = {"none", "thatch", "cap", "shingles", "swoop", "wavy", "moss", "flat"};
+        static const char* kinds[] = {"stump", "toadstool", "snail", "log", "hill", "cottage", "teapot", "boot", "pumpkin", "acorn"};
+        static const char* roofs[] = {"none", "thatch", "cap", "shingles", "swoop", "wavy", "moss", "flat",
+                                      "leaves", "potlid", "pumpkintop", "acorncap"};
         static const char* shapes[] = {"round", "arched", "crooked"};
         json openings = json::array();
         for (const auto& o : f.openings)
@@ -455,11 +456,11 @@ json bodyToJson(const Body& b)
                                     {"width", o.width},   {"height", o.height},
                                     {"bars", o.bars}});
         j["fairy"] = json{{"scale", f.scale},
-                          {"kind", kinds[std::clamp(int(f.kind), 0, 5)]},
+                          {"kind", kinds[std::clamp(int(f.kind), 0, 9)]},
                           {"diameter", f.diameter},
                           {"height", f.height},
                           // (A stump with none is open at the top: "open"; "none" was its flat top before slice 135.)
-                          {"roof", f.kind == FairyKind::Stump && f.roof == FairyRoof::None ? "open" : roofs[std::clamp(int(f.roof), 0, 7)]},
+                          {"roof", f.kind == FairyKind::Stump && f.roof == FairyRoof::None ? "open" : roofs[std::clamp(int(f.roof), 0, 11)]},
                           {"roofSize", {f.roofWidth, f.roofHeight}},
                           {"roofSeparate", f.roofSeparate},
                           {"spots", f.spots},
@@ -469,6 +470,10 @@ json bodyToJson(const Body& b)
                           {"offset", f.offset}};
         if (f.moss)
             j["fairy"]["moss"] = f.mossCover;
+        if (f.ivy)
+            j["fairy"]["ivy"] = f.ivyCover;
+        if (f.chimney && f.kind != FairyKind::Snail)  // its style (slice 136); a cottage's on/off stays below too
+            j["fairy"]["chimney"] = f.chimneyStyle == FairyChimney::Pipe ? "pipe" : "stone";
         if (f.kind == FairyKind::Cottage) {
             static const char* plans[] = {"rect", "l", "round"};
             static const char* walls[] = {"fieldstone", "stucco", "brick"};
@@ -1107,12 +1112,16 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             f.scale = fj->value("scale", f.scale);
             const std::string k = fj->value("kind", std::string("stump"));
             f.kind = k == "toadstool" ? FairyKind::Toadstool : k == "snail" ? FairyKind::Snail : k == "log" ? FairyKind::Log
-                   : k == "hill" ? FairyKind::Hill : k == "cottage" ? FairyKind::Cottage : FairyKind::Stump;
+                   : k == "hill" ? FairyKind::Hill : k == "cottage" ? FairyKind::Cottage
+                   : k == "teapot" ? FairyKind::Teapot : k == "boot" ? FairyKind::Boot : k == "pumpkin" ? FairyKind::Pumpkin
+                   : k == "acorn" ? FairyKind::Acorn : FairyKind::Stump;
             f.diameter = fj->value("diameter", f.diameter);
             f.height = fj->value("height", f.height);
             const std::string r = fj->value("roof", std::string("thatch"));
             f.roof = r == "none" ? (f.kind == FairyKind::Stump ? FairyRoof::Flat : FairyRoof::None) : r == "open" ? FairyRoof::None : r == "flat" ? FairyRoof::Flat : r == "cap" ? FairyRoof::Cap : r == "shingles" ? FairyRoof::Shingles
-                   : r == "swoop" ? FairyRoof::Swoop : r == "wavy" ? FairyRoof::Wavy : r == "moss" ? FairyRoof::Moss : FairyRoof::Thatch;
+                   : r == "swoop" ? FairyRoof::Swoop : r == "wavy" ? FairyRoof::Wavy : r == "moss" ? FairyRoof::Moss
+                   : r == "leaves" ? FairyRoof::Leaves : r == "potlid" ? FairyRoof::PotLid : r == "pumpkintop" ? FairyRoof::PumpkinTop
+                   : r == "acorncap" ? FairyRoof::AcornCap : FairyRoof::Thatch;
             if (const auto cj = fj->find("cottage"); cj != fj->end() && cj->is_object()) {
                 const std::string pl = cj->value("plan", std::string("rect")), w = cj->value("walls", std::string("stucco"));
                 f.plan = pl == "l" ? FairyPlan::L : pl == "round" ? FairyPlan::Round : FairyPlan::Rect;
@@ -1129,6 +1138,18 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                 f.roofWidth = (*rs)[0].get<double>(), f.roofHeight = (*rs)[1].get<double>();
             f.roofSeparate = fj->value("roofSeparate", f.roofSeparate);
             f.spots = fj->value("spots", f.spots);
+            // A chimney on any kind (slice 136): its style; off unless there (a cottage's own key, above, wins).
+            if (f.kind != FairyKind::Cottage)
+                f.chimney = false;
+            if (const auto ch = fj->find("chimney"); ch != fj->end() && ch->is_string()) {
+                f.chimneyStyle = ch->get<std::string>() == "pipe" ? FairyChimney::Pipe : FairyChimney::Stone;
+                if (f.kind != FairyKind::Cottage)
+                    f.chimney = true;
+            }
+            if (const auto ij = fj->find("ivy"); ij != fj->end() && ij->is_number()) {
+                f.ivy = true;
+                f.ivyCover = ij->get<double>();
+            }
             if (const auto mj = fj->find("moss"); mj != fj->end() && mj->is_number()) {
                 f.moss = true;
                 f.mossCover = mj->get<double>();
