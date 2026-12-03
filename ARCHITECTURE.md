@@ -2224,6 +2224,10 @@ and sharp across edges.
 - `meshkernel::pieces` (Manifold's `Decompose`); a fairy house with openings drops pieces of no volume left
   by the cuts.
 - The fairy panel's kinds carry their `FairyKind` as item data; the snail isn't offered.
+- A set-in door's reveal and way in are cut only to just past the face's farthest point (`hi + 2·proud + 1`),
+  not to `far`: cutting on through the house took out a window beside the door (the log's), leaving its frame
+  floating. The log's default window moved from -60° to -35°. The joined-door test now keeps every default
+  opening and covers all the kinds with doors.
 
 ## Flat fairy doors (slice 139, Forge3D 0.146.0, Scenery 0.28.0)
 

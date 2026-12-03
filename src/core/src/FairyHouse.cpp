@@ -1753,7 +1753,8 @@ FairyHouseSpec defaults(FairyKind k, const FairyHouseSpec& from)
         door.width = door.height = std::min(door.height, 1300.0);
     door.bottom = floorLevel(s);
     FairyOpening window;
-    window.angle = k == FairyKind::Log ? -60 : k == FairyKind::Cottage ? -50 : -30;
+    // (A log's well along it from its door, clear of the door's frame: slice 140.)
+    window.angle = k == FairyKind::Log ? -35 : k == FairyKind::Cottage ? -50 : -30;
     window.width = window.height = 650;
     window.bottom = k == FairyKind::Hill ? 900 : k == FairyKind::Log ? floorLevel(s) + 600 : k == FairyKind::Cottage ? 1100 : 1200;
     if (k == FairyKind::Cottage)
@@ -1967,8 +1968,9 @@ Made make(const FairyHouseSpec& spec, bool quick)
                 holes.push_back(along(shape, pl, 0.0, P - leaf + 0.02));
             } else {
                 // Cut back flat to the door's face round it, and through behind.
-                holes.push_back(along(grownShape, pl, P - leaf, far));
-                holes.push_back(hole);
+                // (only out past the wall's farthest point there, not on through whatever's beyond)
+                holes.push_back(along(grownShape, pl, P - leaf, hi + 2 * proud + 1));
+                holes.push_back(along(shape, pl, 0.0, hi + 2 * proud + 1));
             }
             MeshSolid door = along(shape, pl, P - leaf, P);
             std::vector<MeshSolid> grooves;

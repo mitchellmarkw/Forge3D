@@ -5,6 +5,9 @@
 - On sharply curved houses (the log, the acorn, the pumpkin, the teapot…) a door set into the wall was left
   floating, not joined to the wall. Its frame now runs back from the door right through the wall, lining the way
   in, so it's always joined; specks left from cutting it are dropped.
+- A door set into the wall no longer cuts its recess on through the house: it went on past the wall and cut
+  through a window beside it (the log's), leaving that window's frame and bars floating. The recess now stops
+  just past the wall's face, and the log's default window is placed clear of its door.
 - The snail-shell house is gone from the Kind list (one in an older file still opens as it was).
 
 ## 0.28.0 Beta — Flat fairy doors, set in or proud; the boot's door in its side (2026-12-03)
