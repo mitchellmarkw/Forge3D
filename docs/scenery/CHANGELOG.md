@@ -1,5 +1,26 @@
 # Forge3D Scenery changelog
 
+## 0.26.0 Beta — Draw a building's outline (2026-12-02)
+
+- **Shape: Drawn (your own outline)**: a building in any shape you draw on the plate. Choosing it starts from the
+  shape the building was (a rectangle, an L…), ready to reshape, or press **Draw Outline** to draw a new one.
+- **Draw with** (your choice is remembered):
+  - **Corners (straight walls)**: click each corner. They snap to a 100 mm grid and square with the last wall
+    (and line up with the first corner); hold **Shift** to place one freely. Click the first corner again, or
+    press **Enter**, to close it. **Esc** stops.
+  - **Corners and curves**: the same, and every wall has a round handle in its middle: drag it to bend the wall
+    into an arc (drag it back to the middle to straighten it).
+  - **Freehand**: hold the left button down and draw round; let go and it's tidied into corners and walls.
+- **Reshaping**: drag a corner's orange post to move it; **double-click a wall** to put a corner in there; pick a
+  corner and press **Delete** (or **Remove Corner**) to take it out. Doors and windows stay on their walls.
+  A change that would make the walls cross, or squeeze them too thin, isn't made.
+- **Width** and **Depth** stretch a drawn outline.
+- The walls follow it at any angle, in every material: bricks and blocks cut back at sharp corners, stone faces
+  mitred, curved walls laid as short straight runs. Floors, playsets, doors, windows and towers work on it.
+- Its **roof**: flat, or **hipped all round**, its faces meeting in hips and valleys wherever the walls turn
+  (round a curved wall it's a cone). A gable roof on a drawn outline is made hipped (a note says so); thatch on a
+  drawn outline is plain for now (it comes with the cottages' drawn outlines next).
+
 ## 0.25.0 Beta — Teapots, boots, pumpkins and acorns; leaf roofs, chimneys, ivy (2026-12-02)
 
 - Four new kinds of fairy house (Kind):

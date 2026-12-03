@@ -6,6 +6,7 @@
 #include "forge/core/Document.h"
 #include "forge/core/Hinge.h"
 #include "forge/core/MeshKernel.h"
+#include "forge/core/Outline.h"
 #include "forge/core/Thatch.h"
 
 #include <algorithm>
@@ -481,6 +482,13 @@ std::vector<std::array<double, 4>> rectsOf(const std::vector<Ring>& rings)
 
 MeshSolid regionOf(const std::vector<Ring>& rings, double z0, double z1)
 {
+    // Sides not along X or Y (a drawn outline, slice 137): run up as they are.
+    for (const Ring& r : rings)
+        for (std::size_t i = 0; i < r.size(); ++i) {
+            const P2 a = r[i], b = r[(i + 1) % r.size()];
+            if (std::abs(a[0] - b[0]) > 1e-9 && std::abs(a[1] - b[1]) > 1e-9)
+                return meshkernel::extruded(rings, z0, z1);
+        }
     std::vector<MeshSolid> boxes;
     for (const auto& r : rectsOf(rings))
         boxes.push_back(box({r[0], r[1], z0}, {r[2], r[3], z1}));
@@ -492,6 +500,10 @@ MeshSolid regionOf(const std::vector<Ring>& rings, double z0, double z1)
 struct Wall {
     Face f;
     bool convexStart = true, convexEnd = true, alongX = true;
+    // The walls either side's way out (for mitring), and how much further than square a skin
+    // must reach past an outside corner to meet the next (1: a square corner; more, sharper).
+    V3 outPrev{0, 0, 0}, outNext{0, 0, 0};
+    double reachStart = 1.0, reachEnd = 1.0;
 };
 
 std::vector<Ring> modelRings(const BuildingSpec& s)
@@ -506,6 +518,14 @@ std::vector<Ring> modelRings(const BuildingSpec& s)
 std::vector<Wall> wallsOf(const BuildingSpec& s)
 {
     std::vector<Wall> out;
+    // A drawn outline's walls are along or across its first wall (for bonding), not X and Y.
+    V3 ref{1, 0, 0};
+    if (s.shape == BuildingShape::Drawn && !modelRings(s).empty() && modelRings(s)[0].size() >= 2) {
+        const Ring r0 = modelRings(s)[0];
+        const double l = std::hypot(r0[1][0] - r0[0][0], r0[1][1] - r0[0][1]);
+        if (l > 0)
+            ref = {(r0[1][0] - r0[0][0]) / l, (r0[1][1] - r0[0][1]) / l, 0};
+    }
     // Battlements: the walls carried up past the roof's level as a parapet.
     const double H = (s.height + (s.battlements ? s.parapetHeight : 0.0)) / s.scale;
     for (const Ring& r : modelRings(s)) {
@@ -523,9 +543,23 @@ std::vector<Wall> wallsOf(const BuildingSpec& s)
             const auto turn = [](P2 p, P2 q, P2 r2) {
                 return (q[0] - p[0]) * (r2[1] - q[1]) - (q[1] - p[1]) * (r2[0] - q[0]);
             };
-            w.convexStart = turn(prev, a, b) > 0;
-            w.convexEnd = turn(a, b, next) > 0;
-            w.alongX = std::abs(along[0]) > 0.5;
+            w.convexStart = turn(prev, a, b) > 1e-9;
+            w.convexEnd = turn(a, b, next) > 1e-9;
+            w.alongX = std::abs(dot(along, ref)) >= std::abs(along[0] * ref[1] - along[1] * ref[0]);
+            const auto outOf = [](P2 p, P2 q) {
+                const double l = std::hypot(q[0] - p[0], q[1] - p[1]);
+                return l > 0 ? V3{(q[1] - p[1]) / l, -(q[0] - p[0]) / l, 0} : V3{0, 0, 0};
+            };
+            w.outPrev = outOf(prev, a);
+            w.outNext = outOf(b, next);
+            // An outside corner's angle inside: the skin must reach 1/tan(half of it) as far.
+            const auto reach = [&](const V3& o1) {
+                const double c = std::clamp(-dot(o1, w.f.out), -1.0, 1.0);  // cos of the angle inside
+                const double half = std::acos(c) / 2;
+                return std::clamp(1.0 / std::tan(std::max(half, 0.1)), 1.0, 4.0);
+            };
+            w.reachStart = w.convexStart ? reach(w.outPrev) : 1.0;
+            w.reachEnd = w.convexEnd ? reach(w.outNext) : 1.0;
             out.push_back(w);
         }
     }
@@ -542,6 +576,7 @@ const char* title(BuildingShape s)
     case BuildingShape::T: return "T-shape";
     case BuildingShape::U: return "U-shape";
     case BuildingShape::Courtyard: return "Courtyard (wings all round)";
+    case BuildingShape::Drawn: return "Drawn (your own outline)";
     }
     return "";
 }
@@ -558,6 +593,10 @@ std::vector<std::vector<std::array<double, 2>>> outlines(const BuildingSpec& s)
         return {{{-w, -d}, {-w + b, -d}, {-w + b, d - a}, {w - b, d - a}, {w - b, -d}, {w, -d}, {w, d}, {-w, d}}};
     case BuildingShape::Courtyard:
         return {{{-w, -d}, {w, -d}, {w, d}, {-w, d}}, {{-w + b, -d + a}, {-w + b, d - a}, {w - b, d - a}, {w - b, -d + a}}};
+    case BuildingShape::Drawn:
+        if (s.outline.size() >= 3)
+            return {outline::polygon(s.outline)};
+        break;
     }
     return {{{-w, -d}, {w, -d}, {w, d}, {-w, d}}};
 }
@@ -600,6 +639,12 @@ std::vector<std::array<double, 4>> wings(const BuildingSpec& s)
     case BuildingShape::T: return {{-w, d - a, w, d}, {-b / 2, -d, b / 2, d}};
     case BuildingShape::U: return {{-w, d - a, w, d}, {-w, -d, -w + b, d}, {w - b, -d, w, d}};
     case BuildingShape::Courtyard: return {{-w, -d, w, -d + a}, {-w, d - a, w, d}, {-w, -d, -w + b, d}, {w - b, -d, w, d}};
+    case BuildingShape::Drawn: {
+        double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+        for (const auto& p : std::vector<std::array<double, 2>>(outlines(s).front()))
+            x0 = std::min(x0, p[0]), y0 = std::min(y0, p[1]), x1 = std::max(x1, p[0]), y1 = std::max(y1, p[1]);
+        return {{x0, y0, x1, y1}};
+    }
     }
     return {{-w, -d, w, d}};
 }
@@ -625,6 +670,15 @@ BuildingSpec kept(BuildingSpec s)
     case BuildingShape::Courtyard:
         s.wingDepth = keep(s.wingDepth, least, (s.depth - open) / 2);
         s.wingWidth = keep(s.wingWidth, least, (s.width - open) / 2);
+        break;
+    case BuildingShape::Drawn:
+        if (s.outline.size() >= 3) {
+            s.outline = outline::anticlockwise(s.outline);
+            double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+            for (const auto& p : outline::polygon(s.outline))
+                x0 = std::min(x0, p[0]), y0 = std::min(y0, p[1]), x1 = std::max(x1, p[0]), y1 = std::max(y1, p[1]);
+            s.width = std::round(x1 - x0), s.depth = std::round(y1 - y0);
+        }
         break;
     }
     const int walls = wallCount(s);
@@ -714,6 +768,17 @@ BuildingSpec withShape(const BuildingSpec& from, BuildingShape shape)
     case BuildingShape::T: s.wingDepth = r(s.depth * 0.4), s.wingWidth = r(s.width * 0.35); break;
     case BuildingShape::U: s.wingDepth = r(s.depth * 0.35), s.wingWidth = r(s.width * 0.3); break;
     case BuildingShape::Courtyard: s.wingDepth = r(s.depth * 0.3), s.wingWidth = r(s.width * 0.3); break;
+    case BuildingShape::Drawn:
+        // To begin with, the shape it was (its outside), to reshape or draw over.
+        if (from.shape != BuildingShape::Drawn || s.outline.size() < 3) {
+            s.outline.clear();
+            BuildingSpec was = from;
+            if (was.shape == BuildingShape::Drawn)
+                was.shape = BuildingShape::Rectangle;
+            for (const auto& p : std::vector<std::array<double, 2>>(outlines(was).front()))
+                s.outline.push_back({p[0], p[1], 0.0});
+        }
+        break;
     }
     if (shape != from.shape)
         s.openings.clear();  // the walls are others now
@@ -962,6 +1027,12 @@ Mesh towerMarker(const BuildingSpec& s, std::size_t i)
 std::vector<std::array<double, 2>> corners(const BuildingSpec& s)
 {
     const double w = s.width / 2, d = s.depth / 2, a = s.wingDepth, b = s.wingWidth;
+    if (s.shape == BuildingShape::Drawn) {
+        std::vector<std::array<double, 2>> c;
+        for (const OutlinePoint& p : s.outline)
+            c.push_back({p.x, p.y});
+        return c;
+    }
     std::vector<std::array<double, 2>> c{{-w, -d}, {w, -d}, {w, d}, {-w, d}};
     switch (s.shape) {
     case BuildingShape::Rectangle: break;
@@ -972,6 +1043,7 @@ std::vector<std::array<double, 2>> corners(const BuildingSpec& s)
         c.push_back({-w + b, -d + a}), c.push_back({w - b, -d + a}), c.push_back({w - b, d - a}),
             c.push_back({-w + b, d - a});
         break;
+    case BuildingShape::Drawn: break;
     }
     return c;
 }
@@ -981,6 +1053,15 @@ BuildingSpec movedCorner(const BuildingSpec& from, std::size_t i, double x, doub
     BuildingSpec s = from;
     const auto r = [](double v) { return std::round(v / 10.0) * 10.0; };
     const double least = 2.5 * thicknessOf(s);
+    if (s.shape == BuildingShape::Drawn) {
+        if (i >= s.outline.size())
+            return s;
+        std::vector<OutlinePoint> o = s.outline;
+        o[i].x = r(x), o[i].y = r(y);
+        if (outline::problem(o, thicknessOf(s)))
+            return s;  // kept as it was: it'd cross itself, or be too narrow
+        return withOutline(s, o);
+    }
     if (i < 4) {  // the outside: wider or narrower, deeper or shallower (about the middle)
         s.width = std::clamp(r(2 * std::abs(x)), std::max(500.0, least), 200000.0);
         s.depth = std::clamp(r(2 * std::abs(y)), std::max(500.0, least), 200000.0);
@@ -992,6 +1073,7 @@ BuildingSpec movedCorner(const BuildingSpec& from, std::size_t i, double x, doub
         case BuildingShape::T: s.wingWidth = r(2 * std::abs(x)), s.wingDepth = r(d - y); break;
         case BuildingShape::U: s.wingWidth = r(w - std::abs(x)), s.wingDepth = r(d - y); break;
         case BuildingShape::Courtyard: s.wingWidth = r(w - std::abs(x)), s.wingDepth = r(d - std::abs(y)); break;
+        case BuildingShape::Drawn: break;
         }
     }
     return kept(s);
@@ -1005,8 +1087,11 @@ double roofTopOf(const BuildingSpec& s)
     double top = (s.height + (s.battlements ? s.parapetHeight : 0.0)) * k + std::max(150.0 * k, 2 * s.smallest);
     if (s.roof == RoofKind::Gable || s.roof == RoofKind::Hip) {
         double span = 0;
-        for (const auto& w : wings(s))
-            span = std::max(span, std::min(w[2] - w[0], w[3] - w[1]) / 2 + s.overhang);
+        if (s.shape == BuildingShape::Drawn)
+            span = outline::inradius(outlines(s).front()) + s.overhang;
+        else
+            for (const auto& w : wings(s))
+                span = std::max(span, std::min(w[2] - w[0], w[3] - w[1]) / 2 + s.overhang);
         top += span * k * std::tan(s.pitch * kPi / 180.0);
     }
     return top;
@@ -1030,6 +1115,103 @@ bool cornerUnderTower(const BuildingSpec& s, std::size_t i)
             return true;
     }
     return false;
+}
+
+BuildingSpec withOutline(const BuildingSpec& from, std::vector<OutlinePoint> o)
+{
+    BuildingSpec s = from;
+    s.shape = BuildingShape::Drawn;
+    s.outline = outline::anticlockwise(std::move(o));
+    // Each door and window to the same place on the nearest wall of the new outline.
+    const auto before = outlines(from), after = outlines(s);
+    if (!before.empty() && !after.empty()) {
+        const auto& wa = before.front();
+        const auto& wb = after.front();
+        for (BuildingOpening& op : s.openings) {
+            if (op.wall < 0 || op.wall >= int(wa.size()))
+                continue;
+            const auto a = wa[std::size_t(op.wall)], b = wa[std::size_t(op.wall + 1) % wa.size()];
+            const double l = std::hypot(b[0] - a[0], b[1] - a[1]);
+            if (l <= 0)
+                continue;
+            const P2 at{a[0] + (b[0] - a[0]) / l * op.along, a[1] + (b[1] - a[1]) / l * op.along};
+            double best = 1e300;
+            for (std::size_t i = 0; i < wb.size(); ++i) {
+                const auto p = wb[i], q = wb[(i + 1) % wb.size()];
+                const double L = std::hypot(q[0] - p[0], q[1] - p[1]);
+                if (L <= 0)
+                    continue;
+                const double t = std::clamp(((at[0] - p[0]) * (q[0] - p[0]) + (at[1] - p[1]) * (q[1] - p[1])) / L, 0.0, L);
+                const double d = std::hypot(p[0] + (q[0] - p[0]) / L * t - at[0], p[1] + (q[1] - p[1]) / L * t - at[1]);
+                if (d < best) {
+                    best = d;
+                    op.wall = int(i);
+                    op.along = t;
+                }
+            }
+        }
+    }
+    s = kept(s);
+    for (BuildingOpening& op : s.openings)
+        if (op.wall < kTowerWall)
+            op = keptIn(s, op);
+    return s;
+}
+
+int outlineWall(const BuildingSpec& s, int wall)
+{
+    if (s.shape != BuildingShape::Drawn)
+        return wall;
+    std::vector<int> from;
+    outline::polygon(s.outline, &from);
+    return wall >= 0 && wall < int(from.size()) ? from[std::size_t(wall)] : -1;
+}
+
+Mesh bendMarker(const BuildingSpec& s, std::size_t i)
+{
+    if (s.shape != BuildingShape::Drawn || i >= s.outline.size())
+        return {};
+    const double k = 1.0 / s.scale, r = postSize(s) * 0.9;
+    const auto m = outline::wallMiddle(s.outline, i);
+    std::vector<std::array<double, 2>> ring;
+    for (int j = 0; j < 16; ++j)
+        ring.push_back({r * std::cos(2 * kPi * j / 16), r * std::sin(2 * kPi * j / 16)});
+    return meshOf(prism(ring, {m[0] * k, m[1] * k, 0}, {0, 0, roofTopOf(s) + 2 * r}, {1, 0, 0}, {0, 1, 0}));
+}
+
+std::optional<std::size_t> pickedBend(const BuildingSpec& s, const std::array<double, 3>& o, const std::array<double, 3>& d,
+                                      double* height)
+{
+    if (s.shape != BuildingShape::Drawn)
+        return std::nullopt;
+    const double k = 1.0 / s.scale, r = postSize(s) * 2.0, top = roofTopOf(s) + 2 * postSize(s);
+    std::optional<std::size_t> best;
+    double bestT = 1e300;
+    const double dd = d[0] * d[0] + d[1] * d[1];
+    for (std::size_t i = 0; i < s.outline.size(); ++i) {
+        const auto m = outline::wallMiddle(s.outline, i);
+        const double cx = m[0] * k, cy = m[1] * k;
+        const double t = dd > 1e-12 ? ((cx - o[0]) * d[0] + (cy - o[1]) * d[1]) / dd : 0.0;
+        const double px = o[0] + d[0] * t, py = o[1] + d[1] * t, z = dd > 1e-12 ? o[2] + d[2] * t : top;
+        if (t < 0 || std::hypot(px - cx, py - cy) > r || z < 0 || z > top || t >= bestT)
+            continue;
+        bestT = t;
+        best = i;
+        if (height)
+            *height = std::clamp(z, 0.0, top);
+    }
+    return best;
+}
+
+BuildingSpec bent(const BuildingSpec& from, std::size_t i, double x, double y)
+{
+    if (from.shape != BuildingShape::Drawn || i >= from.outline.size())
+        return from;
+    std::vector<OutlinePoint> o = from.outline;
+    o[i].bulge = outline::bulgeThrough(o, i, {x, y});
+    if (outline::problem(o, thicknessOf(from)))
+        return from;
+    return withOutline(from, o);
 }
 
 Mesh cornerMarker(const BuildingSpec& s, std::size_t i)
@@ -1147,7 +1329,10 @@ void check(const BuildingSpec& s)
         throw std::invalid_argument("The roof's overhang must be from 0 to 3 m.");
     if (!(s.smallest >= 0.02 && s.smallest <= 2))
         throw std::invalid_argument("The smallest detail must be from 0.02 to 2 mm.");
-    if (s.shape != BuildingShape::Rectangle) {
+    if (s.shape == BuildingShape::Drawn) {
+        if (const auto bad = outline::problem(s.outline, thicknessOf(s)))
+            throw std::invalid_argument(*bad);
+    } else if (s.shape != BuildingShape::Rectangle) {
         const BuildingSpec k = kept(s);
         if (std::abs(k.wingDepth - s.wingDepth) > 0.5 || std::abs(k.wingWidth - s.wingWidth) > 0.5)
             throw std::invalid_argument("The wings don't fit: each at least 2.5 times the wall's thickness, and an open "
@@ -1689,13 +1874,18 @@ Made make(const BuildingSpec& s, bool quick)
     };
     // A face's skin mitred at its outside corners (square ones): it keeps to its side of the
     // diagonal, the next face's skin to the other, so they meet stone to stone.
-    const auto mitred = [&](MeshSolid skin, const Face& f, bool atStart, bool atEnd) {
+    // (Any angle, slice 137: on the line halving the corner, between this face's way out and the
+    // other's; `outPrev`/`outNext` none: a square corner.)
+    const auto mitred = [&](MeshSolid skin, const Face& f, bool atStart, bool atEnd, V3 outPrev = {0, 0, 0},
+                            V3 outNext = {0, 0, 0}) {
         const V3 along{f.along[0], f.along[1], f.along[2]}, out{f.out[0], f.out[1], f.out[2]};
         const V3 start{f.start[0], f.start[1], f.start[2]};
+        const bool given = dot(outPrev, outPrev) > 0.5 && dot(outNext, outNext) > 0.5;
         if (atStart)
-            skin = meshkernel::trimmed(skin, start, add(out, along));
+            skin = meshkernel::trimmed(skin, start, given ? add(out, mul(outPrev, -1.0)) : add(out, along));
         if (atEnd)
-            skin = meshkernel::trimmed(skin, add(start, mul(along, f.length)), add(out, mul(along, -1.0)));
+            skin = meshkernel::trimmed(skin, add(start, mul(along, f.length)),
+                                       given ? add(out, mul(outNext, -1.0)) : add(out, mul(along, -1.0)));
         return skin;
     };
     // How a material's faces are laid at this scale (with notes for the building's own).
@@ -1777,6 +1967,11 @@ Made make(const BuildingSpec& s, bool quick)
         for (auto& p : shells(l.recess))
             parts.push_back(std::move(p));
         layCourses(wallList, s.material == WallMaterial::Stone, ul, uh, l.jw, s.seed);
+        if (s.shape == BuildingShape::Drawn && !units.empty()) {
+            // Corners at any angle: the bricks run on past them, cut back to the walls.
+            const MeshSolid laid = meshkernel::together(units);
+            units = {meshkernel::intersected({laid, shells(0).front()})};
+        }
         break;
     }
     case WallMaterial::RoughStone:
@@ -1798,11 +1993,11 @@ Made make(const BuildingSpec& s, bool quick)
             const Face& f = wl.f;
             const std::uint32_t seed = s.seed * 7919u + std::uint32_t(wallNo++) * 104729u;
             const double q = 0.9 * l.relief, e = 1.5 * l.relief + l.recess;
-            parts.push_back(mitred(faceSkin(f, wl.convexStart ? e : 0.0, wl.convexEnd ? e : 0.0, f.height,
+            parts.push_back(mitred(faceSkin(f, wl.convexStart ? e * wl.reachStart : 0.0, wl.convexEnd ? e * wl.reachEnd : 0.0, f.height,
                                             -std::min(0.5 * T, 2 * l.relief + l.recess), l.step,
                                             quoined(stoneFace(field, ul, uh, l.jw, l.relief, l.recess, f.length, f.height, seed, 0.0),
                                                     f.length, wl.convexStart, wl.convexEnd, uh, l.jw, q, l.recess, ul)),
-                                   f, wl.convexStart, wl.convexEnd));
+                                   f, wl.convexStart, wl.convexEnd, wl.outPrev, wl.outNext));
         }
         break;
     }
@@ -2770,7 +2965,20 @@ Made make(const BuildingSpec& s, bool quick)
         const double t = std::tan(s.pitch * kPi / 180.0);
         // A roof over each wing, joined: where wings meet, their roofs cross.
         std::vector<MeshSolid> roofs;
-        for (const auto& wg : wings(s)) {
+        if (s.shape == BuildingShape::Drawn) {
+            // A drawn outline (slice 137): flat, or hipped all round, its faces meeting in hips
+            // and valleys wherever its walls turn.
+            const std::vector<P2> eaves = outline::offset(modelRings(s).front(), o);
+            if (s.roof == RoofKind::Flat)
+                roofs.push_back(meshkernel::extruded({eaves}, top, top + e));
+            else
+                roofs.push_back(outline::hipRoof(eaves, top, e, t));
+            if (s.roof == RoofKind::Gable)
+                made.notes.push_back("A drawn outline's roof is hipped all round (it has no gable ends).");
+            if (s.roofCovering == RoofCovering::Thatch)
+                made.notes.push_back("Thatch on a drawn outline isn't made yet: its roof is plain for now.");
+        }
+        for (const auto& wg : s.shape == BuildingShape::Drawn ? std::vector<std::array<double, 4>>{} : wings(s)) {
             const double cx = (wg[0] + wg[2]) / 2 * k, cy = (wg[1] + wg[3]) / 2 * k;
             const double X = (wg[2] - wg[0]) / 2 * k + o, Y = (wg[3] - wg[1]) / 2 * k + o;
             if (X <= 0 || Y <= 0)

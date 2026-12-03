@@ -20,6 +20,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 
 namespace forge::scenery {
 namespace {
@@ -79,11 +80,32 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     auto* walls = new QVBoxLayout(wallsBox);
     m_shape = new QComboBox;
     for (BuildingShape s : {BuildingShape::Rectangle, BuildingShape::L, BuildingShape::T, BuildingShape::U,
-                            BuildingShape::Courtyard})
+                            BuildingShape::Courtyard, BuildingShape::Drawn})
         m_shape->addItem(tr(building::title(s)));
     m_shape->setToolTip(tr("The building's footprint. Drag the orange posts at its corners in the view to size it "
-                           "and its wings"));
+                           "and its wings; or draw your own"));
     walls->addWidget(labelled(tr("Shape:"), m_shape));
+    // Drawing its outline (slice 137).
+    m_drawFields = new QWidget;
+    auto* drawLayout = new QVBoxLayout(m_drawFields);
+    drawLayout->setContentsMargins(0, 0, 0, 0);
+    m_drawStyle = new QComboBox;
+    m_drawStyle->addItems({tr("Corners (straight walls)"), tr("Corners and curves"), tr("Freehand")});
+    m_drawStyle->setToolTip(tr("Corners: click each corner. Corners and curves: the same, then drag the round handle "
+                               "in a wall's middle to bend it. Freehand: hold the button down and draw round"));
+    m_drawStyle->setCurrentIndex(std::clamp(preferences().value(QStringLiteral("building/drawStyle"), 0).toInt(), 0, 2));
+    drawLayout->addWidget(labelled(tr("Draw with:"), m_drawStyle));
+    m_draw = new QPushButton(tr("Draw Outline"));
+    m_draw->setCheckable(true);
+    m_draw->setToolTip(tr("Draw a new outline on the plate (it replaces this one)"));
+    drawLayout->addWidget(m_draw);
+    m_drawHelp = wrapped({});
+    drawLayout->addWidget(m_drawHelp);
+    m_removeCorner = new QPushButton(tr("Remove Corner"));
+    m_removeCorner->setToolTip(tr("Take out the corner picked in the view (Delete does too)"));
+    m_removeCorner->setEnabled(false);
+    drawLayout->addWidget(m_removeCorner);
+    walls->addWidget(m_drawFields);
     m_material = new QComboBox;
     for (WallMaterial m : {WallMaterial::Brick, WallMaterial::Stone, WallMaterial::Logs, WallMaterial::Planks,
                            WallMaterial::RoughStone, WallMaterial::Fieldstone})
@@ -93,9 +115,11 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     walls->addWidget(labelled(tr("Material:"), m_material));
     auto* wallForm = new QFormLayout;
     m_width = spin(500, 200000, 0, 100, real, tr("The building's width outside, left to right (front wall)"));
-    wallForm->addRow(tr("Width:"), m_width);
+    m_widthLabel = new QLabel(tr("Width:"));
+    wallForm->addRow(m_widthLabel, m_width);
     m_depth = spin(500, 200000, 0, 100, real, tr("The building's depth outside, front to back"));
-    wallForm->addRow(tr("Depth:"), m_depth);
+    m_depthLabel = new QLabel(tr("Depth:"));
+    wallForm->addRow(m_depthLabel, m_depth);
     m_height = spin(300, 100000, 0, 100, real, tr("The walls' height, to where the roof sits"));
     wallForm->addRow(tr("Wall height:"), m_height);
     m_thickness = spin(20, 3000, 0, 10, real, tr("How thick the walls are"));
@@ -431,6 +455,17 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
         readFields();
         showMaterial();
         emit changed();
+    });
+    connect(m_draw, &QPushButton::toggled, this, [this](bool on) {
+        showMaterial();
+        if (!m_loading)
+            emit drawRequested(on);
+    });
+    connect(m_removeCorner, &QPushButton::clicked, this, [this] { emit removeCornerRequested(); });
+    connect(m_drawStyle, &QComboBox::currentIndexChanged, this, [this](int i) {
+        preferences().setValue(QStringLiteral("building/drawStyle"), i);
+        showMaterial();
+        emit drawStyleChanged();
     });
     connect(m_shape, &QComboBox::currentIndexChanged, this, [this](int i) {
         if (m_loading)
@@ -792,8 +827,22 @@ void BuildingPanel::readFields()
     m_spec.shape = BuildingShape(m_shape->currentIndex());
     m_spec.wingDepth = m_wingDepth->value();
     m_spec.wingWidth = m_wingWidth->value();
-    m_spec.width = m_width->value();
-    m_spec.depth = m_depth->value();
+    if (m_spec.shape == BuildingShape::Drawn && m_spec.outline.size() >= 3 &&
+        (std::abs(m_width->value() - m_spec.width) > 0.5 || std::abs(m_depth->value() - m_spec.depth) > 0.5)) {
+        // A drawn outline's width or depth typed in: the outline stretched to it, about its middle.
+        double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+        for (const auto& p : std::vector<std::array<double, 2>>(building::outlines(m_spec).front()))
+            x0 = std::min(x0, p[0]), y0 = std::min(y0, p[1]), x1 = std::max(x1, p[0]), y1 = std::max(y1, p[1]);
+        const double sx = m_width->value() / std::max(1.0, x1 - x0), sy = m_depth->value() / std::max(1.0, y1 - y0);
+        const double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        std::vector<OutlinePoint> o = m_spec.outline;
+        for (OutlinePoint& p : o)
+            p.x = std::round(cx + (p.x - cx) * sx), p.y = std::round(cy + (p.y - cy) * sy);
+        m_spec = building::withOutline(m_spec, o);
+    } else if (m_spec.shape != BuildingShape::Drawn) {
+        m_spec.width = m_width->value();
+        m_spec.depth = m_depth->value();
+    }
     m_spec.height = m_height->value();
     m_spec.wallThickness = m_thickness->value();
     const WallMaterial mat = m_spec.material;
@@ -864,9 +913,38 @@ void BuildingPanel::showMaterial()
     m_thicknessLabel->setVisible(m != WallMaterial::Logs);
     m_thickness->setVisible(m != WallMaterial::Logs);
     m_roofDetails->setVisible(m_spec.roof != RoofKind::None);
-    m_wingFields->setVisible(m_spec.shape != BuildingShape::Rectangle);
+    m_wingFields->setVisible(m_spec.shape != BuildingShape::Rectangle && m_spec.shape != BuildingShape::Drawn);
+    m_drawFields->setVisible(m_spec.shape == BuildingShape::Drawn);
+    m_widthLabel->setText(m_spec.shape == BuildingShape::Drawn ? tr("Width (all of it):") : tr("Width:"));
+    m_depthLabel->setText(m_spec.shape == BuildingShape::Drawn ? tr("Depth (all of it):") : tr("Depth:"));
+    switch (m_drawStyle->currentIndex()) {
+    case kCorners:
+        m_drawHelp->setText(m_draw->isChecked()
+                                ? tr("Click each corner on the plate (they snap square and to a 100 mm grid; hold Shift "
+                                     "to place freely). Click the first corner again, or press Enter, to close it. Esc stops.")
+                                : tr("Drag the orange posts to move corners. Double-click a wall to put a corner in; pick a "
+                                     "corner and press Delete (or Remove Corner) to take it out."));
+        break;
+    case kCurves:
+        m_drawHelp->setText(m_draw->isChecked()
+                                ? tr("Click each corner on the plate (they snap square and to a 100 mm grid; hold Shift "
+                                     "to place freely). Click the first corner again, or press Enter, to close it. Then "
+                                     "drag a wall's round handle to bend it.")
+                                : tr("Drag the round handle in a wall's middle to bend it (back to the middle: straight), "
+                                     "the orange posts to move corners. Double-click a wall to put a corner in; Delete "
+                                     "takes the picked corner out."));
+        break;
+    default:
+        m_drawHelp->setText(m_draw->isChecked()
+                                ? tr("Hold the left button down and draw round the outline on the plate; let go to "
+                                     "finish (it closes itself). It's tidied into corners and straight walls.")
+                                : tr("Drag the orange posts to move corners. Double-click a wall to put a corner in; "
+                                     "Delete takes the picked corner out."));
+        break;
+    }
     switch (m_spec.shape) {
-    case BuildingShape::Rectangle: break;
+    case BuildingShape::Rectangle:
+    case BuildingShape::Drawn: break;
     case BuildingShape::L:
         m_wingDepthLabel->setText(tr("Front wing depth:"));
         m_wingWidthLabel->setText(tr("Side wing width:"));
@@ -946,6 +1024,24 @@ void BuildingPanel::showOpening()
     m_hingeRow->setVisible(bridgeable && o.drawbridge == Drawbridge::Separate);
     m_chainsRow->setVisible(bridgeable && o.drawbridge != Drawbridge::None);
     m_loading = was;
+}
+
+int BuildingPanel::drawStyle() const
+{
+    return m_drawStyle->currentIndex();
+}
+
+void BuildingPanel::setDrawing(bool on)
+{
+    m_loading = true;
+    m_draw->setChecked(on);
+    m_loading = false;
+    showMaterial();
+}
+
+void BuildingPanel::setPickedCorner(int i)
+{
+    m_removeCorner->setEnabled(i >= 0 && m_spec.shape == BuildingShape::Drawn && m_spec.outline.size() > 3);
 }
 
 }  // namespace forge::scenery

@@ -123,6 +123,19 @@ MeshSolid trimmed(const MeshSolid& solid, const Vec3& point, const Vec3& normal)
     return checked(unwrap(solid).TrimByPlane(n, offset), "Split");
 }
 
+MeshSolid extruded(const std::vector<std::vector<std::array<double, 2>>>& outlines, double z0, double z1)
+{
+    manifold::Polygons polys;
+    for (const auto& o : outlines) {
+        manifold::SimplePolygon sp;
+        for (const auto& p : o)
+            sp.push_back({p[0], p[1]});
+        polys.push_back(std::move(sp));
+    }
+    const manifold::Manifold m = manifold::Manifold::Extrude(polys, z1 - z0).Translate({0.0, 0.0, z0});
+    return checked(m, "Extruding an outline");
+}
+
 MeshSolid mirrored(const MeshSolid& solid, const Vec3& point, const Vec3& normal)
 {
     const manifold::vec3 p{point[0], point[1], point[2]};
