@@ -150,26 +150,26 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 118 | Scenery: towers in their own material; round towers in rough stone and fieldstone (Scenery 0.8.1, file format 62) | Done (0.128.0) |
 | 119 | Scenery's walls and fences (Scenery 0.9.0, file format 63) | Done (0.128.0) |
 | 120 | Scenery's more trees (willow, birch, cypress, fruit, bush, alien) and hedges (Scenery 0.10.0, file format 64) | Done (0.128.0) |
-| 121 | Scenery's arched doors and windows (round, pointed, segmental), voussoirs, arrow and cross slits (Scenery 0.11.0, file format 65) | Done (unreleased) |
-| 122 | Scenery's doors, windows and slits on towers, round and square (Scenery 0.12.0, file format 66) | Done (unreleased) |
-| 124 | Scenery's gateways (passage through, portcullis fixed or sliding) and gatehouse (Scenery 0.13.0, file format 67) | Done (unreleased) |
-| 125 | Scenery's drawbridges: fixed down or up, or hinged (filament, printed pin, snap pegs); chains (Scenery 0.14.0, file format 68) | Done (unreleased) |
-| 126 | Scenery's gateways in free-standing walls (Scenery 0.15.0, file format 69) | Done (unreleased) |
-| 127 | Scenery's hollow towers: open or drop-in floors; spiral stair, ladders or hatches (Scenery 0.16.0, file format 70) | Done (unreleased) |
-| 128 | Scenery's playsets (open backs, slide-in floors on ledges) and moving shapes in Scenery (Scenery 0.17.0, file format 71) | Done (unreleased) |
-| 129 | Scenery's windows: frame and bars, frame only, or just the opening; a see-through view (Scenery 0.18.0, file format 72) | Done (unreleased) |
-| 130 | Scenery's floors at the foot (six materials); playsets' floors round towers, towers' faces kept (Scenery 0.19.0, file format 73) | Done (unreleased) |
-| 131 | Scenery's fairy houses (stump, toadstool, snail shell, log, hill) and thatched roofs everywhere (Scenery 0.20.0, file format 74) | Done (unreleased) |
-| 132 | Scenery's storybook cottages: rectangle, L or round; fieldstone, stucco or brick; swooping, wavy, mossy or thatched roofs; chimney, turret, steps, shutters (Scenery 0.21.0, file format 75) | Done (unreleased) |
-| 133 | Scenery's moss on roofs (patches, a cover %), in place of the mossy mound; round cottages' stonework fixed (Scenery 0.22.0, file format 76) | Done (unreleased) |
-| 134 | Scenery's moss its own piece, to colour or print apart (Scenery 0.23.0) | Done (unreleased) |
-| 135 | Scenery's lids: every roof lifts off and has a lip; stumps open at the top or with a flat ring top (Scenery 0.24.0, file format 77) | Done (unreleased) |
-| 136 | More fairy houses: teapots, boots, pumpkins, acorns; leaf roofs; chimneys for any kind; ivy as its own piece (Scenery 0.25.0, file format 78) | Done (unreleased) |
-| 137 | Drawn outlines for buildings: corners, curves or freehand; reshaped by dragging corners and bend handles; hipped roofs over any shape (Scenery 0.26.0, file format 79) | Done (unreleased) |
-| 138 | Drawn plans for storybook cottages (corners, curves, freehand; reshaped by handles); their roof styles and thatched drawn buildings over any shape (Scenery 0.27.0, file format 80) | Done (unreleased) |
-| 139 | Flat fairy doors, set into the wall or standing proud; the boot\'s door in its side (Scenery 0.28.0, file format 81) | Done (unreleased) |
-| 140 | Fairy doors joined on sharply curved houses; the snail taken out of the kinds (Scenery 0.29.0) | Done (unreleased) |
-| 141 | Split to Fit shared with Scenery: its panel and planes in the shared window pieces (Scenery 0.30.0) | Done (unreleased) |
+| 121 | Scenery's arched doors and windows (round, pointed, segmental), voussoirs, arrow and cross slits (Scenery 0.11.0, file format 65) | Done (0.148.0) |
+| 122 | Scenery's doors, windows and slits on towers, round and square (Scenery 0.12.0, file format 66) | Done (0.148.0) |
+| 124 | Scenery's gateways (passage through, portcullis fixed or sliding) and gatehouse (Scenery 0.13.0, file format 67) | Done (0.148.0) |
+| 125 | Scenery's drawbridges: fixed down or up, or hinged (filament, printed pin, snap pegs); chains (Scenery 0.14.0, file format 68) | Done (0.148.0) |
+| 126 | Scenery's gateways in free-standing walls (Scenery 0.15.0, file format 69) | Done (0.148.0) |
+| 127 | Scenery's hollow towers: open or drop-in floors; spiral stair, ladders or hatches (Scenery 0.16.0, file format 70) | Done (0.148.0) |
+| 128 | Scenery's playsets (open backs, slide-in floors on ledges) and moving shapes in Scenery (Scenery 0.17.0, file format 71) | Done (0.148.0) |
+| 129 | Scenery's windows: frame and bars, frame only, or just the opening; a see-through view (Scenery 0.18.0, file format 72) | Done (0.148.0) |
+| 130 | Scenery's floors at the foot (six materials); playsets' floors round towers, towers' faces kept (Scenery 0.19.0, file format 73) | Done (0.148.0) |
+| 131 | Scenery's fairy houses (stump, toadstool, snail shell, log, hill) and thatched roofs everywhere (Scenery 0.20.0, file format 74) | Done (0.148.0) |
+| 132 | Scenery's storybook cottages: rectangle, L or round; fieldstone, stucco or brick; swooping, wavy, mossy or thatched roofs; chimney, turret, steps, shutters (Scenery 0.21.0, file format 75) | Done (0.148.0) |
+| 133 | Scenery's moss on roofs (patches, a cover %), in place of the mossy mound; round cottages' stonework fixed (Scenery 0.22.0, file format 76) | Done (0.148.0) |
+| 134 | Scenery's moss its own piece, to colour or print apart (Scenery 0.23.0) | Done (0.148.0) |
+| 135 | Scenery's lids: every roof lifts off and has a lip; stumps open at the top or with a flat ring top (Scenery 0.24.0, file format 77) | Done (0.148.0) |
+| 136 | More fairy houses: teapots, boots, pumpkins, acorns; leaf roofs; chimneys for any kind; ivy as its own piece (Scenery 0.25.0, file format 78) | Done (0.148.0) |
+| 137 | Drawn outlines for buildings: corners, curves or freehand; reshaped by dragging corners and bend handles; hipped roofs over any shape (Scenery 0.26.0, file format 79) | Done (0.148.0) |
+| 138 | Drawn plans for storybook cottages (corners, curves, freehand; reshaped by handles); their roof styles and thatched drawn buildings over any shape (Scenery 0.27.0, file format 80) | Done (0.148.0) |
+| 139 | Flat fairy doors, set into the wall or standing proud; the boot\'s door in its side (Scenery 0.28.0, file format 81) | Done (0.148.0) |
+| 140 | Fairy doors joined on sharply curved houses; the snail taken out of the kinds (Scenery 0.29.0) | Done (0.148.0) |
+| 141 | Split to Fit shared with Scenery: its panel and planes in the shared window pieces (Scenery 0.30.0) | Done (0.148.0) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 
