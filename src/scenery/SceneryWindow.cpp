@@ -880,6 +880,7 @@ void SceneryWindow::refreshScene()
                  {std::tuple{m_fairy.mesh, 0xB000000Cull, rgb(fairy::colour(spec)), 1.0f},
                   std::tuple{m_fairy.roof, 0xB000000Dull, rgb(fairy::roofColour(spec)), 1.0f},
                   std::tuple{m_fairy.moss, 0xB000000Full, rgb(fairy::mossColour), 1.0f},
+                  std::tuple{m_fairy.ivy, 0xB0000010ull, rgb(fairy::ivyColour), 1.0f},
                   std::tuple{m_fairy.marker, 0xB000000Eull, QVector3D(1.0f, 0.6f, 0.1f), 0.6f}}) {
                 if (!m || m->empty())
                     continue;
@@ -2215,11 +2216,12 @@ void SceneryWindow::updateFairyPreview()
         const fairy::Made made = fairy::make(spec, true);
         m_fairy.raw = std::make_shared<const Mesh>(made.house);
         m_fairy.mesh = shownMesh(made.house);
-        Mesh roof, moss;
+        Mesh roof, moss, ivy;
         for (const auto& [role, m] : made.pieces)
-            (role == "moss" ? moss : roof) = m;
+            (role == "moss" ? moss : role == "ivy" ? ivy : roof) = m;
         m_fairy.roof = shownMesh(roof);
         m_fairy.moss = shownMesh(moss);
+        m_fairy.ivy = shownMesh(ivy);
         m_fairyPanel->setStatus({}, false);
     } catch (const std::exception& e) {
         m_fairyPanel->setStatus(QString::fromUtf8(e.what()), true);
@@ -2253,20 +2255,20 @@ void SceneryWindow::requestFairyDetail()
     if (m_fairyDetail.valid())
         m_fairyDetail.wait();  // one at a time
     m_fairyDetail = std::async(std::launch::async, [self, spec, generation] {
-        std::shared_ptr<const Mesh> house, roof, raw, moss;
+        std::shared_ptr<const Mesh> house, roof, raw, moss, ivy;
         QString problem;
         try {
             const fairy::Made made = fairy::make(spec);
             raw = std::make_shared<const Mesh>(made.house);
             house = shownMesh(made.house);
             for (const auto& [role, m] : made.pieces)
-                (role == "moss" ? moss : roof) = shownMesh(m);
+                (role == "moss" ? moss : role == "ivy" ? ivy : roof) = shownMesh(m);
         } catch (const std::exception& e) {
             problem = QString::fromUtf8(e.what());
         }
         QMetaObject::invokeMethod(
             qApp,
-            [self, generation, house, roof, raw, moss, problem] {
+            [self, generation, house, roof, raw, moss, ivy, problem] {
                 if (!self || !self->m_fairy.active || self->m_fairy.generation != generation)
                     return;
                 if (!problem.isEmpty()) {
@@ -2276,6 +2278,7 @@ void SceneryWindow::requestFairyDetail()
                 self->m_fairy.mesh = house;
                 self->m_fairy.roof = roof;
                 self->m_fairy.moss = moss;
+                self->m_fairy.ivy = ivy;
                 self->m_fairy.raw = raw;
                 self->refreshScene();
             },

@@ -2217,6 +2217,28 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## More fairy houses (slice 136, Forge3D 0.143.0, Scenery 0.25.0)
+
+- **Kinds** `FairyKind::Teapot`, `Boot`, `Pumpkin`, `Acorn` (FairyHouse.cpp). The round ones are lathes
+  (`teapotR`, `acornR`, `pumpkinR` give a radius at a height; `pumpkinMesh` adds ribs). A boot is a leg (a lathe,
+  `bootLeg`) and a foot (`footOf`: superellipse rings lofted with `lathe::rings` from heel to a rounded toe, flat
+  under, a welt round the sole). `Bodies::at/inside` grow a case each, so doors, windows, frames and openings
+  work on them as on the rest.
+- `wallTop` is where the walls stop (a pumpkin's cut, else H); `topInner` the inside radius there, which every
+  lid's lip is set from (`ri = topInner − lipGap`).
+- **Fittings**: a teapot's spout and handle are `tube`s (a radius along a path, carried frames). A boot's laces
+  are strips crossing up the front, kept to a skin just proud of the leg (`at(proud) − at(−0.4)`), with eyelets.
+- **Lids** `Leaves` (`thatch::leafCone`, rows of pointed leaves with a midrib on a cone), `PotLid`,
+  `PumpkinTop` (the full pumpkin trimmed above the cut, plus a stalk), `AcornCap` (a scaled cup over the top).
+- **Chimney** (`chimneyAt`): stacked stones or a pipe with a hat, `FairyHouseSpec::chimneyStyle`. Any kind but a
+  snail may have one; the lid (and its lip) are cut round it by a column `chimneyClear` wide.
+- **Ivy** (`ivyOn`): vines found on the walls by level rays cast in toward the middle (triangles binned by
+  height), climbing from the ground, wandering, now and then a sprig; three-lobed leaves either side, lying on
+  the wall. Doors and windows kept clear by angle and height. Their union less the house is the "ivy" piece
+  (colour `fairy::ivyColour`).
+- **File format 78**: the new kind and roof strings; a fairy's top-level "chimney" (its style; for a non-cottage
+  its presence means on) and "ivy" (its cover).
+
 ## Lids with lips (slice 135, Forge3D 0.142.0, Scenery 0.24.0)
 
 - `FairyRoof::Flat` (a stump's lid: a rounded disc as wide as its top, rings engraved); a stump's `None` is open.

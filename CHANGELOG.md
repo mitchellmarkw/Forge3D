@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.143.0 Beta — Slice 136: opens Scenery's teapots, boots, pumpkins and acorns (2026-12-02)
+
+- Forge3D opens Scenery 0.25's fairy houses: teapots, boots, pumpkins and acorns, leaf roofs, chimneys on any kind,
+  and ivy as its own body.
+- File format 78 (fairy kinds "teapot", "boot", "pumpkin", "acorn"; roofs "leaves", "potlid", "pumpkintop",
+  "acorncap"; a fairy house's "chimney" style and "ivy" cover).
+
 ## 0.142.0 Beta — Slice 135: opens Scenery's lids (2026-12-02)
 
 - Forge3D opens Scenery 0.24's fairy houses: lids with lips, stumps open at the top or with a flat ring top.

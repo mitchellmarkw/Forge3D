@@ -14,14 +14,21 @@ namespace forge {
 // a spotted cap for a roof. Snail: a spiral shell on a snail's foot, the door in the spiral.
 // Log: a hollow log on its side. Hill: a grassy mound with a round door (a gnome's).
 // Cottage (slice 132): a storybook cottage, built: crooked walls on a plan, a swooping roof.
-enum class FairyKind { Stump, Toadstool, Snail, Log, Hill, Cottage };
+// Teapot, Boot, Pumpkin, Acorn (slice 136): a round-bellied teapot (spout, handle, its lid the
+// roof); an old boot (the door in its toe, laces up its leg); a ribbed pumpkin (its top a lid,
+// stalk and all); an acorn (its scaly cup the lid).
+enum class FairyKind { Stump, Toadstool, Snail, Log, Hill, Cottage, Teapot, Boot, Pumpkin, Acorn };
 // Its roof: none, thatch, a mushroom cap (spotted, or not), or a cone of scalloped shingles.
 // (A cottage's, slice 132: swooping shingles, the eaves curling and the ends rolling down; wavy
 // tiles over drooping eaves; a lumpy mossy mound.)
 // (Moss: no longer offered — moss is a roof's patches now, slice 133 — read as swooping shingles with moss.)
 // (Flat, slice 135: a stump's flat top, its rings of growth on it, a lid like the others. A
 // stump's None is open at the top.)
-enum class FairyRoof { None, Thatch, Cap, Shingles, Swoop, Wavy, Moss, Flat };
+// (Slice 136: big overlapping leaves; a teapot's lid with its knob; a pumpkin's own top with its
+// stalk; an acorn's scaly cup with its stalk.)
+enum class FairyRoof { None, Thatch, Cap, Shingles, Swoop, Wavy, Moss, Flat, Leaves, PotLid, PumpkinTop, AcornCap };
+// A chimney (slice 136): stacked stones, or a little pipe with a hat.
+enum class FairyChimney { Stone, Pipe };
 // A cottage's plan and walls.
 enum class FairyPlan { Rect, L, Round };
 enum class FairyWalls { Fieldstone, Stucco, Brick };
@@ -52,6 +59,10 @@ struct FairyHouseSpec {
     // Moss on the roof (slice 133): rough patches here and there, covering about `mossCover` %.
     bool moss = false;
     double mossCover = 35.0;
+    // Ivy up its walls (slice 136): its own piece, covering about `ivyCover` % of them.
+    bool ivy = false;
+    double ivyCover = 30.0;
+    FairyChimney chimneyStyle = FairyChimney::Stone;  // (`chimney`, below: any kind but a snail, slice 136)
     // A cottage's (slice 132): `diameter` its width (X), this its depth (Y); its roof's overhang.
     FairyPlan plan = FairyPlan::Rect;
     FairyWalls walls = FairyWalls::Stucco;
