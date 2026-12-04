@@ -231,3 +231,90 @@ TEST_CASE("Wall panels: towers and the inside stay whole; logs and curves can't"
     CHECK(!building::panelProblem(drawn).empty());
     CHECK(building::panelProblem(building::defaults(WallMaterial::Brick)).empty());
 }
+
+// Slice 144: terrain tiles that join.
+static double kPiApprox() { return 3.14159265358979; }
+TEST_CASE("Terrain tiles join with clips or magnets", "[scenery][terrain][join]")
+{
+    TerrainSpec s = terrain::defaults();
+    s.scale = 35;
+    s.width = 152.4 * 35;  // a 6-inch tile
+    s.depth = 152.4 * 35;
+    s.hillHeight = 300;
+    s.join = TerrainJoin::Clips;
+    s.joinSpacing = 50.8;
+    const auto spots = terrain::joinSpots(s);
+    REQUIRE(spots.size() == 12);  // three a side
+    // The front's and the back's line up (two tiles one behind the other, either way round).
+    std::vector<double> front, back;
+    for (const auto& p : spots) {
+        if (p.outY < -0.5)
+            front.push_back(p.x);
+        if (p.outY > 0.5)
+            back.push_back(p.x);
+    }
+    std::sort(front.begin(), front.end());
+    std::sort(back.begin(), back.end());
+    REQUIRE(front.size() == back.size());
+    for (std::size_t i = 0; i < front.size(); ++i)
+        CHECK(front[i] == Catch::Approx(back[i]));
+    CHECK(front[1] == Catch::Approx(0.0).margin(1e-9));  // the middle one in the middle
+
+    TerrainSpec plain = s;
+    plain.join = TerrainJoin::None;
+    const auto vol = [](const Mesh& m) { return meshkernel::volume(meshkernel::fromTriangles(m.positions, m.indices)); };
+    const double whole = vol(terrain::make(plain, true));
+    const double slotted = vol(terrain::make(s, true));
+    // Twelve half dog-bones taken out of the underside.
+    // (its round end, and its neck from the edge to where it meets the round end)
+    const double r = terrain::kClipEnd, w = terrain::kClipNeck / 2;
+    const double half = (kPiApprox() * r * r + 2 * w * (terrain::kClipReach - std::sqrt(r * r - w * w))) * terrain::kClipDepth;
+    CHECK(whole - slotted == Catch::Approx(12 * half).epsilon(0.1));
+
+    s.join = TerrainJoin::Magnets;
+    const double holed = vol(terrain::make(s, true));
+    CHECK(whole - holed == Catch::Approx(12 * kPiApprox() * 3.1 * 3.1 * 2.2).epsilon(0.1));
+
+    // Clips: whole dog-bones, a little smaller, as many as asked.
+    const Mesh c = terrain::clips(6);
+    CHECK(meshkernel::pieces(meshkernel::fromTriangles(c.positions, c.indices)).size() == 6);
+
+    // Not on a round base, a bevel, or without level edges; nor on a base too thin.
+    TerrainSpec bad = s;
+    bad.base = TerrainBase::Round;
+    CHECK_THROWS(terrain::check(bad));
+    bad = s;
+    bad.levelEdges = false;
+    CHECK_THROWS(terrain::check(bad));
+    bad = s;
+    bad.join = TerrainJoin::Clips;
+    bad.baseThickness = 2.5;
+    CHECK_THROWS(terrain::check(bad));
+}
+
+#include "forge/core/FileFormat.h"
+
+#include <filesystem>
+
+TEST_CASE("A joining tile's settings are saved", "[scenery][terrain][join]")
+{
+    Document doc;
+    CommandStack stack(doc);
+    TerrainSpec s = terrain::defaults();
+    s.width = s.depth = 101.6 * s.scale;
+    s.join = TerrainJoin::Magnets;
+    s.joinSpacing = 25.4;
+    s.magnetDiameter = 8;
+    s.magnetDepth = 1.5;
+    terrain::add(stack, doc, s, "Tile", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_tile_join.f3d";
+    file::save(doc, path, "test");
+    const auto bodies = file::load(path);
+    std::filesystem::remove(path);
+    REQUIRE(bodies.size() == 1);
+    REQUIRE(bodies[0].terrain);
+    CHECK(bodies[0].terrain->join == TerrainJoin::Magnets);
+    CHECK(bodies[0].terrain->joinSpacing == 25.4);
+    CHECK(bodies[0].terrain->magnetDiameter == 8);
+    CHECK(bodies[0].terrain->magnetDepth == 1.5);
+}

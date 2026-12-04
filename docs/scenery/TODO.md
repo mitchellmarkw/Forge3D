@@ -7,7 +7,7 @@ section; move an item to the roadmap when it's picked up.
 
 1. Split to Fit cuts placed smartly: buildings between openings, terrain on an even grid (S31).
 2. Buildings printed as flat wall panels that glue together (S32).
-3. Terrain tiles that join (matching edges and pegs).
+3. Terrain tiles that join (matching edges and pegs) (S33).
 4. Figure and diorama bases with ground textures.
 5. Rivers and water, trenches and shell craters, ground textures (grass, gravel, cobbles, mud).
 6. Castle parts: curtain walls joined between towers, a keep, buttresses, wall walks and stairs,

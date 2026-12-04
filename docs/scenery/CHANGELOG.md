@@ -1,5 +1,20 @@
 # Forge3D Scenery changelog
 
+## 0.33.0 Beta — Terrain tiles that join (2026-12-04)
+
+- **Tiles** in the terrain designer:
+  - **Tile size**: 4, 6, 8, 10 or 12 inch squares on the plate (or your own size), the width and depth set to
+    match at the model scale.
+  - **Join**: **Dog-bone clips** (a slot under each edge, half in each tile; **Make Clips** adds a shape of
+    clips to print, pressed into the slot under two tiles where they meet) or **Magnet holes underneath** (your
+    magnets' size: to hold tiles to a steel sheet).
+  - **Join every** (50.8 mm, 2 inches, to start): the joins are spaced along each edge about its middle, so two
+    edges the same length (or whole numbers of the spacing, like 6 and 12 inch tiles) line up whichever way
+    round.
+  - Joining needs a rectangle base with plain edges and level edges (so the ground meets from tile to tile):
+    choosing a join sets them, and makes the base thick enough for the slots (3 mm) or the magnets.
+- Saved in file format 82 (Forge3D 0.151 or later opens it).
+
 ## 0.32.0 Beta — Wall Panels (2026-12-04)
 
 - **Wall Panels** (on the ribbon under Split to Fit, and Edit > Wall Panels): the building picked (or its roof)

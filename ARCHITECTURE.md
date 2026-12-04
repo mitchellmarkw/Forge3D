@@ -2217,6 +2217,19 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Terrain tiles that join (slice 144, Forge3D 0.151.0, Scenery 0.33.0, file format 82)
+
+- `TerrainSpec::join` (None, Clips, Magnets), `joinSpacing`, `magnetDiameter`/`magnetDepth` (model mm). `check`
+  needs a rectangle, plain edge, level edges, a base ≥ slot depth + 1 mm.
+- `terrain::joinSpots`: per edge, n = ⌊length / spacing⌋ (at least 1) joins `spacing` apart about its middle,
+  with the edge's way out: equal edges (and whole multiples of the spacing) line up either way round.
+- `make`: after the ground and rim, subtracts a dog-bone (two r 3 mm ends 4.5 mm either side of the join, a 3 mm
+  neck, 2 mm deep from Z = −1) centred on the edge, or a magnet hole (+0.1 mm radius, +0.2 mm deep) its radius
+  + 1.5 mm in from the edge, turned to the edge.
+- `terrain::clips(n)`: whole dog-bones 0.15 mm smaller all round, 0.25 mm shallower than the slot, in rows.
+  Scenery's terrain panel has Tile size (inch squares × scale), Join, Join every, the magnets' size and Make
+  Clips (a "Tile clips" shape beside the plate).
+
 ## Wall panels (slice 143, Forge3D 0.150.0, Scenery 0.32.0)
 
 - `building::panels(spec, walls)` (BuildingPanels.h): for each outline side (`outlines`, × 1/scale: the outside
