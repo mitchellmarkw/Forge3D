@@ -13,6 +13,9 @@ namespace forge {
 enum class TerrainBase { Rectangle, Round };  // Round: a circle or an oval
 enum class TerrainEdge { Plain, Bevelled };
 enum class TerrainFeatureKind { Crater, Crag, Path };
+// How tiles join (slice 144): none; dog-bone clips (a slot under each edge, half on each tile, a clip
+// printed apart pressed into both); magnet holes underneath (to hold to a steel sheet).
+enum class TerrainJoin { None, Clips, Magnets };
 
 // Something on the ground, at (x, y) from the base's middle (real mm). A path runs from
 // there to (x2, y2).
@@ -39,6 +42,13 @@ struct TerrainSpec {
     double roughness = 0.4;
     bool levelEdges = true;  // the ground meets the edge at the base's height (pieces line up)
     std::vector<TerrainFeature> features;
+    // Joining tiles (slice 144; a rectangle with plain edges): `joinSpacing` (model mm) apart along
+    // each edge about its middle, so edges the same length (or whole numbers of the spacing) line
+    // up whichever way round. Magnets' holes: `magnetDiameter` across,
+    // `magnetDepth` deep (model mm, a magnet's own size: the hole's a little bigger).
+    TerrainJoin join = TerrainJoin::None;
+    double joinSpacing = 50.8;
+    double magnetDiameter = 6.0, magnetDepth = 2.0;
     std::uint32_t seed = 1;
     double smallest = 0.4;  // model mm
     std::array<double, 3> offset{0.0, 0.0, 0.0};  // as BuildingSpec::offset

@@ -40,6 +40,7 @@ signals:
     void selectionChanged(int index);
     void applyRequested();
     void cancelRequested();
+    void makeClipsRequested(int count);  // slice 144
 
 private:
     TerrainSpec m_spec;
@@ -59,6 +60,18 @@ private:
     QSlider* m_rough = nullptr;
     QSpinBox* m_roughBox = nullptr;
     QCheckBox* m_levelEdges = nullptr;
+    // Tiles (slice 144).
+    QComboBox* m_tileSize = nullptr;
+    QComboBox* m_join = nullptr;
+    QWidget* m_joinDetails = nullptr;
+    QDoubleSpinBox* m_joinSpacing = nullptr;
+    QLabel* m_magnetDiameterLabel = nullptr;
+    QDoubleSpinBox* m_magnetDiameter = nullptr;
+    QLabel* m_magnetDepthLabel = nullptr;
+    QDoubleSpinBox* m_magnetDepth = nullptr;
+    QWidget* m_clipRow = nullptr;
+    QSpinBox* m_clipCount = nullptr;
+    void showTileSize();
     QSpinBox* m_seed = nullptr;
     QPushButton* m_addCrater = nullptr;
     QPushButton* m_addCrag = nullptr;

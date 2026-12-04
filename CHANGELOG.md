@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.151.0 Beta — Slice 144: opens Scenery's joining tiles (2026-12-04)
+
+- Forge3D opens Scenery 0.33's terrain tiles with clip slots or magnet holes.
+- File format 82 (terrain's "join", "joinSpacing", "magnet").
+
 ## 0.150.0 Beta — Slice 143: (Scenery's wall panels) (2026-12-04)
 
 - No change to Forge3D itself beyond the version (Scenery 0.32 takes buildings apart into flat wall panels; the

@@ -37,6 +37,19 @@ std::optional<std::size_t> pickedFeature(const TerrainSpec& s, double x, double 
 // Replaces the scattered features with new ones: craters, crags and paths, at random.
 void scatter(TerrainSpec& s, int craters, int crags, int paths, std::uint32_t seed);
 
+// Joining tiles (slice 144). Where the clips' slots or the magnets' holes go (model mm, the
+// base's middle at 0, 0), with the way out of the edge each is on.
+struct JoinSpot {
+    double x = 0.0, y = 0.0;
+    double outX = 0.0, outY = 0.0;
+};
+std::vector<JoinSpot> joinSpots(const TerrainSpec& s);
+// The dog-bone clip's size (model mm): its round ends' radius and their middles' distance from
+// the join, its neck's width, and how deep its slot is (the clip a little smaller all round).
+inline constexpr double kClipEnd = 3.0, kClipReach = 4.5, kClipNeck = 3.0, kClipDepth = 2.0, kClipGap = 0.15;
+// `count` clips, side by side in rows, flat on Z = 0 (model mm).
+Mesh clips(int count);
+
 // In model mm: the base's middle at X = Y = 0, its underside on Z = 0. `quick`: coarser.
 Mesh make(const TerrainSpec& s, bool quick = false);
 // A see-through column round a feature, to show it's picked (model mm).

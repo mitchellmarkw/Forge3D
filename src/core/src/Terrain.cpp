@@ -213,6 +213,24 @@ void check(const TerrainSpec& s)
         throw std::invalid_argument("Roughness must be from 0 to 100%.");
     if (!(s.smallest >= 0.02 && s.smallest <= 2))
         throw std::invalid_argument("The smallest detail must be from 0.02 to 2 mm.");
+    if (s.join != TerrainJoin::None) {
+        if (s.base != TerrainBase::Rectangle || s.edge != TerrainEdge::Plain)
+            throw std::invalid_argument("Tiles that join need a rectangle base with plain edges.");
+        if (!s.levelEdges)
+            throw std::invalid_argument("Tiles that join need level edges, so the ground meets from one to the next.");
+        if (!(s.joinSpacing >= 20 && s.joinSpacing <= 500))
+            throw std::invalid_argument("The joins must be from 20 to 500 mm apart.");
+        if (std::min(s.width, s.depth) * k < s.joinSpacing)
+            throw std::invalid_argument("The tile is smaller than the joins' spacing: make it bigger, or the spacing smaller.");
+        if (s.join == TerrainJoin::Clips && s.baseThickness < kClipDepth + 1.0)
+            throw std::invalid_argument("The base must be at least 3 mm thick for the clips' slots.");
+        if (s.join == TerrainJoin::Magnets) {
+            if (!(s.magnetDiameter >= 2 && s.magnetDiameter <= 20 && s.magnetDepth >= 0.5 && s.magnetDepth <= 10))
+                throw std::invalid_argument("Magnets must be 2 to 20 mm across and 0.5 to 10 mm thick.");
+            if (s.baseThickness < s.magnetDepth + 1.0)
+                throw std::invalid_argument("The base must be at least 1 mm thicker than the magnets.");
+        }
+    }
     if (s.features.size() > 200)
         throw std::invalid_argument("A terrain piece can have at most 200 craters, crags and paths.");
     for (const TerrainFeature& f : s.features)
@@ -343,6 +361,68 @@ void scatter(TerrainSpec& s, int craters, int crags, int paths, std::uint32_t se
         add(TerrainFeatureKind::Path);
 }
 
+std::vector<JoinSpot> joinSpots(const TerrainSpec& s)
+{
+    std::vector<JoinSpot> out;
+    if (s.join == TerrainJoin::None || s.base != TerrainBase::Rectangle)
+        return out;
+    const double k = 1.0 / s.scale;
+    const double a = s.width * k / 2, b = s.depth * k / 2, step = s.joinSpacing;
+    // Along an edge from (x0, y0) by (ux, uy), out of it (ox, oy): as many joins as whole
+    // stretches fit, `step` apart about its middle (so two edges the same length line up either
+    // way round, and on sides that are whole numbers of stretches, each in a stretch's middle).
+    const auto edge = [&](double x0, double y0, double ux, double uy, double length, double ox, double oy) {
+        const int n = std::max(1, int(std::floor(length / step + 1e-6)));
+        for (int i = 0; i < n; ++i) {
+            const double t = length / 2 + (i - (n - 1) / 2.0) * step;
+            out.push_back({x0 + ux * t, y0 + uy * t, ox, oy});
+        }
+    };
+    edge(-a, -b, 1, 0, 2 * a, 0, -1);  // front, from the left
+    edge(a, -b, 0, 1, 2 * b, 1, 0);    // right, from the front
+    edge(a, b, -1, 0, 2 * a, 0, 1);    // back, from the right
+    edge(-a, b, 0, -1, 2 * b, -1, 0);  // left, from the back
+    return out;
+}
+
+namespace {
+std::vector<std::array<double, 2>> circle(double cx, double cy, double r, int n = 32)
+{
+    std::vector<std::array<double, 2>> ring;
+    for (int i = 0; i < n; ++i)
+        ring.push_back({cx + r * std::cos(i * 2 * kPi / n), cy + r * std::sin(i * 2 * kPi / n)});
+    return ring;
+}
+std::vector<std::array<double, 2>> rect(double x0, double y0, double x1, double y1)
+{
+    return {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}};
+}
+// A dog-bone, its middle at 0, 0, along X: whole (a clip), grown by `grow`.
+MeshSolid dogBone(double grow, double z0, double z1)
+{
+    const double r = kClipEnd + grow, w = kClipNeck / 2 + grow;
+    return meshkernel::merged({meshkernel::extruded({circle(-kClipReach, 0, r)}, z0, z1),
+                               meshkernel::extruded({circle(kClipReach, 0, r)}, z0, z1),
+                               meshkernel::extruded({rect(-kClipReach, -w, kClipReach, w)}, z0, z1)});
+}
+}  // namespace
+
+Mesh clips(int count)
+{
+    count = std::clamp(count, 1, 100);
+    const double len = 2 * (kClipReach + kClipEnd) - 2 * kClipGap, wide = 2 * (kClipEnd - kClipGap);
+    const MeshSolid one = dogBone(-kClipGap, 0.0, kClipDepth - 0.25);
+    std::vector<MeshSolid> all;
+    const int perRow = std::max(1, int(std::ceil(std::sqrt(double(count)))));
+    for (int i = 0; i < count; ++i) {
+        const double x = (i % perRow) * (len + 3.0), y = (i / perRow) * (wide + 3.0);
+        all.push_back(meshkernel::transformed(one, Transform::translation({x, y, 0})));
+    }
+    Mesh m;
+    meshkernel::triangles(meshkernel::together(all), m.positions, m.indices);
+    return m;
+}
+
 Mesh make(const TerrainSpec& s, bool quick)
 {
     check(s);
@@ -416,8 +496,29 @@ Mesh make(const TerrainSpec& s, bool quick)
     const Mesh inner = prism(outlinePoints(s, bevel + rim), -1.0, s.baseThickness + 1.0);
     const MeshSolid ring = meshkernel::subtracted(meshkernel::fromTriangles(outer.positions, outer.indices),
                                                   {meshkernel::fromTriangles(inner.positions, inner.indices)});
+    MeshSolid made = meshkernel::merged({ring, ground});
+    // Tiles' joins (slice 144): slots for the clips, holes for the magnets, from underneath.
+    if (const auto spots = joinSpots(s); !spots.empty()) {
+        std::vector<MeshSolid> cuts;
+        for (const JoinSpot& p : spots) {
+            MeshSolid c;
+            double inward = 0.0;
+            if (s.join == TerrainJoin::Clips) {
+                c = dogBone(0.0, -1.0, kClipDepth);  // its middle on the edge: half in this tile
+            } else {
+                const double r = s.magnetDiameter / 2 + 0.1;
+                c = meshkernel::extruded({circle(0, 0, r)}, -1.0, s.magnetDepth + 0.2);
+                inward = r + 1.5;
+            }
+            // Along X → out of the edge.
+            const double ang = std::atan2(p.outY, p.outX) * 180.0 / kPi;
+            cuts.push_back(meshkernel::transformed(
+                c, Transform::translation({p.x - p.outX * inward, p.y - p.outY * inward, 0}) * Transform::rotationXYZ(0, 0, ang)));
+        }
+        made = meshkernel::subtracted(made, cuts);
+    }
     Mesh m;
-    meshkernel::triangles(meshkernel::merged({ring, ground}), m.positions, m.indices);
+    meshkernel::triangles(made, m.positions, m.indices);
     if (m.indices.empty())
         throw std::invalid_argument("The terrain came out empty.");
     return m;

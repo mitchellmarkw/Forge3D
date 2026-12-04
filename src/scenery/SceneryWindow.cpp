@@ -13,6 +13,8 @@
 #include "Theme.h"
 #include "Viewport.h"
 #include "forge/core/Commands.h"
+#include "forge/core/Hinge.h"
+#include "forge/core/Terrain.h"
 #include "forge/core/Picking.h"
 #include "forge/core/Export.h"
 #include "forge/core/MeshKernel.h"
@@ -358,6 +360,28 @@ SceneryWindow::SceneryWindow()
     connect(m_terrainPanel, &TerrainPanel::selectionChanged, this, [this] { updateTerrainPreview(false); });
     connect(m_terrainPanel, &TerrainPanel::applyRequested, this, [this] { applyTerrain(); });
     connect(m_terrainPanel, &TerrainPanel::cancelRequested, this, [this] { endTerrain(); });
+    // Clips for tiles (slice 144): a shape of its own, beside the plate's front.
+    connect(m_terrainPanel, &TerrainPanel::makeClipsRequested, this, [this](int count) {
+        try {
+            Mesh m = terrain::clips(count);
+            const double y = -m_viewport->plateSize().height() / 2.0 + 5.0;
+            for (std::size_t j = 0; j + 2 < m.positions.size(); j += 3) {
+                m.positions[j] += float(m_viewport->plateSize().width() / 2.0 + 10.0);
+                m.positions[j + 1] += float(y);
+            }
+            Body b = hinge::pieceBody(m, m_doc.uniqueName("Tile clips"));
+            b.id = m_doc.allocateId();
+            b.colour = 0x9A9A9A;
+            m_stack.execute(std::make_unique<AddBodyCommand>(std::move(b)));
+            statusBar()->showMessage((count == 1 ? tr("A clip added, beside the plate")
+                                                 : tr("%1 clips added, beside the plate").arg(count)) +
+                                         tr(": press one into the slot under two tiles' edges where they meet."),
+                                     15000);
+            refreshScene();
+        } catch (const std::exception& e) {
+            QMessageBox::warning(this, tr("Make Clips"), QString::fromUtf8(e.what()));
+        }
+    });
 
     // The wall and fence designer's panel, in the same place.
     m_boundaryDock = new QDockWidget(tr("Wall or Fence"), this);

@@ -110,6 +110,70 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     base->addLayout(bevelForm);
     layout->addWidget(baseBox);
 
+    // Tiles that join (slice 144).
+    auto* tileBox = new QGroupBox(tr("Tiles"));
+    auto* tile = new QVBoxLayout(tileBox);
+    m_tileSize = new QComboBox;
+    m_tileSize->addItem(tr("Your own size"), 0.0);
+    for (int inches : {4, 6, 8, 10, 12})
+        m_tileSize->addItem(tr("%1 inch square (%2 mm)").arg(inches).arg(inches * 25.4, 0, 'f', 1), inches * 25.4);
+    m_tileSize->setToolTip(tr("A square tile this size on the plate (its width and depth set to match at the model "
+                              "scale)"));
+    tile->addLayout(labelled(tr("Tile size:"), m_tileSize));
+    m_join = new QComboBox;
+    m_join->addItem(tr("Not joined"));
+    m_join->addItem(tr("Dog-bone clips (slots under the edges)"));
+    m_join->addItem(tr("Magnet holes underneath"));
+    m_join->setToolTip(tr("How tiles hold together: a slot under each edge, half in each tile, for a clip printed "
+                          "apart; or holes underneath for magnets, to hold them to a steel sheet"));
+    tile->addLayout(labelled(tr("Join:"), m_join));
+    m_joinDetails = new QWidget;
+    auto* joinForm = new QFormLayout(m_joinDetails);
+    joinForm->setContentsMargins(0, 0, 0, 0);
+    m_joinSpacing = spin(20, 500, 1, 2.54, tr(" mm"),
+                         tr("How far apart along each edge (on the model), about its middle: tiles whose sides are "
+                            "whole numbers of this line up whichever way round"));
+    joinForm->addRow(tr("Join every:"), m_joinSpacing);
+    m_magnetDiameter = spin(2, 20, 1, 0.5, tr(" mm"), tr("Your magnets' diameter (the holes are a little bigger)"));
+    m_magnetDiameterLabel = new QLabel(tr("Magnet across:"));
+    joinForm->addRow(m_magnetDiameterLabel, m_magnetDiameter);
+    m_magnetDepth = spin(0.5, 10, 1, 0.5, tr(" mm"), tr("Your magnets' thickness (the holes are a little deeper)"));
+    m_magnetDepthLabel = new QLabel(tr("Magnet thick:"));
+    joinForm->addRow(m_magnetDepthLabel, m_magnetDepth);
+    tile->addWidget(m_joinDetails);
+    m_clipRow = new QWidget;
+    auto* clipRow = new QHBoxLayout(m_clipRow);
+    clipRow->setContentsMargins(0, 0, 0, 0);
+    auto* makeClips = new QPushButton(tr("Make Clips"));
+    makeClips->setToolTip(tr("Add a shape of dog-bone clips to print: one for each join between two tiles"));
+    m_clipCount = new QSpinBox;
+    m_clipCount->setRange(1, 100);
+    m_clipCount->setValue(12);
+    m_clipCount->setKeyboardTracking(false);
+    m_clipCount->setToolTip(tr("How many clips"));
+    clipRow->addWidget(makeClips);
+    clipRow->addWidget(new QLabel(tr("How many:")));
+    clipRow->addWidget(m_clipCount);
+    tile->addWidget(m_clipRow);
+    tile->addWidget(wrapped(tr("Tiles that join need a rectangle base with plain edges, level at the edges.")));
+    layout->addWidget(tileBox);
+    connect(makeClips, &QPushButton::clicked, this, [this] { emit makeClipsRequested(m_clipCount->value()); });
+    connect(m_tileSize, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (m_loading)
+            return;
+        const double mm = m_tileSize->itemData(i).toDouble();
+        if (mm <= 0)
+            return;
+        m_loading = true;
+        m_width->setValue(mm * m_spec.scale);
+        m_depth->setValue(mm * m_spec.scale);
+        m_base->setCurrentIndex(int(TerrainBase::Rectangle));
+        m_loading = false;
+        readFields();
+        showFields();
+        emit changed();
+    });
+
     // The ground.
     auto* groundBox = new QGroupBox(tr("Ground"));
     auto* ground = new QVBoxLayout(groundBox);
@@ -225,11 +289,12 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
         showFields();
         emit changed();
     };
-    for (QDoubleSpinBox* b : {m_width, m_depth, m_thickness, m_bevel, m_hillHeight, m_hillSize, m_smallest})
+    for (QDoubleSpinBox* b : {m_width, m_depth, m_thickness, m_bevel, m_hillHeight, m_hillSize, m_smallest, m_joinSpacing,
+                              m_magnetDiameter, m_magnetDepth})
         connect(b, &QDoubleSpinBox::valueChanged, this, changedHere);
     for (QSpinBox* b : {m_roughBox, m_seed})
         connect(b, &QSpinBox::valueChanged, this, changedHere);
-    for (QComboBox* c : {m_base, m_edge})
+    for (QComboBox* c : {m_base, m_edge, m_join})
         connect(c, &QComboBox::currentIndexChanged, this, changedHere);
     connect(m_levelEdges, &QCheckBox::toggled, this, changedHere);
     connect(m_rough, &QSlider::valueChanged, this, [this](int v) {
@@ -391,6 +456,10 @@ void TerrainPanel::load()
     m_rough->setValue(int(std::lround(m_spec.roughness * 100)));
     m_roughBox->setValue(int(std::lround(m_spec.roughness * 100)));
     m_levelEdges->setChecked(m_spec.levelEdges);
+    m_join->setCurrentIndex(int(m_spec.join));
+    m_joinSpacing->setValue(m_spec.joinSpacing);
+    m_magnetDiameter->setValue(m_spec.magnetDiameter);
+    m_magnetDepth->setValue(m_spec.magnetDepth);
     m_seed->setValue(int(m_spec.seed));
     m_smallest->setValue(m_spec.smallest);
     m_loading = false;
@@ -410,6 +479,26 @@ void TerrainPanel::readFields()
     m_spec.hillSize = m_hillSize->value();
     m_spec.roughness = m_roughBox->value() / 100.0;
     m_spec.levelEdges = m_levelEdges->isChecked();
+    m_spec.join = TerrainJoin(m_join->currentIndex());
+    m_spec.joinSpacing = m_joinSpacing->value();
+    m_spec.magnetDiameter = m_magnetDiameter->value();
+    m_spec.magnetDepth = m_magnetDepth->value();
+    if (m_spec.join != TerrainJoin::None) {
+        // What joining needs: a rectangle, plain edges, level at the edges, a base thick enough.
+        m_spec.base = TerrainBase::Rectangle;
+        m_spec.edge = TerrainEdge::Plain;
+        m_spec.levelEdges = true;
+        m_spec.baseThickness = std::max(m_spec.baseThickness, m_spec.join == TerrainJoin::Clips
+                                                                  ? terrain::kClipDepth + 1.0
+                                                                  : m_spec.magnetDepth + 1.0);
+        const bool was = m_loading;
+        m_loading = true;
+        m_base->setCurrentIndex(int(m_spec.base));
+        m_edge->setCurrentIndex(int(m_spec.edge));
+        m_levelEdges->setChecked(true);
+        m_thickness->setValue(m_spec.baseThickness);
+        m_loading = was;
+    }
     m_spec.seed = std::uint32_t(m_seed->value());
     m_spec.smallest = m_smallest->value();
     preferences().setValue(QStringLiteral("building/smallest"), m_spec.smallest);
@@ -420,12 +509,33 @@ void TerrainPanel::showFields()
     const bool bevelled = m_spec.edge == TerrainEdge::Bevelled;
     m_bevelLabel->setVisible(bevelled);
     m_bevel->setVisible(bevelled);
+    const bool joined = m_spec.join != TerrainJoin::None, magnets = m_spec.join == TerrainJoin::Magnets;
+    m_joinDetails->setVisible(joined);
+    for (QWidget* w : {static_cast<QWidget*>(m_magnetDiameterLabel), static_cast<QWidget*>(m_magnetDiameter),
+                       static_cast<QWidget*>(m_magnetDepthLabel), static_cast<QWidget*>(m_magnetDepth)})
+        w->setVisible(magnets);
+    m_clipRow->setVisible(m_spec.join == TerrainJoin::Clips);
+    showTileSize();
     const double k = 1.0 / m_spec.scale;
     m_size->setText(tr("On the plate: %1 x %2 mm, hills up to %3 mm above the base, at 1:%4")
                         .arg(m_spec.width * k, 0, 'f', 1)
                         .arg(m_spec.depth * k, 0, 'f', 1)
                         .arg(m_spec.hillHeight * k, 0, 'f', 1)
                         .arg(m_spec.scale));
+}
+
+// The tile size that matches its width and depth, or "your own".
+void TerrainPanel::showTileSize()
+{
+    int match = 0;
+    if (m_spec.base == TerrainBase::Rectangle)
+        for (int i = 1; i < m_tileSize->count(); ++i) {
+            const double mm = m_tileSize->itemData(i).toDouble() * m_spec.scale;
+            if (std::abs(m_spec.width - mm) < 1.0 && std::abs(m_spec.depth - mm) < 1.0)
+                match = i;
+        }
+    const QSignalBlocker block(m_tileSize);
+    m_tileSize->setCurrentIndex(match);
 }
 
 void TerrainPanel::fillFeatures()

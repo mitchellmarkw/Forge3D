@@ -444,6 +444,9 @@ json bodyToJson(const Body& b)
                             {"hillSize", t.hillSize},
                             {"roughness", t.roughness},
                             {"levelEdges", t.levelEdges},
+                            {"join", t.join == TerrainJoin::Clips ? "clips" : t.join == TerrainJoin::Magnets ? "magnets" : "none"},
+                            {"joinSpacing", t.joinSpacing},
+                            {"magnet", {t.magnetDiameter, t.magnetDepth}},
                             {"features", features},
                             {"seed", t.seed},
                             {"smallest", t.smallest},
@@ -1100,6 +1103,15 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             t.hillSize = tj->value("hillSize", t.hillSize);
             t.roughness = tj->value("roughness", t.roughness);
             t.levelEdges = tj->value("levelEdges", t.levelEdges);
+            {
+                const std::string join = tj->value("join", std::string("none"));
+                t.join = join == "clips" ? TerrainJoin::Clips : join == "magnets" ? TerrainJoin::Magnets : TerrainJoin::None;
+                t.joinSpacing = tj->value("joinSpacing", t.joinSpacing);
+                if (const auto m = tj->find("magnet"); m != tj->end() && m->is_array() && m->size() == 2) {
+                    t.magnetDiameter = (*m)[0].get<double>();
+                    t.magnetDepth = (*m)[1].get<double>();
+                }
+            }
             if (const auto fs = tj->find("features"); fs != tj->end() && fs->is_array())
                 for (const json& fj : *fs) {
                     TerrainFeature f;
