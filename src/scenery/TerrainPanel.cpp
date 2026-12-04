@@ -81,8 +81,9 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     bold.setBold(true);
     m_title->setFont(bold);
     layout->addWidget(m_title);
-    layout->addWidget(wrapped(tr("Ground sizes are real-world (millimetres), made at the model scale; the base's are "
-                                 "the model's own.")));
+    layout->addWidget(wrapped(tr("Width, depth and the ground's sizes are real-world (millimetres), made at the model "
+                                 "scale; or set its size as printed (Printed width and depth). The base's thickness "
+                                 "and bevel are as printed.")));
     const QString real = tr(" mm");
 
     // The base.
@@ -130,6 +131,24 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     baseForm->addRow(tr("Width:"), m_width);
     m_depth = spin(100, 1000000, 0, 500, real, tr("Its depth, front to back (real-world)"));
     baseForm->addRow(tr("Depth:"), m_depth);
+    // Its size as printed (slice 146): the same, on the plate.
+    m_printWidth = spin(2, 1000, 1, 1, tr(" mm"), tr("Its width as printed, on the plate (sets the real-world width)"));
+    baseForm->addRow(tr("Printed width:"), m_printWidth);
+    m_printDepth = spin(2, 1000, 1, 1, tr(" mm"), tr("Its depth as printed, on the plate (sets the real-world depth)"));
+    baseForm->addRow(tr("Printed depth:"), m_printDepth);
+    const auto printed = [this] {
+        if (m_loading)
+            return;
+        m_loading = true;
+        m_width->setValue(m_printWidth->value() * m_spec.scale);
+        m_depth->setValue(m_printDepth->value() * m_spec.scale);
+        m_loading = false;
+        readFields();
+        showFields();
+        emit changed();
+    };
+    connect(m_printWidth, &QDoubleSpinBox::valueChanged, this, printed);
+    connect(m_printDepth, &QDoubleSpinBox::valueChanged, this, printed);
     m_thickness = spin(0.5, 50, 1, 0.5, tr(" mm"), tr("How thick the flat slab under the ground is, on the model"));
     baseForm->addRow(tr("Base thickness:"), m_thickness);
     base->addLayout(baseForm);
@@ -195,7 +214,8 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     clipRow->addWidget(new QLabel(tr("How many:")));
     clipRow->addWidget(m_clipCount);
     tile->addWidget(m_clipRow);
-    tile->addWidget(wrapped(tr("Tiles that join need a rectangle base with plain edges, level at the edges.")));
+    tile->addWidget(wrapped(tr("Tiles and bases that join need straight, plain sides (a rectangle or a hexagon), level "
+                               "at the edges.")));
     layout->addWidget(tileBox);
     connect(makeClips, &QPushButton::clicked, this, [this] { emit makeClipsRequested(m_clipCount->value()); });
     connect(m_tileSize, &QComboBox::currentIndexChanged, this, [this](int i) {
@@ -552,8 +572,10 @@ void TerrainPanel::readFields()
     m_spec.magnetDiameter = m_magnetDiameter->value();
     m_spec.magnetDepth = m_magnetDepth->value();
     if (m_spec.join != TerrainJoin::None) {
-        // What joining needs: a rectangle, plain edges, level at the edges, a base thick enough.
-        m_spec.base = TerrainBase::Rectangle;
+        // What joining needs: straight sides (a round base becomes a rectangle), plain edges,
+        // level at the edges, a base thick enough.
+        if (m_spec.base == TerrainBase::Round)
+            m_spec.base = TerrainBase::Rectangle;
         m_spec.edge = TerrainEdge::Plain;
         m_spec.levelEdges = true;
         m_spec.baseThickness = std::max(m_spec.baseThickness, m_spec.join == TerrainJoin::Clips
@@ -574,6 +596,11 @@ void TerrainPanel::readFields()
 
 void TerrainPanel::showFields()
 {
+    {
+        const QSignalBlocker a(m_printWidth), b(m_printDepth);
+        m_printWidth->setValue(m_spec.width / m_spec.scale);
+        m_printDepth->setValue(m_spec.depth / m_spec.scale);
+    }
     const bool bevelled = m_spec.edge == TerrainEdge::Bevelled;
     m_bevelLabel->setVisible(bevelled);
     m_bevel->setVisible(bevelled);

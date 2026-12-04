@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.153.0 Beta — Slice 146: (Scenery's printed sizes, joining bases) (2026-12-04)
+
+- No change to Forge3D itself beyond the version (Scenery 0.35's joining hexagons and bases are saved as before).
+
 ## 0.152.0 Beta — Slice 145: opens Scenery's bases and ground surfaces (2026-12-04)
 
 - Forge3D opens Scenery 0.34's figure bases (hexagons, a magnet hole under the middle) and terrain with grass,

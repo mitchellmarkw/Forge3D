@@ -2217,6 +2217,15 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Printed sizes; bases that join (slice 146, Forge3D 0.153.0, Scenery 0.35.0)
+
+- `joinSpots` walks `outlinePoints(s, 0)` (a rectangle's or hexagon's corners, anticlockwise): per side,
+  ⌊length / spacing⌋ joins (at least 1) about its middle, its way out (uy, −ux). `check` allows joins on
+  rectangles and hexagons with plain edges, needing the piece ≥ 2 × the slot's (or hole's) reach + 1 mm across
+  and each side long enough for one.
+- The terrain panel's Printed width and depth (model mm) set the real-world width and depth (× scale); they
+  follow them back in `showFields`.
+
 ## Bases and ground surfaces (slice 145, Forge3D 0.152.0, Scenery 0.34.0, file format 83)
 
 - `TerrainBase::Hexagon`: points at (±a, 0), flats at ±b; `outline` is the max of |y| − b and the slanted

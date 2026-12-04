@@ -1,5 +1,15 @@
 # Forge3D Scenery changelog
 
+## 0.35.0 Beta — Printed sizes; bases that join (2026-12-04)
+
+- **Printed width** and **Printed depth** in the terrain and base designer: a tile's or base's size as it's
+  printed, on the plate. Setting them sets the real-world width and depth to match at the model scale (and the
+  other way round), so a custom size is easy.
+- **Bases and hexagons join too**: dog-bone clip slots or magnet holes on any piece with straight, plain sides
+  (a rectangle, a square or a hexagon), so bases and hex tiles interlock. A side too short for the spacing gets
+  one join in its middle; a piece too small for the slots or holes says so. Choosing a join on a round base turns
+  it into a rectangle (and a bevelled edge plain).
+
 ## 0.34.0 Beta — Bases, and ground surfaces (2026-12-04)
 
 - **New Base** (on the ribbon): a figure's or diorama's base, in the terrain designer: 32 mm round to start,

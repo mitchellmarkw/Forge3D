@@ -174,6 +174,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 143 | Scenery's wall panels: buildings taken apart into flat, mitred panels (Scenery 0.32.0) | Done (unreleased) |
 | 144 | Scenery's terrain tiles that join: clip slots or magnet holes, tile sizes (Scenery 0.33.0, file format 82) | Done (unreleased) |
 | 145 | Scenery's figure bases (sizes, hexagons, magnet underneath) and ground surfaces (Scenery 0.34.0, file format 83) | Done (unreleased) |
+| 146 | Scenery's printed sizes for terrain and bases; joins on hexagons and bases (Scenery 0.35.0) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 
