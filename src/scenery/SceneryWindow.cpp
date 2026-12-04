@@ -20,6 +20,7 @@
 #include "forge/core/FileFormat.h"
 #include "forge/core/Updates.h"
 #include "forge/core/Layout.h"
+#include "forge/core/SceneryFit.h"
 
 #include <QAction>
 #include <QApplication>
@@ -3683,7 +3684,8 @@ void SceneryWindow::planFit(bool angled)
             ~RestoreCursor() { QApplication::restoreOverrideCursor(); }
         } restore;
         m_fit.box = m_doc.worldBounds(m_fit.target);
-        m_fit.plan = planFitCuts(m_doc, m_fit.target, printerVolume(), keyOptions(), angled);
+        m_fit.plan = planFitCuts(m_doc, m_fit.target, printerVolume(), keyOptions(), angled,
+                                 sceneryFitHints(m_doc, m_fit.target));
     } catch (const std::exception& e) {
         const QString why = QString::fromUtf8(e.what());
         endFit();
@@ -3712,6 +3714,10 @@ void SceneryWindow::updateFit()
     summary += tr("%n cut(s), making about %1 pieces.", nullptr, int(m_fit.plan.cuts.size())).arg(m_fit.plan.pieces);
     if (m_fit.plan.turned)
         summary += tr(" The pieces are meant to lie turned a quarter on the plate.");
+    if (const Body* t = m_doc.find(m_fit.target); t && t->terrain)
+        summary += tr(" Terrain is cut evenly, into tiles the same size.");
+    else if (t && (t->building || t->fairy || t->boundary))
+        summary += tr(" The cuts keep clear of its doors, windows and gateways where they can.");
     if (!ownPieces(m_fit.target).empty())
         summary += tr(" Its own pieces (its roof...) are cut along the same lines.");
     if (!keys.keys)

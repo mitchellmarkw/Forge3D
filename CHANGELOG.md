@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.149.0 Beta — Slice 142: Split to Fit told where to cut (2026-12-04)
+
+- The Split to Fit planner can be told what to keep whole and whether to cut evenly; Scenery uses it (Scenery
+  0.31). Forge3D's own Split to Fit plans as before.
+
 ## 0.148.0 Beta — Slice 141: Split to Fit shared with Scenery (2026-12-03)
 
 - Split to Fit's panel and its planes in the view moved into the parts both apps share, so Forge3D Scenery has

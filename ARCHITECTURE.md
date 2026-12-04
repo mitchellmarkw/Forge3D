@@ -2217,6 +2217,18 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Split to Fit hints (slice 142, Forge3D 0.149.0, Scenery 0.31.0)
+
+- `FitHints` (PrintSplit.h): per axis, stretches (plate mm) a cut shouldn't cross, and `even`.
+  `planFitCuts(..., hints)`: with `even`, a cut's cost is only its distance from the even spacing (and no
+  leaning); otherwise a cut whose span along its axis overlaps a stretch costs 1000× its area per stretch, so it
+  crosses one only when nothing else fits. Candidates include just outside each stretch (±0.5 mm) and half way
+  between any two, besides the 14 even samples.
+- `sceneryFitHints(doc, id)` (SceneryFit.h): a building's or fairy house's openings by their `openingMarker`
+  boxes (model mm, less the spec's `offset`, through `worldTransform`), a wall's gates by their block
+  (`gateBlockWidth` × thickness × `gateBlockHeight`, its run's points real mm × 1/scale), each grown 1.5 mm, on
+  all three axes; terrain `even`. Scenery's `planFit` passes them.
+
 ## Split to Fit in Scenery (slice 141, Forge3D 0.148.0, Scenery 0.30.0)
 
 - `FitPanel` moved from `src/app` to `src/shell` (shared); `setNotes(help, planesInView)` for each app's words.

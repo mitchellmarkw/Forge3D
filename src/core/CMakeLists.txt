@@ -87,6 +87,7 @@ add_library(forge_core STATIC
     src/Reshape.cpp
     src/PrintOrient.cpp
     src/PrintSplit.cpp
+    src/SceneryFit.cpp
     src/Scale.cpp
     src/Split.cpp
     src/SplitJoint.cpp
