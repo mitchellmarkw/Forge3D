@@ -712,6 +712,11 @@ QWidget* SceneryWindow::buildRibbon()
     m_newFairy->setToolTip(tr("Design a fairy or mythical house: a tree stump, a toadstool, a snail's shell, a hollow "
                               "log or a gnome's hill, with round and crooked doors and windows, thatch or a cap"));
     mythical->addWidget(m_newFairy);
+    m_newBase = new QPushButton(tr("New Base"));
+    m_newBase->setToolTip(tr("Design a figure's or diorama's base: round, oval, square or hexagon, at its usual "
+                             "size, with grass, gravel, cobbles, flagstones or mud on it"));
+    mythical->addWidget(m_newBase);
+    connect(m_newBase, &QPushButton::clicked, this, [this] { startTerrain(kInvalidId, true); });
     mythical->addStretch(1);
     row->addLayout(mythical);
     // Printing (slice 141).
@@ -1394,6 +1399,7 @@ void SceneryWindow::refreshCommands()
     m_newBuilding->setEnabled(!designing());
     m_newRock->setEnabled(!designing());
     m_newTerrain->setEnabled(!designing());
+    m_newBase->setEnabled(!designing());
     m_newTree->setEnabled(!designing());
     m_newBoundary->setEnabled(!designing());
     m_newFairy->setEnabled(!designing());
@@ -3138,7 +3144,7 @@ bool SceneryWindow::fairyReleased()
 
 // ---- The terrain designer ---------------------------------------------------------------
 
-void SceneryWindow::startTerrain(ObjectId editing)
+void SceneryWindow::startTerrain(ObjectId editing, bool base)
 {
     if (designing())
         return;
@@ -3154,6 +3160,20 @@ void SceneryWindow::startTerrain(ObjectId editing)
         mode.x = b->placement.x - spec.offset[0];
         mode.y = b->placement.y - spec.offset[1];
         mode.z = b->placement.z - spec.offset[2];
+    } else if (base) {
+        // A figure's base (slice 145): a 32 mm round one, grassed, to start.
+        spec = terrain::baseFor(m_scale.ratio, TerrainBase::Round, 32, 32);
+        mode.base = true;
+        if (!m_doc.empty()) {
+            Bounds all;
+            for (ObjectId id : m_doc.topLevelIds()) {
+                const Bounds b = m_doc.worldBounds(id);
+                all.expand(b.min[0], b.min[1], b.min[2]);
+                all.expand(b.max[0], b.max[1], b.max[2]);
+            }
+            mode.x = all.max[0] + 30.0;
+            mode.y = all.center()[1];
+        }
     } else {
         spec = terrain::defaults();
         spec.scale = m_scale.ratio;
@@ -3175,7 +3195,7 @@ void SceneryWindow::startTerrain(ObjectId editing)
         }
     }
     m_terrain = mode;
-    m_terrainPanel->start(spec, editing != kInvalidId);
+    m_terrainPanel->start(spec, editing != kInvalidId, base);
     m_terrainDock->show();
     if (auto* scroll = qobject_cast<QScrollArea*>(m_terrainDock->widget()))
         scroll->verticalScrollBar()->setValue(0);
@@ -3214,7 +3234,7 @@ void SceneryWindow::applyTerrain()
             terrain::update(m_stack, m_doc, m_terrain.editing, spec);
             m_selected = m_terrain.editing;
         } else {
-            m_selected = terrain::add(m_stack, m_doc, spec, tr("Terrain").toStdString(), m_terrain.x, m_terrain.y);
+            m_selected = terrain::add(m_stack, m_doc, spec, (m_terrain.base ? tr("Base") : tr("Terrain")).toStdString(), m_terrain.x, m_terrain.y);
         }
     } catch (const std::exception& e) {
         m_terrainPanel->setStatus(tr("It couldn't be made: %1").arg(QString::fromUtf8(e.what())), true);

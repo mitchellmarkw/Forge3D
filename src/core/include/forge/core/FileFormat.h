@@ -149,7 +149,9 @@ namespace forge::file {
 //  80  A cottage's plan "drawn" and its "outline" ([x, y, bulge] corners, real mm)
 //  81  A fairy house door's "proud" (flat doors, set in or standing proud)
 //  82  Terrain's "join" ("none", "clips", "magnets"), "joinSpacing", "magnet" [diameter, depth]
-inline constexpr int kFormatVersion = 82;
+//  83  Terrain's base "hexagon", "magnetUnder", "texture" (none, grass, gravel, cobbles,
+//      flagstones, mud) and "textureSize"
+inline constexpr int kFormatVersion = 83;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";

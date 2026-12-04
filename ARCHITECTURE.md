@@ -2217,6 +2217,19 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Bases and ground surfaces (slice 145, Forge3D 0.152.0, Scenery 0.34.0, file format 83)
+
+- `TerrainBase::Hexagon`: points at (±a, 0), flats at ±b; `outline` is the max of |y| − b and the slanted
+  sides' distance; `outlinePoints` moves each side in by the inset.
+- `TerrainSpec::texture` (`GroundTexture`), `textureSize` (real mm), `magnetUnder`. `textureAt` (model mm, added
+  in `ground` after paths; faded over 1.5 mm at the edge on joined tiles) from hashed Worley cells: grass two
+  sizes of cubed tufts; gravel domed pebbles; cobbles `sqrt((F2 − F1)/0.35)`; flagstones staggered rows with
+  grooves and a little tilt; mud lumps, sine ruts and puddles. With a texture the mesh edge is down to a fifth
+  of its size (no finer than the max of 0.6 × smallest and the base's size / 320), and pieces under 1% of the
+  biggest are dropped. `check` refuses a texture under 3 × smallest on the model.
+- `terrain::baseFor(scale, shape, across, deep)` (model mm): bevelled, flat, 15% rough, grassed. Scenery's New
+  Base starts the terrain designer with it (named "Base"); the panel's Figure base size presets (shape, model mm).
+
 ## Terrain tiles that join (slice 144, Forge3D 0.151.0, Scenery 0.33.0, file format 82)
 
 - `TerrainSpec::join` (None, Clips, Magnets), `joinSpacing`, `magnetDiameter`/`magnetDepth` (model mm). `check`

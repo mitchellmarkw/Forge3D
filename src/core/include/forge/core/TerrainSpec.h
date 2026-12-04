@@ -10,12 +10,15 @@
 // millimetres (`scale` turns them into the model's); the base's are the model's own.
 namespace forge {
 
-enum class TerrainBase { Rectangle, Round };  // Round: a circle or an oval
+enum class TerrainBase { Rectangle, Round, Hexagon };  // Round: a circle or an oval; Hexagon (slice 145): points left and right
 enum class TerrainEdge { Plain, Bevelled };
 enum class TerrainFeatureKind { Crater, Crag, Path };
 // How tiles join (slice 144): none; dog-bone clips (a slot under each edge, half on each tile, a clip
 // printed apart pressed into both); magnet holes underneath (to hold to a steel sheet).
 enum class TerrainJoin { None, Clips, Magnets };
+// The ground's surface (slice 145): its own, or grass (stubbly tufts), gravel (pebbles), cobbles
+// (rounded setts), flagstones (flat slabs in rows), mud (rutted, puddled).
+enum class GroundTexture { None, Grass, Gravel, Cobbles, Flagstones, Mud };
 
 // Something on the ground, at (x, y) from the base's middle (real mm). A path runs from
 // there to (x2, y2).
@@ -49,6 +52,12 @@ struct TerrainSpec {
     TerrainJoin join = TerrainJoin::None;
     double joinSpacing = 50.8;
     double magnetDiameter = 6.0, magnetDepth = 2.0;
+    // Slice 145: a magnet's hole under the middle (a figure's base), the magnets' size above.
+    bool magnetUnder = false;
+    // Slice 145: the ground's surface; `textureSize` (real mm) a tuft's, pebble's, cobble's or
+    // flagstone's size.
+    GroundTexture texture = GroundTexture::None;
+    double textureSize = 150.0;
     std::uint32_t seed = 1;
     double smallest = 0.4;  // model mm
     std::array<double, 3> offset{0.0, 0.0, 0.0};  // as BuildingSpec::offset

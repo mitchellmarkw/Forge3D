@@ -306,15 +306,85 @@ TEST_CASE("A joining tile's settings are saved", "[scenery][terrain][join]")
     s.joinSpacing = 25.4;
     s.magnetDiameter = 8;
     s.magnetDepth = 1.5;
+    s.texture = GroundTexture::Cobbles;
+    s.textureSize = 160;
     terrain::add(stack, doc, s, "Tile", 0, 0);
+    TerrainSpec hex = terrain::baseFor(35, TerrainBase::Hexagon, 30, 26);
+    hex.magnetUnder = true;
+    terrain::add(stack, doc, hex, "Base", 50, 0);
     const auto path = std::filesystem::temp_directory_path() / "forge_tile_join.f3d";
     file::save(doc, path, "test");
     const auto bodies = file::load(path);
     std::filesystem::remove(path);
-    REQUIRE(bodies.size() == 1);
+    REQUIRE(bodies.size() == 2);
+    REQUIRE(bodies[1].terrain);
+    CHECK(bodies[1].terrain->base == TerrainBase::Hexagon);
+    CHECK(bodies[1].terrain->magnetUnder);
+    CHECK(bodies[1].terrain->texture == GroundTexture::Grass);
     REQUIRE(bodies[0].terrain);
     CHECK(bodies[0].terrain->join == TerrainJoin::Magnets);
     CHECK(bodies[0].terrain->joinSpacing == 25.4);
     CHECK(bodies[0].terrain->magnetDiameter == 8);
     CHECK(bodies[0].terrain->magnetDepth == 1.5);
+    CHECK(bodies[0].terrain->texture == GroundTexture::Cobbles);
+    CHECK(bodies[0].terrain->textureSize == 160);
+}
+
+// Slice 145: bases and ground textures.
+TEST_CASE("Figure bases: hexagons, textures, a magnet underneath", "[scenery][terrain][base]")
+{
+    // A 25 mm hexagon (across its flats), grassed, a 5 x 2 mm magnet underneath.
+    TerrainSpec hex = terrain::baseFor(56, TerrainBase::Hexagon, 25 * 2 / std::sqrt(3.0), 25);
+    hex.magnetUnder = true;
+    hex.magnetDiameter = 5;
+    hex.magnetDepth = 2;
+    const Mesh m = terrain::make(hex, true);
+    const MeshSolid solid = meshkernel::fromTriangles(m.positions, m.indices);
+    const Bounds box = meshkernel::bounds(solid);
+    CHECK(box.size()[0] == Catch::Approx(25 * 2 / std::sqrt(3.0)).margin(0.3));
+    CHECK(box.size()[1] == Catch::Approx(25).margin(0.3));
+    // The magnet's hole: nothing at the middle from the underside up to its depth.
+    const MeshSolid probe = meshkernel::extruded({{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}}, 0.1, 2.0);
+    CHECK(meshkernel::volume(meshkernel::intersected({solid, probe})) < 0.01);
+
+    // Each texture makes a rougher top than plain ground, and still one piece.
+    TerrainSpec plain = terrain::baseFor(56, TerrainBase::Round, 40, 40);
+    plain.texture = GroundTexture::None;
+    const auto area = [](const Mesh& mm) {
+        double a = 0;
+        for (std::size_t i = 0; i + 2 < mm.indices.size(); i += 3) {
+            const auto p = [&](std::uint32_t j) {
+                return Vec3{mm.positions[3 * j], mm.positions[3 * j + 1], mm.positions[3 * j + 2]};
+            };
+            const Vec3 A = p(mm.indices[i]), B = p(mm.indices[i + 1]), C = p(mm.indices[i + 2]);
+            const Vec3 u{B[0] - A[0], B[1] - A[1], B[2] - A[2]}, v{C[0] - A[0], C[1] - A[1], C[2] - A[2]};
+            a += 0.5 * std::sqrt(std::pow(u[1] * v[2] - u[2] * v[1], 2) + std::pow(u[2] * v[0] - u[0] * v[2], 2) +
+                                 std::pow(u[0] * v[1] - u[1] * v[0], 2));
+        }
+        return a;
+    };
+    const double flat = area(terrain::make(plain, true));
+    for (GroundTexture t : {GroundTexture::Grass, GroundTexture::Gravel, GroundTexture::Cobbles, GroundTexture::Flagstones,
+                            GroundTexture::Mud}) {
+        TerrainSpec s = plain;
+        s.texture = t;
+        s.textureSize = std::max(terrain::textureSize(t), 3.5 * s.smallest * s.scale);
+        INFO(terrain::title(t));
+        const Mesh made = terrain::make(s, true);
+        CHECK(area(made) > flat * 1.01);
+        int real = 0;  // (pieces, not specks from rounding)
+        for (const MeshSolid& p : meshkernel::pieces(meshkernel::fromTriangles(made.positions, made.indices)))
+            real += meshkernel::volume(p) > 0.5 ? 1 : 0;
+        CHECK(real == 1);
+    }
+
+    // Too fine to print, or a magnet too big: refused.
+    TerrainSpec fine = plain;
+    fine.texture = GroundTexture::Gravel;
+    fine.textureSize = 20;
+    CHECK_THROWS(terrain::check(fine));
+    TerrainSpec big = hex;
+    big.magnetDiameter = 20;
+    big.depth = 20 * big.scale;
+    CHECK_THROWS(terrain::check(big));
 }

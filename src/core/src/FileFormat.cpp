@@ -34,6 +34,22 @@ namespace forge::file {
 using nlohmann::json;
 
 namespace {
+// A terrain's surface's name in the file (slice 145).
+const char* textureName(GroundTexture g)
+{
+    switch (g) {
+    case GroundTexture::None: return "none";
+    case GroundTexture::Grass: return "grass";
+    case GroundTexture::Gravel: return "gravel";
+    case GroundTexture::Cobbles: return "cobbles";
+    case GroundTexture::Flagstones: return "flagstones";
+    case GroundTexture::Mud: return "mud";
+    }
+    return "none";
+}
+}  // namespace
+
+namespace {
 
 // Pictures go in document.json as base64 of their deflated grey bytes.
 std::string toBase64(const std::string& bytes)
@@ -435,7 +451,7 @@ json bodyToJson(const Body& b)
             features.push_back(json{{"kind", kinds[int(f.kind)]}, {"at", {f.x, f.y}},     {"to", {f.x2, f.y2}},
                                     {"size", f.size},             {"depth", f.depth}, {"scattered", f.scattered}});
         j["terrain"] = json{{"scale", t.scale},
-                            {"base", t.base == TerrainBase::Round ? "round" : "rectangle"},
+                            {"base", t.base == TerrainBase::Round ? "round" : t.base == TerrainBase::Hexagon ? "hexagon" : "rectangle"},
                             {"size", {t.width, t.depth}},
                             {"baseThickness", t.baseThickness},
                             {"edge", t.edge == TerrainEdge::Bevelled ? "bevelled" : "plain"},
@@ -447,6 +463,9 @@ json bodyToJson(const Body& b)
                             {"join", t.join == TerrainJoin::Clips ? "clips" : t.join == TerrainJoin::Magnets ? "magnets" : "none"},
                             {"joinSpacing", t.joinSpacing},
                             {"magnet", {t.magnetDiameter, t.magnetDepth}},
+                            {"magnetUnder", t.magnetUnder},
+                            {"texture", textureName(t.texture)},
+                            {"textureSize", t.textureSize},
                             {"features", features},
                             {"seed", t.seed},
                             {"smallest", t.smallest},
@@ -1091,7 +1110,19 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
         try {
             TerrainSpec t;
             t.scale = tj->value("scale", t.scale);
-            t.base = tj->value("base", std::string("rectangle")) == "round" ? TerrainBase::Round : TerrainBase::Rectangle;
+            {
+                const std::string base = tj->value("base", std::string("rectangle"));
+                t.base = base == "round" ? TerrainBase::Round : base == "hexagon" ? TerrainBase::Hexagon : TerrainBase::Rectangle;
+            }
+            t.magnetUnder = tj->value("magnetUnder", false);
+            {
+                const std::string tex = tj->value("texture", std::string("none"));
+                for (GroundTexture g : {GroundTexture::None, GroundTexture::Grass, GroundTexture::Gravel, GroundTexture::Cobbles,
+                                        GroundTexture::Flagstones, GroundTexture::Mud})
+                    if (tex == textureName(g))
+                        t.texture = g;
+                t.textureSize = tj->value("textureSize", t.textureSize);
+            }
             if (const auto sz = tj->find("size"); sz != tj->end() && sz->is_array() && sz->size() == 2) {
                 t.width = (*sz)[0].get<double>();
                 t.depth = (*sz)[1].get<double>();

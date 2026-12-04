@@ -19,6 +19,11 @@ class Document;
 namespace terrain {
 
 TerrainSpec defaults();
+// A figure's base (slice 145): round, bevelled, flat, grassed, `across` x `deep` model mm.
+TerrainSpec baseFor(double scale, TerrainBase shape, double across, double deep);
+const char* title(GroundTexture t);
+// The usual size of a texture's piece (real mm): a cobble 150, a flagstone 600...
+double textureSize(GroundTexture t);
 const char* title(TerrainFeatureKind k);
 // A new feature of kind k at (x, y), sized for the spec (a path: from there to (x2, y2)).
 TerrainFeature feature(const TerrainSpec& s, TerrainFeatureKind k, double x, double y, double x2 = 0, double y2 = 0);
