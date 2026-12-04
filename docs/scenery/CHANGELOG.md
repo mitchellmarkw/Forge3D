@@ -1,5 +1,19 @@
 # Forge3D Scenery changelog
 
+## 0.32.0 Beta — Wall Panels (2026-12-04)
+
+- **Wall Panels** (on the ribbon under Split to Fit, and Edit > Wall Panels): the building picked (or its roof)
+  is taken apart into its walls as flat panels, to print lying down with no supports and glue back together.
+  - Each wall is cut from the next along the line where their corners meet (mitred), so the panels glue back
+    square, the join on the corner's edge. Every shape works (L, T, U, courtyard, drawn with straight sides).
+  - Each panel lies on its inside face, its outside (bricks or stones, frames, sills, arch stones) facing up,
+    and is named for its wall ("Building (front wall)"...).
+  - Towers, a floor and anything else inside are left as one piece of their own ("Building (inside)"), whole.
+  - The panels, the rest and the building's roof and other pieces are laid out on the plates. One Undo puts the
+    building back.
+  - Not for log walls (their ends cross at the corners) or curved walls.
+  - The panels are plain shapes: the building can't be changed once it's in panels (Undo first).
+
 ## 0.31.0 Beta — Split to Fit cuts in the right places (2026-12-04)
 
 - **Buildings, fairy houses and walls are cut between their doors, windows, slits and gateways**, not through

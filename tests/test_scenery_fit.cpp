@@ -7,6 +7,7 @@
 #include "forge/core/Layout.h"
 #include "forge/core/PrintSplit.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -161,4 +162,72 @@ TEST_CASE("Split to Fit keeps a wall's gateway whole", "[scenery][fit]")
     const FitPlan plan = planFitCuts(doc, wall, {350, 350, 250}, KeyOptions{}, false, hints);
     REQUIRE(plan.cuts.size() == 1);
     CHECK(!crosses(plan.cuts[0], hints));
+}
+
+// Slice 143: wall panels.
+#include "forge/core/BuildingPanels.h"
+#include "forge/core/MeshKernel.h"
+
+TEST_CASE("A building comes apart as flat wall panels", "[scenery][panels]")
+{
+    Document doc;
+    CommandStack stack(doc);
+    BuildingSpec spec = building::defaults(WallMaterial::Brick);
+    spec.scale = 35;
+    spec.roofSeparate = true;
+    const ObjectId house = building::add(stack, doc, spec, "Building 1", 0, 0);
+    const double before = meshkernel::volume(doc.meshSolid(house));
+    const std::size_t count = doc.topLevelIds().size();
+
+    stack.beginMacro("Lay Building 1 flat as panels");
+    const building::PanelsMade made = building::layFlat(stack, doc, house);
+    stack.endMacro();
+    REQUIRE(made.panels.size() == 4);  // front, right, back, left
+    double after = 0;
+    const double T = spec.wallThickness / spec.scale;
+    for (ObjectId id : made.panels) {
+        const Body* b = doc.find(id);
+        REQUIRE(b);
+        INFO(b->name);
+        const MeshSolid solid = doc.meshSolid(id);
+        CHECK(meshkernel::pieces(solid).size() == 1);
+        after += meshkernel::volume(solid);
+        // Lying flat: as thick as the wall (and its bricks' faces), on the plate.
+        const Bounds box = doc.worldBounds(id);
+        CHECK(box.min[2] == Catch::Approx(0.0).margin(1e-3));
+        CHECK(box.size()[2] < T + 1.0);
+        CHECK(box.size()[2] > T - 0.5);
+    }
+    if (made.rest != kInvalidId) {
+        after += meshkernel::volume(doc.meshSolid(made.rest));
+    }
+    CHECK(after == Catch::Approx(before).epsilon(0.01));  // nothing lost
+    CHECK(!doc.find(house));
+
+    stack.undo();
+    CHECK(doc.find(house));
+    CHECK(doc.topLevelIds().size() == count);
+}
+
+TEST_CASE("Wall panels: towers and the inside stay whole; logs and curves can't", "[scenery][panels]")
+{
+    BuildingSpec spec = building::defaults(WallMaterial::Stone);
+    spec.scale = 48;
+    spec.width = 12000;
+    spec.depth = 10000;
+    spec.shape = BuildingShape::L;
+    spec.towers.push_back(building::tower(spec, TowerShape::Round, -spec.width / 2, -spec.depth / 2));
+    spec.floor = true;
+    const building::Made made = building::make(spec);
+    const building::Panels p = building::panels(spec, meshkernel::fromTriangles(made.walls.positions, made.walls.indices));
+    CHECK(p.panels.size() == 6);  // an L's six walls
+    CHECK(!p.rest.indices.empty());  // the tower and floor
+    for (const building::Panel& panel : p.panels)
+        CHECK(!panel.name.empty());
+
+    CHECK(!building::panelProblem(building::defaults(WallMaterial::Logs)).empty());
+    BuildingSpec drawn = building::defaults(WallMaterial::Brick);
+    drawn = building::withOutline(drawn, {{-3000, -2000, 0}, {3000, -2000, 0.4}, {3000, 2000, 0}, {-3000, 2000, 0}});
+    CHECK(!building::panelProblem(drawn).empty());
+    CHECK(building::panelProblem(building::defaults(WallMaterial::Brick)).empty());
 }

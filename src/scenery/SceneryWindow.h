@@ -151,6 +151,8 @@ private:
     QDockWidget* m_fairyDock = nullptr;
     QPushButton* m_newFairy = nullptr;
     QPushButton* m_splitFit = nullptr;  // Split to Fit (slice 141)
+    QPushButton* m_panels = nullptr;    // Wall Panels (slice 143)
+    void wallPanels();
 
     // Split to Fit (slice 141): a shape too big for the printer cut into pieces that fit,
     // keyed with pegs. The cuts are planned first and shown; moved in the panel or by

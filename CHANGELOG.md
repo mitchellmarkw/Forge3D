@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.150.0 Beta — Slice 143: (Scenery's wall panels) (2026-12-04)
+
+- No change to Forge3D itself beyond the version (Scenery 0.32 takes buildings apart into flat wall panels; the
+  panels are plain shapes, which Forge3D already opens).
+
 ## 0.149.0 Beta — Slice 142: Split to Fit told where to cut (2026-12-04)
 
 - The Split to Fit planner can be told what to keep whole and whether to cut evenly; Scenery uses it (Scenery
