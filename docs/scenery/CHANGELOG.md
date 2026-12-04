@@ -1,5 +1,19 @@
 # Forge3D Scenery changelog
 
+## 0.34.0 Beta — Bases, and ground surfaces (2026-12-04)
+
+- **New Base** (on the ribbon): a figure's or diorama's base, in the terrain designer: 32 mm round to start,
+  bevelled, flat, grassed.
+  - **Figure base size**: the usual sizes on the model, whatever the scale: round 25–60 mm, ovals 60 x 35 to
+    170 x 105 mm, squares, rectangles, and **hexagons** 25–60 mm across their flats.
+  - **Shape: Hexagon** for any terrain (points left and right).
+  - **Magnet hole underneath, in the middle** (its size under Tiles).
+- **Surface** (under Ground), for bases and terrain alike: **Grass** (close stubbly tufts), **Gravel**
+  (pebbles), **Cobbles** (rounded setts), **Flagstones** (slabs in staggered rows), **Mud** (lumps, wheel ruts
+  and puddles), each with its piece's size (real-world: as small as prints at the scale, at least). On joined
+  tiles the surface fades out right at the edges, so tiles still meet level.
+- Saved in file format 83 (Forge3D 0.152 or later opens it).
+
 ## 0.33.0 Beta — Terrain tiles that join (2026-12-04)
 
 - **Tiles** in the terrain designer:

@@ -32,7 +32,112 @@ double outline(const TerrainSpec& s, double x, double y)
     const double a = s.width * k / 2, b = s.depth * k / 2;
     if (s.base == TerrainBase::Round)
         return (std::sqrt((x / a) * (x / a) + (y / b) * (y / b)) - 1.0) * std::min(a, b);
+    if (s.base == TerrainBase::Hexagon) {
+        // Points at (+-a, 0); flat top and bottom at +-b. Its sides' distances, scaled to b.
+        const double ax = std::abs(x), ay = std::abs(y);
+        // The slanted side from (a, 0) to (a/2, b): its outward normal (b, a/2), normalised.
+        const double l = std::hypot(b, a / 2);
+        const double slant = (ax * b + ay * a / 2 - a * b) / l;
+        return std::max(ay - b, slant);
+    }
     return std::max(std::abs(x) - a, std::abs(y) - b);
+}
+
+// --- Ground textures (slice 145) --------------------------------------------------------------
+
+std::uint32_t hash2(int i, int j, std::uint32_t seed)
+{
+    std::uint32_t h = seed ^ (std::uint32_t(i) * 0x8da6b343u) ^ (std::uint32_t(j) * 0xd8163841u);
+    h ^= h >> 13;
+    h *= 0x5bd1e995u;
+    h ^= h >> 15;
+    return h;
+}
+double unitOf(std::uint32_t h)
+{
+    return (h & 0xffffff) / double(0x1000000);
+}
+
+// The nearest and second-nearest jittered points (a cell's own point within it), in cells of
+// size 1; and the nearest's hash.
+struct Worley {
+    double f1 = 1e9, f2 = 1e9;
+    std::uint32_t id = 0;
+};
+Worley worley(double x, double y, std::uint32_t seed, double jitter = 0.85)
+{
+    const int ci = int(std::floor(x)), cj = int(std::floor(y));
+    Worley w;
+    for (int dj = -1; dj <= 1; ++dj)
+        for (int di = -1; di <= 1; ++di) {
+            const std::uint32_t h = hash2(ci + di, cj + dj, seed);
+            const double px = ci + di + 0.5 + (unitOf(h) - 0.5) * jitter, py = cj + dj + 0.5 + (unitOf(h * 2654435761u) - 0.5) * jitter;
+            const double d = std::hypot(x - px, y - py);
+            if (d < w.f1) {
+                w.f2 = w.f1;
+                w.f1 = d;
+                w.id = h;
+            } else if (d < w.f2) {
+                w.f2 = d;
+            }
+        }
+    return w;
+}
+
+// The surface's height (model mm) at model (x, y), 0 to about a third of its piece's size.
+double textureAt(const TerrainSpec& s, const Noise& noise, double x, double y)
+{
+    if (s.texture == GroundTexture::None)
+        return 0.0;
+    const double k = 1.0 / s.scale;
+    const double c = std::max(s.textureSize * k, 1e-3);
+    const std::uint32_t seed = s.seed * 747796405u + 1u;
+    switch (s.texture) {
+    case GroundTexture::None: return 0.0;
+    case GroundTexture::Grass: {
+        // Close-set tufts of two sizes, a little patchy.
+        const Worley w1 = worley(x / c, y / c, seed, 1.0);
+        const Worley w2 = worley(x / (0.6 * c) + 31.0, y / (0.6 * c), seed + 9u, 1.0);
+        const double t1 = std::pow(std::max(0.0, 1.0 - w1.f1 / 0.7), 3.0) * (0.6 + 0.4 * unitOf(w1.id));
+        const double t2 = 0.7 * std::pow(std::max(0.0, 1.0 - w2.f1 / 0.7), 3.0) * (0.6 + 0.4 * unitOf(w2.id));
+        const double patch = 0.7 + 0.3 * noise.fbm(x / (8 * c), y / (8 * c), 0.5, 2);
+        return 0.6 * c * std::max(t1, t2) * patch + 0.06 * c * noise.fbm(x / c, y / c + 7.0, 0.5, 2);
+    }
+    case GroundTexture::Gravel: {
+        const Worley w = worley(x / c, y / c, seed);
+        const double r = 0.45 + 0.15 * unitOf(w.id);  // each pebble its own size
+        const double t = std::max(0.0, 1.0 - (w.f1 / r) * (w.f1 / r));
+        return 0.35 * c * std::sqrt(t) * (0.6 + 0.4 * unitOf(w.id * 7u));
+    }
+    case GroundTexture::Cobbles: {
+        const Worley w = worley(x / c, y / c, seed, 0.6);
+        const double edge = (w.f2 - w.f1);  // 0 on the joint, larger inside
+        const double dome = std::sqrt(std::clamp(edge / 0.35, 0.0, 1.0));
+        return 0.22 * c * dome * (0.85 + 0.15 * unitOf(w.id));
+    }
+    case GroundTexture::Flagstones: {
+        // Rows of slabs, each row's joints staggered, each slab a little tilted.
+        const double rowH = c * 0.7, row = std::floor(y / rowH);
+        const double shift = unitOf(hash2(int(row), 7, seed)) * c;
+        const double u = (x + shift) / c, col = std::floor(u);
+        const double fu = u - col, fv = y / rowH - row;
+        const double joint = 0.05;  // a fraction of a slab
+        const double gu = std::min(fu, 1 - fu) * c, gv = std::min(fv, 1 - fv) * rowH;
+        const double g = std::min(gu, gv), jw = joint * c;
+        const std::uint32_t id = hash2(int(col), int(row), seed);
+        const double tilt = (unitOf(id) - 0.5) * 0.06 * (fu - 0.5) * c + (unitOf(id * 3u) - 0.5) * 0.06 * (fv - 0.5) * rowH;
+        const double top = 0.12 * c + 0.03 * c * unitOf(id * 5u) + tilt;
+        return g < jw ? top * smoothstep(0.0, jw, g) : top;
+    }
+    case GroundTexture::Mud: {
+        // Lumpy, with wheel ruts along it and puddle hollows.
+        const double n = noise.fbm(x / (2.5 * c) + 13.0, y / (2.5 * c), 0.5, 3);
+        const double rut = std::exp(-std::pow(std::sin(y / (1.6 * c) + 0.8 * noise.fbm(x / (5 * c), 3.0, 0.5, 2)) * 3.0, 2.0));
+        const double puddle = smoothstep(0.08, 0.2, noise.fbm(x / (4 * c) + 50.0, y / (4 * c), 0.5, 2));
+        return 0.35 * c * (0.6 + n) + 0.3 * c * (1.0 - rut) - 0.2 * c * puddle;
+    }
+    }
+    return 0.0;
 }
 
 // The point of a segment nearest p, and how far along it (0..1).
@@ -93,6 +198,12 @@ double ground(const TerrainSpec& s, const Noise& noise, double x, double y)
         const double t = 1.0 - smoothstep(w / 2, w / 2 + 0.8 * w, d);  // its banks sloping off
         h += (level - h) * t;
     }
+    if (s.texture != GroundTexture::None) {
+        double t = textureAt(s, noise, x, y);
+        if (s.join != TerrainJoin::None)  // joined tiles stay level right at their edges
+            t *= smoothstep(0.0, 1.5, -outline(s, x, y));
+        h += t;
+    }
     return std::max(s.baseThickness + h, std::max(0.4 * s.baseThickness, 2 * s.smallest));
 }
 
@@ -100,6 +211,8 @@ double tallest(const TerrainSpec& s)
 {
     const double k = 1.0 / s.scale;
     double top = s.baseThickness + s.hillHeight * k * 1.05 + s.roughness * (0.07 * s.hillHeight * k + 60 * k) + 1.0;
+    if (s.texture != GroundTexture::None)
+        top += 0.5 * s.textureSize * k;
     double extra = 0;
     for (const TerrainFeature& f : s.features)
         extra = std::max(extra, f.kind == TerrainFeatureKind::Crag ? f.depth * k * 1.3
@@ -150,6 +263,16 @@ std::vector<std::array<double, 2>> outlinePoints(const TerrainSpec& s, double in
     const double a = s.width * k / 2 - inset, b = s.depth * k / 2 - inset;
     if (s.base == TerrainBase::Rectangle)
         return {{-a, -b}, {a, -b}, {a, b}, {-a, b}};
+    if (s.base == TerrainBase::Hexagon) {
+        // As `outline`'s, inset: the full size's corners pulled in so each side moves `inset`.
+        const double A = s.width * k / 2, B = s.depth * k / 2;
+        const double l = std::hypot(B, A / 2);
+        const double ax = A - inset * l / B;  // the point, moved in along X so the slants move `inset`
+        const double by = B - inset;
+        // The top's ends: where y = by meets the slant moved in.
+        const double tx = (A * B - inset * l - by * A / 2) / B;
+        return {{-ax, 0}, {-tx, -by}, {tx, -by}, {ax, 0}, {tx, by}, {-tx, by}};
+    }
     std::vector<std::array<double, 2>> ring;
     const int n = 160;
     for (int i = 0; i < n; ++i)
@@ -162,6 +285,51 @@ std::vector<std::array<double, 2>> outlinePoints(const TerrainSpec& s, double in
 TerrainSpec defaults()
 {
     return TerrainSpec{};
+}
+
+TerrainSpec baseFor(double scale, TerrainBase shape, double across, double deep)
+{
+    TerrainSpec s;
+    s.scale = scale;
+    s.base = shape;
+    s.width = across * scale;
+    s.depth = deep * scale;
+    s.baseThickness = 3.5;
+    s.edge = TerrainEdge::Bevelled;
+    s.bevel = std::clamp(across * 0.04, 0.6, 2.0);
+    s.hillHeight = 0.0;
+    s.hillSize = std::max(100.0, s.width * 0.6);
+    s.roughness = 0.15;
+    s.levelEdges = false;
+    s.texture = GroundTexture::Grass;
+    s.textureSize = std::max(textureSize(GroundTexture::Grass), 3.5 * s.smallest * scale);  // big enough to print
+    return s;
+}
+
+const char* title(GroundTexture t)
+{
+    switch (t) {
+    case GroundTexture::None: return "Plain ground";
+    case GroundTexture::Grass: return "Grass";
+    case GroundTexture::Gravel: return "Gravel";
+    case GroundTexture::Cobbles: return "Cobbles";
+    case GroundTexture::Flagstones: return "Flagstones";
+    case GroundTexture::Mud: return "Mud";
+    }
+    return "";
+}
+
+double textureSize(GroundTexture t)
+{
+    switch (t) {
+    case GroundTexture::None: return 150.0;
+    case GroundTexture::Grass: return 60.0;
+    case GroundTexture::Gravel: return 50.0;
+    case GroundTexture::Cobbles: return 150.0;
+    case GroundTexture::Flagstones: return 600.0;
+    case GroundTexture::Mud: return 150.0;
+    }
+    return 150.0;
 }
 
 const char* title(TerrainFeatureKind k)
@@ -230,6 +398,19 @@ void check(const TerrainSpec& s)
             if (s.baseThickness < s.magnetDepth + 1.0)
                 throw std::invalid_argument("The base must be at least 1 mm thicker than the magnets.");
         }
+    }
+    if (s.texture != GroundTexture::None && !(s.textureSize >= 5 && s.textureSize <= 10000))
+        throw std::invalid_argument("The surface's stones or tufts must be from 5 mm to 10 m (real-world).");
+    if (s.texture != GroundTexture::None && s.textureSize * k < 3 * s.smallest)
+        throw std::invalid_argument(std::string("The ") + title(s.texture) +
+                                    " is too fine to print at this scale: make its size bigger, or the smallest detail smaller.");
+    if (s.magnetUnder) {
+        if (!(s.magnetDiameter >= 2 && s.magnetDiameter <= 20 && s.magnetDepth >= 0.5 && s.magnetDepth <= 10))
+            throw std::invalid_argument("Magnets must be 2 to 20 mm across and 0.5 to 10 mm thick.");
+        if (s.baseThickness < s.magnetDepth + 0.8)
+            throw std::invalid_argument("The base must be at least 0.8 mm thicker than the magnet.");
+        if (s.magnetDiameter + 2 > std::min(s.width, s.depth) * k)
+            throw std::invalid_argument("The magnet is too big for the base.");
     }
     if (s.features.size() > 200)
         throw std::invalid_argument("A terrain piece can have at most 200 craters, crags and paths.");
@@ -431,8 +612,11 @@ Mesh make(const TerrainSpec& s, bool quick)
     const double a = s.width * k / 2, b = s.depth * k / 2;
     const double top = tallest(s);
     double edge = std::max({s.smallest * 0.75, std::max(a, b) / 90.0});
+    // A surface's stones or tufts: finer, to show them (within reason).
+    if (s.texture != GroundTexture::None)
+        edge = std::max({s.smallest * 0.6, std::min(edge, s.textureSize * k / 5.0), std::max(a, b) / 320.0});
     if (quick)
-        edge *= 2.5;
+        edge *= s.texture != GroundTexture::None ? 1.5 : 2.5;
     // The ground's height on a grid (half the mesh's step), looked up between.
     const double cell = edge / 2;
     const int nx = int(std::ceil(2 * a / cell)) + 3, ny = int(std::ceil(2 * b / cell)) + 3;
@@ -497,6 +681,23 @@ Mesh make(const TerrainSpec& s, bool quick)
     const MeshSolid ring = meshkernel::subtracted(meshkernel::fromTriangles(outer.positions, outer.indices),
                                                   {meshkernel::fromTriangles(inner.positions, inner.indices)});
     MeshSolid made = meshkernel::merged({ring, ground});
+    // (A surface's tips can come out as specks apart from it: dropped.)
+    if (s.texture != GroundTexture::None) {
+        std::vector<MeshSolid> parts = meshkernel::pieces(made);
+        if (parts.size() > 1) {
+            double most = 0;
+            for (const MeshSolid& p : parts)
+                most = std::max(most, meshkernel::volume(p));
+            std::vector<MeshSolid> kept;
+            for (const MeshSolid& p : parts)
+                if (meshkernel::volume(p) > 0.01 * most)
+                    kept.push_back(p);
+            made = kept.size() == 1 ? kept[0] : meshkernel::together(kept);
+        }
+    }
+    // A figure's magnet (slice 145), under the middle.
+    if (s.magnetUnder)
+        made = meshkernel::subtracted(made, {meshkernel::extruded({circle(0, 0, s.magnetDiameter / 2 + 0.1)}, -1.0, s.magnetDepth + 0.2)});
     // Tiles' joins (slice 144): slots for the clips, holes for the magnets, from underneath.
     if (const auto spots = joinSpots(s); !spots.empty()) {
         std::vector<MeshSolid> cuts;

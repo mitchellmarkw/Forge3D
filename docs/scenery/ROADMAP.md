@@ -39,7 +39,8 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S30 (Forge3D 141) | Split to Fit: a shape too big for the printer cut into keyed pieces that fit (its roof and own pieces along the same lines), laid out on plates | Done (0.30.0) |
 | S31 (Forge3D 142) | Split to Fit cuts between doors, windows and gateways; terrain cut evenly into tiles | Done |
 | S32 (Forge3D 143) | Wall Panels: a building's walls as flat panels, mitred at the corners, to print lying down and glue together | Done |
-| S33 (Forge3D 144) | Terrain tiles that join: tile sizes; dog-bone clip slots (and the clips) or magnet holes, spaced so tiles line up either way round | **Delivered for testing** |
+| S33 (Forge3D 144) | Terrain tiles that join: tile sizes; dog-bone clip slots (and the clips) or magnet holes, spaced so tiles line up either way round | Done |
+| S34 (Forge3D 145) | Figure and diorama bases (usual sizes, hexagons, a magnet underneath); ground surfaces: grass, gravel, cobbles, flagstones, mud | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

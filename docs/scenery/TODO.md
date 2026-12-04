@@ -8,8 +8,12 @@ section; move an item to the roadmap when it's picked up.
 1. Split to Fit cuts placed smartly: buildings between openings, terrain on an even grid (S31).
 2. Buildings printed as flat wall panels that glue together (S32).
 3. Terrain tiles that join (matching edges and pegs) (S33).
-4. Figure and diorama bases with ground textures.
-5. Rivers and water, trenches and shell craters, ground textures (grass, gravel, cobbles, mud).
+4. Figure and diorama bases with ground textures (S34; the textures — grass, gravel, cobbles, flagstones, mud —
+   for terrain too).
+5. Rivers and water, trenches and shell craters (ground textures: done, S34).
+5a. **Tech tiles** (asked for, 2026-12-04): sci-fi terrain tiles instead of natural ground — deck plating,
+    panels and grilles — with sci-fi parts added on as craters and crags are (vents, hatches, pipes, consoles,
+    crates, pylons...), joining like the other tiles.
 6. Castle parts: curtain walls joined between towers, a keep, buttresses, wall walks and stairs,
    machicolations and hoardings.
 7. Half-timbered houses: timber framing, jettied storeys, dormers, porches.

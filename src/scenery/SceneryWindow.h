@@ -150,6 +150,7 @@ private:
     FairyPanel* m_fairyPanel = nullptr;
     QDockWidget* m_fairyDock = nullptr;
     QPushButton* m_newFairy = nullptr;
+    QPushButton* m_newBase = nullptr;  // slice 145
     QPushButton* m_splitFit = nullptr;  // Split to Fit (slice 141)
     QPushButton* m_panels = nullptr;    // Wall Panels (slice 143)
     void wallPanels();
@@ -220,6 +221,7 @@ private:
     struct TerrainMode {
         bool active = false;
         ObjectId editing = kInvalidId;
+        bool base = false;  // a figure's base (slice 145): named "Base"
         double x = 0.0, y = 0.0, z = 0.0;  // the terrain's own origin on the plate
         int placing = -1;                   // the next click puts a TerrainFeatureKind
         std::optional<std::array<double, 2>> pathStart;  // a path's first click (real mm)
@@ -232,7 +234,7 @@ private:
     TerrainMode m_terrain;
     QTimer* m_terrainTimer = nullptr;
     std::future<void> m_terrainDetail;
-    void startTerrain(ObjectId editing);
+    void startTerrain(ObjectId editing, bool base = false);
     void endTerrain();
     void applyTerrain();
     void updateTerrainPreview(bool quick);

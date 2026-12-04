@@ -23,7 +23,7 @@ class TerrainPanel : public QWidget {
 
 public:
     explicit TerrainPanel(QWidget* parent = nullptr);
-    void start(const TerrainSpec& spec, bool editing);
+    void start(const TerrainSpec& spec, bool editing, bool base = false);
     TerrainSpec spec() const { return m_spec; }
     void setSpec(const TerrainSpec& spec);  // from the view (a feature placed or moved)
     int selectedFeature() const { return m_selected; }
@@ -60,6 +60,13 @@ private:
     QSlider* m_rough = nullptr;
     QSpinBox* m_roughBox = nullptr;
     QCheckBox* m_levelEdges = nullptr;
+    // Slice 145.
+    QComboBox* m_preset = nullptr;
+    QCheckBox* m_magnetUnder = nullptr;
+    QComboBox* m_texture = nullptr;
+    QLabel* m_textureSizeLabel = nullptr;
+    QDoubleSpinBox* m_textureSize = nullptr;
+    QLabel* m_joinSpacingLabel = nullptr;
     // Tiles (slice 144).
     QComboBox* m_tileSize = nullptr;
     QComboBox* m_join = nullptr;

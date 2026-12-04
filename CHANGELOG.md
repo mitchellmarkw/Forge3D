@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.152.0 Beta — Slice 145: opens Scenery's bases and ground surfaces (2026-12-04)
+
+- Forge3D opens Scenery 0.34's figure bases (hexagons, a magnet hole under the middle) and terrain with grass,
+  gravel, cobbles, flagstones or mud on it.
+- File format 83 (terrain's base "hexagon", "magnetUnder", "texture", "textureSize").
+
 ## 0.151.0 Beta — Slice 144: opens Scenery's joining tiles (2026-12-04)
 
 - Forge3D opens Scenery 0.33's terrain tiles with clip slots or magnet holes.

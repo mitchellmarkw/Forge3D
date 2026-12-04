@@ -3,7 +3,10 @@
 
 #include "forge/core/Terrain.h"
 
+#include <cmath>
+
 #include <QAbstractSpinBox>
+#include <QVariant>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -88,8 +91,40 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     m_base = new QComboBox;
     m_base->addItem(tr("Rectangle"));
     m_base->addItem(tr("Round or oval"));
+    m_base->addItem(tr("Hexagon (points left and right)"));
     m_base->setToolTip(tr("A rectangle, or a round or oval base (a circle when width and depth are the same)"));
     base->addLayout(labelled(tr("Shape:"), m_base));
+    // A figure's base at a usual size (slice 145): (shape, across, deep) on the model.
+    m_preset = new QComboBox;
+    m_preset->addItem(tr("Your own size"));
+    const auto preset = [this](const QString& name, TerrainBase shape, double w, double d) {
+        m_preset->addItem(name, QVariantList{int(shape), w, d});
+    };
+    for (double r : {25.0, 28.0, 32.0, 40.0, 50.0, 60.0})
+        preset(tr("Round %1 mm").arg(r), TerrainBase::Round, r, r);
+    for (auto [w, d] : {std::pair{60.0, 35.0}, {75.0, 42.0}, {90.0, 52.0}, {105.0, 70.0}, {120.0, 92.0}, {170.0, 105.0}})
+        preset(tr("Oval %1 x %2 mm").arg(w).arg(d), TerrainBase::Round, w, d);
+    for (double a : {20.0, 25.0, 40.0, 50.0})
+        preset(tr("Square %1 mm").arg(a), TerrainBase::Rectangle, a, a);
+    for (auto [w, d] : {std::pair{25.0, 50.0}, {50.0, 100.0}})
+        preset(tr("Rectangle %1 x %2 mm").arg(w).arg(d), TerrainBase::Rectangle, w, d);
+    for (double f : {25.0, 30.0, 40.0, 50.0, 60.0})
+        preset(tr("Hexagon %1 mm (across its flats)").arg(f), TerrainBase::Hexagon, f * 2 / std::sqrt(3.0), f);
+    m_preset->setToolTip(tr("A figure's or diorama's base at a usual size (on the model, whatever the scale)"));
+    base->addLayout(labelled(tr("Figure base size:"), m_preset));
+    connect(m_preset, &QComboBox::currentIndexChanged, this, [this](int i) {
+        const QVariantList v = m_preset->itemData(i).toList();
+        if (m_loading || v.size() != 3)
+            return;
+        m_loading = true;
+        m_base->setCurrentIndex(v[0].toInt());
+        m_width->setValue(v[1].toDouble() * m_spec.scale);
+        m_depth->setValue(v[2].toDouble() * m_spec.scale);
+        m_loading = false;
+        readFields();
+        showFields();
+        emit changed();
+    });
     auto* baseForm = new QFormLayout;
     m_width = spin(100, 1000000, 0, 500, real, tr("Its width, left to right (real-world)"));
     baseForm->addRow(tr("Width:"), m_width);
@@ -108,6 +143,10 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     m_bevelLabel = new QLabel(tr("Bevel:"));
     bevelForm->addRow(m_bevelLabel, m_bevel);
     base->addLayout(bevelForm);
+    m_magnetUnder = new QCheckBox(tr("Magnet hole underneath, in the middle"));
+    m_magnetUnder->setToolTip(tr("A hole under the middle for a magnet (its size under Tiles), to hold the base to a "
+                                 "steel sheet or a figure's case"));
+    base->addWidget(m_magnetUnder);
     layout->addWidget(baseBox);
 
     // Tiles that join (slice 144).
@@ -133,7 +172,8 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     m_joinSpacing = spin(20, 500, 1, 2.54, tr(" mm"),
                          tr("How far apart along each edge (on the model), about its middle: tiles whose sides are "
                             "whole numbers of this line up whichever way round"));
-    joinForm->addRow(tr("Join every:"), m_joinSpacing);
+    m_joinSpacingLabel = new QLabel(tr("Join every:"));
+    joinForm->addRow(m_joinSpacingLabel, m_joinSpacing);
     m_magnetDiameter = spin(2, 20, 1, 0.5, tr(" mm"), tr("Your magnets' diameter (the holes are a little bigger)"));
     m_magnetDiameterLabel = new QLabel(tr("Magnet across:"));
     joinForm->addRow(m_magnetDiameterLabel, m_magnetDiameter);
@@ -194,6 +234,27 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     roughRow->addWidget(m_roughBox);
     groundForm->addRow(tr("Roughness:"), roughRow);
     ground->addLayout(groundForm);
+    // Its surface (slice 145).
+    m_texture = new QComboBox;
+    for (GroundTexture t : {GroundTexture::None, GroundTexture::Grass, GroundTexture::Gravel, GroundTexture::Cobbles,
+                            GroundTexture::Flagstones, GroundTexture::Mud})
+        m_texture->addItem(tr(terrain::title(t)));
+    m_texture->setToolTip(tr("What the ground's covered with: short grass, gravel, cobbles, flagstones or mud"));
+    ground->addLayout(labelled(tr("Surface:"), m_texture));
+    auto* textureForm = new QFormLayout;
+    m_textureSize = spin(5, 10000, 0, 10, real, tr("How big each tuft, pebble, cobble, slab or lump is (real-world)"));
+    m_textureSizeLabel = new QLabel;
+    textureForm->addRow(m_textureSizeLabel, m_textureSize);
+    ground->addLayout(textureForm);
+    connect(m_texture, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (m_loading)
+            return;
+        // Its usual size, or as small as prints at this scale.
+        const GroundTexture t = GroundTexture(i);
+        m_loading = true;
+        m_textureSize->setValue(std::max(terrain::textureSize(t), std::ceil(3.5 * m_spec.smallest * m_spec.scale)));
+        m_loading = false;
+    });
     m_levelEdges = new QCheckBox(tr("Level at the edges (pieces line up)"));
     m_levelEdges->setToolTip(tr("The hills fade out at the edge, so terrain pieces put side by side meet at the "
                                 "same height"));
@@ -290,13 +351,14 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
         emit changed();
     };
     for (QDoubleSpinBox* b : {m_width, m_depth, m_thickness, m_bevel, m_hillHeight, m_hillSize, m_smallest, m_joinSpacing,
-                              m_magnetDiameter, m_magnetDepth})
+                              m_magnetDiameter, m_magnetDepth, m_textureSize})
         connect(b, &QDoubleSpinBox::valueChanged, this, changedHere);
     for (QSpinBox* b : {m_roughBox, m_seed})
         connect(b, &QSpinBox::valueChanged, this, changedHere);
-    for (QComboBox* c : {m_base, m_edge, m_join})
+    for (QComboBox* c : {m_base, m_edge, m_join, m_texture})
         connect(c, &QComboBox::currentIndexChanged, this, changedHere);
     connect(m_levelEdges, &QCheckBox::toggled, this, changedHere);
+    connect(m_magnetUnder, &QCheckBox::toggled, this, changedHere);
     connect(m_rough, &QSlider::valueChanged, this, [this](int v) {
         const QSignalBlocker block(m_roughBox);
         m_roughBox->setValue(v);
@@ -391,7 +453,7 @@ bool TerrainPanel::eventFilter(QObject* watched, QEvent* event)
     return QWidget::eventFilter(watched, event);
 }
 
-void TerrainPanel::start(const TerrainSpec& spec, bool editing)
+void TerrainPanel::start(const TerrainSpec& spec, bool editing, bool base)
 {
     m_spec = spec;
     QSettings s = preferences();
@@ -406,8 +468,8 @@ void TerrainPanel::start(const TerrainSpec& spec, bool editing)
         m_paths->setValue(s.value(QStringLiteral("terrain/paths"), 1).toInt());
     }
     m_selected = -1;
-    m_title->setText(editing ? tr("Change the terrain") : tr("New terrain"));
-    m_apply->setText(editing ? tr("Update Terrain") : tr("Add Terrain"));
+    m_title->setText(editing ? tr("Change the terrain") : base ? tr("New base") : tr("New terrain"));
+    m_apply->setText(editing ? tr("Update Terrain") : base ? tr("Add Base") : tr("Add Terrain"));
     setPlacing(-1);
     load();
     setStatus({}, false);
@@ -457,6 +519,9 @@ void TerrainPanel::load()
     m_roughBox->setValue(int(std::lround(m_spec.roughness * 100)));
     m_levelEdges->setChecked(m_spec.levelEdges);
     m_join->setCurrentIndex(int(m_spec.join));
+    m_magnetUnder->setChecked(m_spec.magnetUnder);
+    m_texture->setCurrentIndex(int(m_spec.texture));
+    m_textureSize->setValue(m_spec.textureSize);
     m_joinSpacing->setValue(m_spec.joinSpacing);
     m_magnetDiameter->setValue(m_spec.magnetDiameter);
     m_magnetDepth->setValue(m_spec.magnetDepth);
@@ -480,6 +545,9 @@ void TerrainPanel::readFields()
     m_spec.roughness = m_roughBox->value() / 100.0;
     m_spec.levelEdges = m_levelEdges->isChecked();
     m_spec.join = TerrainJoin(m_join->currentIndex());
+    m_spec.magnetUnder = m_magnetUnder->isChecked();
+    m_spec.texture = GroundTexture(m_texture->currentIndex());
+    m_spec.textureSize = m_textureSize->value();
     m_spec.joinSpacing = m_joinSpacing->value();
     m_spec.magnetDiameter = m_magnetDiameter->value();
     m_spec.magnetDepth = m_magnetDepth->value();
@@ -509,8 +577,30 @@ void TerrainPanel::showFields()
     const bool bevelled = m_spec.edge == TerrainEdge::Bevelled;
     m_bevelLabel->setVisible(bevelled);
     m_bevel->setVisible(bevelled);
-    const bool joined = m_spec.join != TerrainJoin::None, magnets = m_spec.join == TerrainJoin::Magnets;
-    m_joinDetails->setVisible(joined);
+    const bool joined = m_spec.join != TerrainJoin::None,
+               magnets = m_spec.join == TerrainJoin::Magnets || m_spec.magnetUnder;
+    m_joinDetails->setVisible(joined || magnets);
+    m_joinSpacingLabel->setVisible(joined);
+    m_joinSpacing->setVisible(joined);
+    {
+        const bool textured = m_spec.texture != GroundTexture::None;
+        m_textureSizeLabel->setVisible(textured);
+        m_textureSize->setVisible(textured);
+        static const char* names[] = {"", "Tuft size:", "Pebble size:", "Cobble size:", "Slab size:", "Lump size:"};
+        m_textureSizeLabel->setText(tr(names[int(m_spec.texture)]));
+    }
+    // The figure base size that matches, or "your own".
+    {
+        int match = 0;
+        for (int i = 1; i < m_preset->count(); ++i) {
+            const QVariantList v = m_preset->itemData(i).toList();
+            if (v.size() == 3 && v[0].toInt() == int(m_spec.base) && std::abs(v[1].toDouble() * m_spec.scale - m_spec.width) < 1.0 &&
+                std::abs(v[2].toDouble() * m_spec.scale - m_spec.depth) < 1.0)
+                match = i;
+        }
+        const QSignalBlocker block(m_preset);
+        m_preset->setCurrentIndex(match);
+    }
     for (QWidget* w : {static_cast<QWidget*>(m_magnetDiameterLabel), static_cast<QWidget*>(m_magnetDiameter),
                        static_cast<QWidget*>(m_magnetDepthLabel), static_cast<QWidget*>(m_magnetDepth)})
         w->setVisible(magnets);
