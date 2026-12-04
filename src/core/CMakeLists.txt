@@ -88,6 +88,7 @@ add_library(forge_core STATIC
     src/PrintOrient.cpp
     src/PrintSplit.cpp
     src/SceneryFit.cpp
+    src/BuildingPanels.cpp
     src/Scale.cpp
     src/Split.cpp
     src/SplitJoint.cpp

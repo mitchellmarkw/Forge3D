@@ -21,6 +21,7 @@
 #include "forge/core/Updates.h"
 #include "forge/core/Layout.h"
 #include "forge/core/SceneryFit.h"
+#include "forge/core/BuildingPanels.h"
 
 #include <QAction>
 #include <QApplication>
@@ -697,6 +698,11 @@ QWidget* SceneryWindow::buildRibbon()
     m_splitFit->setToolTip(tr("Cut the shape picked in Objects into pieces that fit your printer, keyed with pegs so "
                               "they glue back one way (the printer's size is the one set in Forge3D)"));
     printing->addWidget(m_splitFit);
+    m_panels = new QPushButton(tr("Wall Panels"));
+    m_panels->setToolTip(tr("Take the building picked in Objects apart into flat wall panels, mitred at the corners, "
+                            "to print lying down with no supports and glue back together"));
+    printing->addWidget(m_panels);
+    connect(m_panels, &QPushButton::clicked, this, [this] { wallPanels(); });
     printing->addStretch(1);
     row->addLayout(printing);
     connect(m_splitFit, &QPushButton::clicked, this, [this] { splitToFit(); });
@@ -738,8 +744,10 @@ void SceneryWindow::buildMenus()
     edit->addAction(tr("&Delete"), QKeySequence::Delete, this, [this] { deleteSelected(); });
     edit->addSeparator();
     QAction* fit = edit->addAction(tr("Split to &Fit..."), this, [this] { splitToFit(); });
-    connect(edit, &QMenu::aboutToShow, this, [this, undo, redo, fit] {
+    QAction* panels = edit->addAction(tr("Wall &Panels"), this, [this] { wallPanels(); });
+    connect(edit, &QMenu::aboutToShow, this, [this, undo, redo, fit, panels] {
         fit->setEnabled(m_splitFit->isEnabled());
+        panels->setEnabled(m_panels->isEnabled());
         undo->setEnabled(m_stack.canUndo());
         redo->setEnabled(m_stack.canRedo());
     });
@@ -1366,6 +1374,13 @@ void SceneryWindow::refreshCommands()
     m_newBoundary->setEnabled(!designing());
     m_newFairy->setEnabled(!designing());
     m_splitFit->setEnabled(!designing() && b && m_doc.isTopLevel(m_selected));
+    {
+        // A building, or its roof (or another of its own pieces): its walls come apart.
+        const Body* owner = b;
+        while (owner && !owner->building && owner->roofOf != kInvalidId)
+            owner = m_doc.find(owner->roofOf);
+        m_panels->setEnabled(!designing() && owner && owner->building && m_doc.isTopLevel(owner->id));
+    }
     m_editBuilding->setEnabled(!designing() && (building || (b && (b->rock || b->terrain || b->tree || b->boundary || b->fairy))));
 }
 
@@ -3607,6 +3622,66 @@ KeyOptions SceneryWindow::keyOptions() const
     o.taper = s.value(QStringLiteral("split/taper"), 2.0).toDouble();
     o.clearance = s.value(QStringLiteral("split/clearance"), 0.2).toDouble();
     return o;
+}
+
+// Wall Panels (slice 143): the picked building's walls taken apart into flat panels, laid out
+// on the plates with its roof and other pieces, as one undo step.
+void SceneryWindow::wallPanels()
+{
+    if (designing())
+        return;
+    ObjectId target = m_selected;
+    for (const Body* b = m_doc.find(target); b && !b->building && b->roofOf != kInvalidId; b = m_doc.find(target))
+        target = b->roofOf;
+    const Body* body = m_doc.find(target);
+    if (!body || !body->building || !m_doc.isTopLevel(target)) {
+        statusBar()->showMessage(tr("Pick a building in Objects first, then Wall Panels."), 8000);
+        return;
+    }
+    const QString name = QString::fromStdString(body->name);
+    if (const std::string why = building::panelProblem(*body->building); !why.empty()) {
+        QMessageBox::information(this, tr("Wall Panels"), tr("'%1' can't be taken apart into panels: %2").arg(name, QString::fromStdString(why)));
+        return;
+    }
+    const std::vector<ObjectId> own = ownPieces(target);
+    building::PanelsMade made;
+    LayoutResult laid;
+    try {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        struct RestoreCursor {
+            ~RestoreCursor() { QApplication::restoreOverrideCursor(); }
+        } restore;
+        m_stack.beginMacro("Take " + body->name + " apart into wall panels");
+        try {
+            made = building::layFlat(m_stack, m_doc, target);
+            std::vector<ObjectId> all = made.panels;
+            if (made.rest != kInvalidId)
+                all.push_back(made.rest);
+            all.insert(all.end(), own.begin(), own.end());
+            LayoutOptions options;
+            options.plate = printerVolume();
+            laid = layOut(m_stack, m_doc, all, options);
+        } catch (...) {
+            m_stack.abortMacro();
+            throw;
+        }
+        m_stack.endMacro();
+    } catch (const std::exception& e) {
+        QMessageBox::warning(this, tr("Wall Panels"), tr("Wall Panels did not work:\n%1").arg(QString::fromUtf8(e.what())));
+        return;
+    }
+    m_selected = made.panels.empty() ? kInvalidId : made.panels.front();
+    refreshScene();
+    refreshCommands();
+    QTimer::singleShot(50, this, [this] { m_viewport->fitView(); });
+    QString message = tr("%1 wall panels, laid out on %2 plate(s) with the rest: each lies on its inside face, mitred at "
+                         "its ends to glue square at the corners. Undo puts the building back.")
+                          .arg(made.panels.size())
+                          .arg(std::max(1, laid.plates));
+    if (!laid.tooBig.empty())
+        message += tr(" %n piece(s) too big for the plate were left where they were: Split to Fit them.", nullptr,
+                      int(laid.tooBig.size()));
+    statusBar()->showMessage(message, 30000);
 }
 
 // The shapes that go with `id` (its roof, a lid, moss, ivy...: made as their own shapes,

@@ -6,7 +6,7 @@ section; move an item to the roadmap when it's picked up.
 ## Agreed 2026-12-04: all of these, in this order
 
 1. Split to Fit cuts placed smartly: buildings between openings, terrain on an even grid (S31).
-2. Buildings printed as flat wall panels that glue together.
+2. Buildings printed as flat wall panels that glue together (S32).
 3. Terrain tiles that join (matching edges and pegs).
 4. Figure and diorama bases with ground textures.
 5. Rivers and water, trenches and shell craters, ground textures (grass, gravel, cobbles, mud).

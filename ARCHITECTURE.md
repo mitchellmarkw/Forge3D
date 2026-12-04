@@ -2217,6 +2217,19 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Wall panels (slice 143, Forge3D 0.150.0, Scenery 0.32.0)
+
+- `building::panels(spec, walls)` (BuildingPanels.h): for each outline side (`outlines`, × 1/scale: the outside
+  face), a plan region between the corners' mitre lines — outside corner to where the two walls' insides meet
+  (`v − T·(n1 + n2)/(1 + n1·n2)`) — carried on out 3 mm (or 500 real mm) past the outside face and 0.3 mm past
+  the inside, extruded over the walls' height, less the towers' ground (+0.5 mm). The walls ∩ region, if any, is
+  the panel; turned so its way out is +Z (along → X, up → Y: a turn, not a mirror) and dropped to Z = 0. The
+  rest (walls less all the regions), less pieces under 1 mm³, is "inside".
+- `layFlat(stack, doc, id)`: the walls' solid (`meshSolid`, + the spec's offset), replaced by the panels (side by
+  side) and the rest (where it was), as plain mesh bodies in its colour. Scenery's `wallPanels` does it in a macro
+  and lays out the panels, the rest and `ownPieces` (roof...) on the plates.
+- `panelProblem`: logs (their ends cross the mitre) and curved (bulged) drawn walls are refused.
+
 ## Split to Fit hints (slice 142, Forge3D 0.149.0, Scenery 0.31.0)
 
 - `FitHints` (PrintSplit.h): per axis, stretches (plate mm) a cut shouldn't cross, and `even`.
