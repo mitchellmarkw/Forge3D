@@ -382,14 +382,20 @@ void check(const TerrainSpec& s)
     if (!(s.smallest >= 0.02 && s.smallest <= 2))
         throw std::invalid_argument("The smallest detail must be from 0.02 to 2 mm.");
     if (s.join != TerrainJoin::None) {
-        if (s.base != TerrainBase::Rectangle || s.edge != TerrainEdge::Plain)
-            throw std::invalid_argument("Tiles that join need a rectangle base with plain edges.");
+        if (s.base == TerrainBase::Round || s.edge != TerrainEdge::Plain)
+            throw std::invalid_argument("Pieces that join need straight, plain sides: a rectangle or a hexagon, not bevelled.");
         if (!s.levelEdges)
             throw std::invalid_argument("Tiles that join need level edges, so the ground meets from one to the next.");
         if (!(s.joinSpacing >= 20 && s.joinSpacing <= 500))
             throw std::invalid_argument("The joins must be from 20 to 500 mm apart.");
-        if (std::min(s.width, s.depth) * k < s.joinSpacing)
-            throw std::invalid_argument("The tile is smaller than the joins' spacing: make it bigger, or the spacing smaller.");
+        // Room for the slots or holes: a side long enough, and opposite sides' far enough apart.
+        const double reach = s.join == TerrainJoin::Clips ? kClipReach + kClipEnd : s.magnetDiameter + 1.7;
+        const double wide = s.join == TerrainJoin::Clips ? 2 * kClipEnd + 2.0 : s.magnetDiameter + 2.0;
+        const double side = s.base == TerrainBase::Hexagon ? std::min(s.width * k / 2, std::hypot(s.width * k / 4, s.depth * k / 2))
+                                                          : std::min(s.width, s.depth) * k;
+        if (std::min(s.width, s.depth) * k < 2 * reach + 1.0 || side < wide)
+            throw std::invalid_argument(s.join == TerrainJoin::Clips ? "It's too small for the clips' slots (16 mm across at least)."
+                                                                     : "It's too small for the magnets' holes.");
         if (s.join == TerrainJoin::Clips && s.baseThickness < kClipDepth + 1.0)
             throw std::invalid_argument("The base must be at least 3 mm thick for the clips' slots.");
         if (s.join == TerrainJoin::Magnets) {
@@ -545,24 +551,26 @@ void scatter(TerrainSpec& s, int craters, int crags, int paths, std::uint32_t se
 std::vector<JoinSpot> joinSpots(const TerrainSpec& s)
 {
     std::vector<JoinSpot> out;
-    if (s.join == TerrainJoin::None || s.base != TerrainBase::Rectangle)
+    if (s.join == TerrainJoin::None || s.base == TerrainBase::Round)
         return out;
-    const double k = 1.0 / s.scale;
-    const double a = s.width * k / 2, b = s.depth * k / 2, step = s.joinSpacing;
-    // Along an edge from (x0, y0) by (ux, uy), out of it (ox, oy): as many joins as whole
-    // stretches fit, `step` apart about its middle (so two edges the same length line up either
-    // way round, and on sides that are whole numbers of stretches, each in a stretch's middle).
-    const auto edge = [&](double x0, double y0, double ux, double uy, double length, double ox, double oy) {
+    const double step = s.joinSpacing;
+    // Each side (the outline's corners, anticlockwise): as many joins as whole stretches fit,
+    // `step` apart about its middle (so two sides the same length line up either way round, and
+    // on sides that are whole numbers of stretches, each in a stretch's middle). One at least, in
+    // the middle (a small base's).
+    const auto corners = outlinePoints(s, 0.0);
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        const auto p = corners[i], q = corners[(i + 1) % corners.size()];
+        const double length = std::hypot(q[0] - p[0], q[1] - p[1]);
+        if (length <= 0)
+            continue;
+        const double ux = (q[0] - p[0]) / length, uy = (q[1] - p[1]) / length;
         const int n = std::max(1, int(std::floor(length / step + 1e-6)));
-        for (int i = 0; i < n; ++i) {
-            const double t = length / 2 + (i - (n - 1) / 2.0) * step;
-            out.push_back({x0 + ux * t, y0 + uy * t, ox, oy});
+        for (int k = 0; k < n; ++k) {
+            const double t = length / 2 + (k - (n - 1) / 2.0) * step;
+            out.push_back({p[0] + ux * t, p[1] + uy * t, uy, -ux});
         }
-    };
-    edge(-a, -b, 1, 0, 2 * a, 0, -1);  // front, from the left
-    edge(a, -b, 0, 1, 2 * b, 1, 0);    // right, from the front
-    edge(a, b, -1, 0, 2 * a, 0, 1);    // back, from the right
-    edge(-a, b, 0, -1, 2 * b, -1, 0);  // left, from the back
+    }
     return out;
 }
 

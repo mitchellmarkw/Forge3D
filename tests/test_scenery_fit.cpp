@@ -388,3 +388,46 @@ TEST_CASE("Figure bases: hexagons, textures, a magnet underneath", "[scenery][te
     big.depth = 20 * big.scale;
     CHECK_THROWS(terrain::check(big));
 }
+
+// Slice 146: bases that join.
+TEST_CASE("Square and hexagon bases join too", "[scenery][terrain][join]")
+{
+    // A 25 mm square base: one clip slot in the middle of each side.
+    TerrainSpec sq = terrain::baseFor(56, TerrainBase::Rectangle, 25, 25);
+    sq.edge = TerrainEdge::Plain;
+    sq.levelEdges = true;
+    sq.join = TerrainJoin::Clips;
+    CHECK_NOTHROW(terrain::check(sq));
+    const auto spots = terrain::joinSpots(sq);
+    REQUIRE(spots.size() == 4);
+    for (const auto& p : spots)
+        CHECK(std::abs(p.x * p.outY - p.y * p.outX) < 1e-9);  // each in its side's middle
+
+    // A 40 mm hexagon (across its flats): one on each of its six sides, facing out of it.
+    TerrainSpec hex = terrain::baseFor(56, TerrainBase::Hexagon, 40 * 2 / std::sqrt(3.0), 40);
+    hex.edge = TerrainEdge::Plain;
+    hex.levelEdges = true;
+    hex.join = TerrainJoin::Magnets;
+    CHECK_NOTHROW(terrain::check(hex));
+    const auto six = terrain::joinSpots(hex);
+    REQUIRE(six.size() == 6);
+    for (const auto& p : six) {
+        CHECK(std::hypot(p.outX, p.outY) == Catch::Approx(1.0));
+        CHECK(std::hypot(p.x, p.y) == Catch::Approx(20.0).margin(0.01));  // a regular hexagon's sides are 20 from its middle
+    }
+    const Mesh m = terrain::make(hex, true);
+    CHECK(!m.indices.empty());
+
+    // Not round, nor bevelled; nor too small for the slots.
+    TerrainSpec round = sq;
+    round.base = TerrainBase::Round;
+    CHECK_THROWS(terrain::check(round));
+    TerrainSpec bevelled = sq;
+    bevelled.edge = TerrainEdge::Bevelled;
+    CHECK_THROWS(terrain::check(bevelled));
+    TerrainSpec tiny = terrain::baseFor(56, TerrainBase::Rectangle, 15, 15);
+    tiny.edge = TerrainEdge::Plain;
+    tiny.levelEdges = true;
+    tiny.join = TerrainJoin::Clips;
+    CHECK_THROWS(terrain::check(tiny));
+}

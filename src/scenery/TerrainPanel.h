@@ -51,6 +51,8 @@ private:
     QComboBox* m_base = nullptr;
     QDoubleSpinBox* m_width = nullptr;
     QDoubleSpinBox* m_depth = nullptr;
+    QDoubleSpinBox* m_printWidth = nullptr;  // slice 146: the size as printed
+    QDoubleSpinBox* m_printDepth = nullptr;
     QDoubleSpinBox* m_thickness = nullptr;
     QComboBox* m_edge = nullptr;
     QLabel* m_bevelLabel = nullptr;
