@@ -89,13 +89,23 @@ struct FitPlan {
     bool turned = false;  // pieces lie turned a quarter on the plate (X and Y swapped)
 };
 
+// What a model says about where it would rather be cut (slice 142): stretches along X, Y and
+// Z (plate mm) a cut shouldn't cross (a building's doors and windows), or cut evenly into
+// pieces the same size whatever it cuts through (terrain, as tiles).
+struct FitHints {
+    std::array<std::vector<std::array<double, 2>>, 3> avoid;
+    bool even = false;
+};
+
 // The plane of a cut, for a model whose box is `box`.
 SplitPlane planeOf(const FitCut& cut, const Bounds& box);
 // The cuts that make `id` fit `volume`: as few as will do, each where it cuts through
 // least. Level and upright cuts only, unless `angled`: then each may lean up to 30°
 // where that cuts through less. Empty cuts when it already fits.
+// With `hints`, a cut keeps out of their stretches where it can (only crossing one where
+// there's no other way to make the pieces fit), or they're cut evenly.
 FitPlan planFitCuts(const Document& doc, ObjectId id, const std::array<double, 3>& volume, const KeyOptions& options,
-                    bool angled);
+                    bool angled, const FitHints& hints = {});
 // What's wrong with a set of cuts (after the user moved them): pieces that would be
 // too long for the printer, cuts that cross inside the model or miss it. Worked out
 // from the model's box, so it errs on the safe side. Empty when they'll do.

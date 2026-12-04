@@ -626,7 +626,7 @@ std::array<double, 3> roomFor(const std::array<double, 3>& volume, const KeyOpti
 }  // namespace
 
 FitPlan planFitCuts(const Document& doc, ObjectId id, const std::array<double, 3>& volume, const KeyOptions& options,
-                    bool angled)
+                    bool angled, const FitHints& hints)
 {
     FitPlan plan;
     const SmartPlan counts = planSmartSplit(doc, id, volume, options);
@@ -688,9 +688,17 @@ FitPlan planFitCuts(const Document& doc, ObjectId id, const std::array<double, 3
                 area = areaOf(p);
                 if (area <= 0.0)
                     return std::numeric_limits<double>::max();  // misses the model
+                // Evenly (tiles): only how far from the even spacing it is.
+                if (hints.even)
+                    return std::abs(c.position - ideal) + std::abs(c.tilt);
+                // Through something to keep whole (a door, a window): only if nothing else will do.
+                double crossing = 0.0;
+                for (const auto& [a, b] : hints.avoid[std::size_t(axis)])
+                    if (hi > a && lo < b)
+                        crossing += 1.0;
                 // Nearer the even spacing breaks ties; a lean has to earn its place.
                 return area * (1.0 + 0.2 * std::abs(c.position - ideal) / std::max(limit, 1.0) +
-                               0.05 * std::abs(c.tilt) / 30.0) +
+                               0.05 * std::abs(c.tilt) / 30.0 + 1000.0 * crossing) +
                        0.01 * std::abs(c.position - ideal);
             };
             FitCut best{axis, std::clamp(ideal, std::min(from, to), std::max(from, to)), (axis + 1) % 3, 0.0};
@@ -705,7 +713,32 @@ FitPlan planFitCuts(const Document& doc, ObjectId id, const std::array<double, 3
                     best = c;
                 }
             }
-            if (angled) {
+            // Just clear of each stretch to keep whole, and half way between two.
+            {
+                std::vector<double> places;
+                const auto& avoid = hints.avoid[std::size_t(axis)];
+                for (const auto& [a, b] : avoid) {
+                    places.push_back(a - 0.5);
+                    places.push_back(b + 0.5);
+                }
+                for (std::size_t i = 0; i < avoid.size(); ++i)
+                    for (std::size_t j = 0; j < avoid.size(); ++j)
+                        if (avoid[j][0] > avoid[i][1])
+                            places.push_back((avoid[i][1] + avoid[j][0]) / 2);
+                for (double at : places) {
+                    if (at < std::min(from, to) || at > std::max(from, to))
+                        continue;
+                    FitCut c = best;
+                    c.position = at;
+                    c.tilt = 0.0;
+                    const double v = cost(c, area);
+                    if (v < bestCost) {
+                        bestCost = v;
+                        best = c;
+                    }
+                }
+            }
+            if (angled && !hints.even) {
                 // Leaning cuts, near the best level place.
                 const FitCut level = best;
                 const double step = samples > 1 ? (to - from) / (samples - 1) : 0.0;

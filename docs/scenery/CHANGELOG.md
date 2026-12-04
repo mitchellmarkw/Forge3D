@@ -1,5 +1,13 @@
 # Forge3D Scenery changelog
 
+## 0.31.0 Beta — Split to Fit cuts in the right places (2026-12-04)
+
+- **Buildings, fairy houses and walls are cut between their doors, windows, slits and gateways**, not through
+  them: each cut keeps a little clear of every opening (its frame and arch stones too), and only goes through
+  one when there's no other way to make the pieces fit. Level cuts on tall towers keep clear of them too.
+- **Terrain is cut evenly into tiles** the same size, in straight lines, whatever's on it.
+- The panel says which it's doing. Plan Again plans this way too; cuts you move are where you put them.
+
 ## 0.30.0 Beta — Split to Fit (2026-12-03)
 
 - **Split to Fit** (on the ribbon, and Edit > Split to Fit): a shape too big for your printer is cut into pieces

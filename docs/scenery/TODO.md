@@ -3,20 +3,29 @@
 Ideas and follow-ups not yet scheduled on the roadmap (docs/scenery/ROADMAP.md). Newest at the top of each
 section; move an item to the roadmap when it's picked up.
 
+## Agreed 2026-12-04: all of these, in this order
+
+1. Split to Fit cuts placed smartly: buildings between openings, terrain on an even grid (S31).
+2. Buildings printed as flat wall panels that glue together.
+3. Terrain tiles that join (matching edges and pegs).
+4. Figure and diorama bases with ground textures.
+5. Rivers and water, trenches and shell craters, ground textures (grass, gravel, cobbles, mud).
+6. Castle parts: curtain walls joined between towers, a keep, buttresses, wall walks and stairs,
+   machicolations and hoardings.
+7. Half-timbered houses: timber framing, jettied storeys, dormers, porches.
+8. Roofs: tiles, slates, corrugated metal; sawtooth, lean-to and dome roofs.
+9. Ruins: broken wall tops, missing bricks, battle damage.
+10. Trees: oak, pine, bamboo, cactus, crystal and coral alien trees; trunk and foliage as two shapes.
+11. Forge3D: Brick Figure's pieces placed on the plate; drag the head's cut disc in the view.
+
 ## Printing
 
-- **Slice to fit the printer** (asked for, 2026-11-30), like Forge3D's Split to Fit: cut a piece too big for the
-  bed (a building, a terrain base, a long wall 3x or more the bed's size) into pieces that each fit. Show the
-  cuts first and let them be moved. Pegs or keys line the pieces up, and the pieces are laid out on plates.
-  Cut buildings along walls between openings and terrain on a grid; keep a roof its own piece.
+- (Slice to fit the printer: done, S30; cuts between openings and terrain on a grid: S31.)
 
 ## Buildings
 
-- **Draw a house's outline** (asked for, 2026-12-01): a sketch option to draw an outline on the base plane (the
-  plate) and build a house in that shape: a building, or a storybook cottage (its walls and roof following the
-  outline, whatever its shape).
-- (Fairy houses: tree stump, toadstool, snail shell, hollow log, gnome hill: done, S20.) Still to come: chimneys,
-  leaf roofs, more kinds (a teapot, a boot, a pumpkin, an acorn), moss and climbing ivy.
+- (Draw a house's outline: done, S26 and S27.)
+- (Fairy houses, chimneys, leaf roofs, teapot, boot, pumpkin, acorn, moss and ivy: done, S20–S25.)
 - (Thatched roofs: done, S20, for buildings, towers and fairy houses.)
 - **Building parts, for castles, fortresses, factories, shops and other structures:**
   - (Arched doors and windows — round, pointed, segmental — with voussoirs; arrow and cross slits: done, S11;
@@ -65,4 +74,4 @@ section; move an item to the roadmap when it's picked up.
 
 ## Releases
 
-- Published: Forge3D 0.128.0 and Forge3D Scenery 0.10.0 (before them: 0.122.0 and Scenery 0.5.0, its first).
+- Published: Forge3D 0.148.0 and Forge3D Scenery 0.30.0 (before them: 0.128.0 and Scenery 0.10.0).

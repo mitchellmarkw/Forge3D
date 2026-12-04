@@ -170,6 +170,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 139 | Flat fairy doors, set into the wall or standing proud; the boot\'s door in its side (Scenery 0.28.0, file format 81) | Done (0.148.0) |
 | 140 | Fairy doors joined on sharply curved houses; the snail taken out of the kinds (Scenery 0.29.0) | Done (0.148.0) |
 | 141 | Split to Fit shared with Scenery: its panel and planes in the shared window pieces (Scenery 0.30.0) | Done (0.148.0) |
+| 142 | Split to Fit hints: stretches to keep whole, or cut evenly (Scenery 0.31.0) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 
