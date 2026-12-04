@@ -85,6 +85,10 @@ private:
     QPushButton* m_addCrater = nullptr;
     QPushButton* m_addCrag = nullptr;
     QPushButton* m_addPath = nullptr;
+    QPushButton* m_addRiver = nullptr;  // slice 147
+    QPushButton* m_addTrench = nullptr;
+    QPushButton* m_addShellHole = nullptr;
+    QCheckBox* m_resin = nullptr;
     QListWidget* m_features = nullptr;
     QWidget* m_featureDetails = nullptr;
     QLabel* m_featureSizeLabel = nullptr;
@@ -94,6 +98,7 @@ private:
     QSpinBox* m_craters = nullptr;
     QSpinBox* m_crags = nullptr;
     QSpinBox* m_paths = nullptr;
+    QSpinBox* m_shellHoles = nullptr;
     QDoubleSpinBox* m_smallest = nullptr;
     QLabel* m_size = nullptr;
     QLabel* m_status = nullptr;

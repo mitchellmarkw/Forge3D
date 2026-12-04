@@ -41,7 +41,8 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S32 (Forge3D 143) | Wall Panels: a building's walls as flat panels, mitred at the corners, to print lying down and glue together | Done |
 | S33 (Forge3D 144) | Terrain tiles that join: tile sizes; dog-bone clip slots (and the clips) or magnet holes, spaced so tiles line up either way round | Done |
 | S34 (Forge3D 145) | Figure and diorama bases (usual sizes, hexagons, a magnet underneath); ground surfaces: grass, gravel, cobbles, flagstones, mud | Done |
-| S35 (Forge3D 146) | Printed width and depth for terrain and bases; clip slots and magnet holes on bases and hexagons with straight sides | **Delivered for testing** |
+| S35 (Forge3D 146) | Printed width and depth for terrain and bases; clip slots and magnet holes on bases and hexagons with straight sides | Done |
+| S36 (Forge3D 147) | Rivers (level water to paint, or left for resin), trenches with parapets, shell holes (and scattered for a battlefield) | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.
