@@ -251,6 +251,12 @@ void check(const BoundarySpec& s)
             throw std::invalid_argument("Piers must be at least 500 mm apart.");
         if (s.battlements && !(s.parapetHeight >= 300 && s.merlonWidth >= 100 && s.crenelWidth >= 100))
             throw std::invalid_argument("Battlements: the parapet at least 300 mm high, merlons and crenels at least 100 mm.");
+        if (s.towers && !(s.towerSize == 0 || (s.towerSize >= s.thickness && s.towerSize <= 30000)))
+            throw std::invalid_argument("Towers must be at least as wide as the wall is thick, and at most 30 m.");
+        if (s.towers && !(s.towerRise >= 0 && s.towerRise <= 30000))
+            throw std::invalid_argument("Towers rise from 0 to 30 m above the wall.");
+        if (s.buttresses && !(s.buttressSpacing >= 1000))
+            throw std::invalid_argument("Buttresses must be at least 1 m apart.");
     } else {
         if (!(s.postSpacing >= 100 && s.postSpacing <= 10000))
             throw std::invalid_argument("Posts must be from 100 mm to 10 m apart.");
@@ -259,6 +265,11 @@ void check(const BoundarySpec& s)
     }
     if (!(s.smallest >= 0.02 && s.smallest <= 2))
         throw std::invalid_argument("The smallest detail must be from 0.02 to 2 mm.");
+}
+
+double towerAcross(const BoundarySpec& s)
+{
+    return s.towerSize > 0 ? s.towerSize : std::max(3.0 * s.thickness, 3000.0);
 }
 
 double gateBlockWidth(const BoundarySpec& s, const BoundaryGate& g)
@@ -518,13 +529,15 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
                 for (int j = 0; j < m; ++j) {
                     // Not in a gate's block (its own sides stand in for piers there).
                     const double u = L * j / m;
+                    if (j == 0 && s.towers)
+                        continue;  // a tower there
                     bool inGate = false;
                     for (const BoundaryGate& g : gates)
                         inGate = inGate || (g.segment == int(i) && std::abs(u - g.along * k) < gateBlockWidth(s, g) * k / 2 + pier / 2);
                     if (!inGate)
                         spots.push_back({{a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m}, ang});
                 }
-                if (i + 1 == segs.size() && !s.closed)
+                if (i + 1 == segs.size() && !s.closed && !s.towers)
                     spots.push_back({b, ang});
             }
             for (std::size_t i = 0; i < spots.size(); ++i) {
@@ -535,6 +548,100 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
                 const Transform tr = Transform::translation({spots[i].first[0], spots[i].first[1], 0}) *
                                      Transform::rotationXYZ(0, 0, spots[i].second * 180.0 / kPi);
                 parts.push_back(meshkernel::transformed(meshkernel::merged(piece), tr));
+            }
+        }
+        // A castle's curtain wall (slice 149).
+        const double out = s.outsideLeft ? 1.0 : -1.0;  // its outside: the run's local -Y (right), or +Y
+        const double towerR = s.towers ? towerAcross(s) * k / 2 : 0.0;
+        const double endClear = s.towers ? towerR : s.piers ? pier / 2 : 0.0;
+        // Towers at its points (where piers were), the wall running into them.
+        if (s.towers) {
+            std::vector<std::pair<P2, double>> at;
+            for (std::size_t i = 0; i < segs.size(); ++i)
+                at.push_back({segs[i].first, angleOf(segs[i].first, segs[i].second)});
+            if (!s.closed && !segs.empty())
+                at.push_back({segs.back().second, angleOf(segs.back().first, segs.back().second)});
+            BuildingSpec tw = run;
+            tw.battlements = false;
+            tw.width = tw.depth = towerAcross(s) * 0.5;  // a core, hidden in the tower
+            tw.height = s.height * 0.5;
+            BuildingTower t;
+            t.shape = s.towerShape;
+            t.size = towerAcross(s);
+            t.height = s.height + s.towerRise;
+            t.top = s.towerTop;
+            tw.parapetHeight = s.parapetHeight;
+            tw.merlonWidth = s.merlonWidth;
+            tw.crenelWidth = s.crenelWidth;
+            tw.towers = {t};
+            for (std::size_t i = 0; i < at.size(); ++i) {
+                tw.seed = s.seed + 9000u + std::uint32_t(i) * 17u;
+                const building::Made made = building::make(tw, quick);
+                for (const auto& nt : made.notes)
+                    note(nt);
+                const Transform tr = Transform::translation({at[i].first[0], at[i].first[1], 0}) *
+                                     Transform::rotationXYZ(0, 0, at[i].second * 180.0 / kPi);
+                parts.push_back(meshkernel::transformed(meshkernel::fromTriangles(made.walls.positions, made.walls.indices), tr));
+                for (const auto& [role, m] : made.pieces)
+                    if (pieces)
+                        pieces->push_back({role, meshOf(meshkernel::transformed(meshkernel::fromTriangles(m.positions, m.indices), tr))});
+            }
+        }
+        // Clear of a gate's block along a run?
+        const auto clearOfGates = [&](std::size_t i, double u0, double u1) {
+            for (const BoundaryGate& g : gates)
+                if (g.segment == int(i)) {
+                    const double c = g.along * k, half = gateBlockWidth(s, g) * k / 2;
+                    if (u1 > c - half && u0 < c + half)
+                        return false;
+                }
+            return true;
+        };
+        // Stairs up its inside to the top: a flight along each run, from just past its start.
+        if (s.stairs) {
+            const double rise = std::max(180.0 * k, 2 * sm), tread = rise * 1.3;
+            const int n = std::max(3, int(std::ceil(H / rise)));
+            const double flight = n * tread, w = std::max(0.6 * T, std::max(700.0 * k, 4 * sm));
+            for (std::size_t i = 0; i < segs.size(); ++i) {
+                const auto [a, b] = segs[i];
+                const double L = std::hypot(b[0] - a[0], b[1] - a[1]), ang = angleOf(a, b);
+                const double u0 = endClear + 0.3 * T;
+                if (u0 + flight > L - endClear || !clearOfGates(i, u0, u0 + flight))
+                    continue;  // (no room in this run)
+                // Its inner face: +Y (left) if the outside's the right.
+                const double y0 = -out * T / 2, y1 = -out * (T / 2 + w);
+                std::vector<MeshSolid> steps;
+                for (int st = 0; st < n; ++st)
+                    steps.push_back(boxAt({u0 + st * tread, std::min(y0, y1) - (out > 0 ? 0.0 : 0.05), 0},
+                                          {u0 + flight, std::max(y0, y1) + (out > 0 ? 0.05 : 0.0), std::min(H, (st + 1) * H / n)}, 0, {0, 0, 0}));
+                const Transform tr = Transform::translation({a[0], a[1], 0}) * Transform::rotationXYZ(0, 0, ang * 180.0 / kPi);
+                parts.push_back(meshkernel::transformed(meshkernel::merged(steps), tr));
+            }
+        }
+        // Buttresses on its outside: stepped back twice as they rise.
+        if (s.buttresses) {
+            const double bw = std::max(0.7 * T, 3 * sm), d = std::max(0.8 * T, 3 * sm);
+            for (std::size_t i = 0; i < segs.size(); ++i) {
+                const auto [a, b] = segs[i];
+                const double L = std::hypot(b[0] - a[0], b[1] - a[1]), ang = angleOf(a, b);
+                const double first = endClear + bw, last = L - endClear - bw, step = s.buttressSpacing * k;
+                if (last < first)
+                    continue;
+                const int m = std::max(1, int(std::floor((last - first) / step)) + 1);
+                const double used = (m - 1) * step, start = (first + last - used) / 2;
+                for (int j = 0; j < m; ++j) {
+                    const double u = start + j * step;
+                    if (!clearOfGates(i, u - bw, u + bw))
+                        continue;
+                    const double face = out * T / 2;
+                    const auto slab = [&](double depth, double z0, double z1) {
+                        const double y0 = face - out * 0.1, y1 = face + out * depth;
+                        return boxAt({u - bw / 2, std::min(y0, y1), z0}, {u + bw / 2, std::max(y0, y1), z1}, 0, {0, 0, 0});
+                    };
+                    const MeshSolid one = meshkernel::merged({slab(d, 0, 0.45 * H), slab(0.66 * d, 0, 0.72 * H), slab(0.33 * d, 0, 0.9 * H)});
+                    const Transform tr = Transform::translation({a[0], a[1], 0}) * Transform::rotationXYZ(0, 0, ang * 180.0 / kPi);
+                    parts.push_back(meshkernel::transformed(one, tr));
+                }
             }
         }
     } else {

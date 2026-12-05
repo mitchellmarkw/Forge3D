@@ -46,6 +46,8 @@ std::optional<std::size_t> pickedGate(const BoundarySpec& s, const std::array<do
 BoundaryGate keptIn(const BoundarySpec& s, BoundaryGate g);
 // How wide the block round a gate is, and how high (real mm).
 double gateBlockWidth(const BoundarySpec& s, const BoundaryGate& g);
+// A curtain wall's towers' size across (real mm; slice 149).
+double towerAcross(const BoundarySpec& s);
 double gateBlockHeight(const BoundarySpec& s, const BoundaryGate& g);
 
 // Posts at its points, to see and drag them (model mm); the picked one's taller.
