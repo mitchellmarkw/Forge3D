@@ -176,6 +176,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 145 | Scenery's figure bases (sizes, hexagons, magnet underneath) and ground surfaces (Scenery 0.34.0, file format 83) | Done (unreleased) |
 | 146 | Scenery's printed sizes for terrain and bases; joins on hexagons and bases (Scenery 0.35.0) | Done (unreleased) |
 | 147 | Scenery's rivers (water or resin), trenches and shell holes (Scenery 0.36.0, file format 84) | Done (unreleased) |
+| 148 | Scenery's tech tiles: deck plates, tread plate, grating; crates, vents, hatches, consoles, pylons, pipes (Scenery 0.37.0, file format 85) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

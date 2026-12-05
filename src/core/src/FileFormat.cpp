@@ -44,6 +44,9 @@ const char* textureName(GroundTexture g)
     case GroundTexture::Cobbles: return "cobbles";
     case GroundTexture::Flagstones: return "flagstones";
     case GroundTexture::Mud: return "mud";
+    case GroundTexture::DeckPlates: return "deckPlates";
+    case GroundTexture::TreadPlate: return "treadPlate";
+    case GroundTexture::Grating: return "grating";
     }
     return "none";
 }
@@ -445,11 +448,13 @@ json bodyToJson(const Body& b)
     }
     if (b.terrain) {
         const TerrainSpec& t = *b.terrain;
-        static const char* kinds[] = {"crater", "crag", "path", "river", "trench", "shellHole"};
+        static const char* kinds[] = {"crater", "crag", "path", "river", "trench", "shellHole",
+                                      "crate", "vent", "hatch", "console", "pylon", "pipe"};
         json features = json::array();
         for (const TerrainFeature& f : t.features)
             features.push_back(json{{"kind", kinds[int(f.kind)]}, {"at", {f.x, f.y}},     {"to", {f.x2, f.y2}},
-                                    {"size", f.size},             {"depth", f.depth}, {"scattered", f.scattered}});
+                                    {"size", f.size},             {"depth", f.depth}, {"scattered", f.scattered},
+                                    {"angle", f.angle}});
         j["terrain"] = json{{"scale", t.scale},
                             {"base", t.base == TerrainBase::Round ? "round" : t.base == TerrainBase::Hexagon ? "hexagon" : "rectangle"},
                             {"size", {t.width, t.depth}},
@@ -1119,7 +1124,8 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             {
                 const std::string tex = tj->value("texture", std::string("none"));
                 for (GroundTexture g : {GroundTexture::None, GroundTexture::Grass, GroundTexture::Gravel, GroundTexture::Cobbles,
-                                        GroundTexture::Flagstones, GroundTexture::Mud})
+                                        GroundTexture::Flagstones, GroundTexture::Mud, GroundTexture::DeckPlates,
+                                        GroundTexture::TreadPlate, GroundTexture::Grating})
                     if (tex == textureName(g))
                         t.texture = g;
                 t.textureSize = tj->value("textureSize", t.textureSize);
@@ -1149,12 +1155,14 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                 for (const json& fj : *fs) {
                     TerrainFeature f;
                     const std::string k = fj.value("kind", std::string("crater"));
-                    f.kind = k == "crag"        ? TerrainFeatureKind::Crag
-                             : k == "path"      ? TerrainFeatureKind::Path
-                             : k == "river"     ? TerrainFeatureKind::River
-                             : k == "trench"    ? TerrainFeatureKind::Trench
-                             : k == "shellHole" ? TerrainFeatureKind::ShellHole
-                                           : TerrainFeatureKind::Crater;
+                    {
+                        static const char* names[] = {"crater", "crag", "path", "river", "trench", "shellHole",
+                                                      "crate", "vent", "hatch", "console", "pylon", "pipe"};
+                        f.kind = TerrainFeatureKind::Crater;
+                        for (int n = 0; n < 12; ++n)
+                            if (k == names[n])
+                                f.kind = TerrainFeatureKind(n);
+                    }
                     if (const auto at = fj.find("at"); at != fj.end() && at->is_array() && at->size() == 2)
                         f.x = (*at)[0].get<double>(), f.y = (*at)[1].get<double>();
                     if (const auto to = fj.find("to"); to != fj.end() && to->is_array() && to->size() == 2)
@@ -1162,6 +1170,7 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     f.size = fj.value("size", f.size);
                     f.depth = fj.value("depth", f.depth);
                     f.scattered = fj.value("scattered", f.scattered);
+                    f.angle = fj.value("angle", 0.0);
                     t.features.push_back(f);
                 }
             t.seed = tj->value("seed", t.seed);

@@ -14,18 +14,32 @@ enum class TerrainBase { Rectangle, Round, Hexagon };  // Round: a circle or an 
 enum class TerrainEdge { Plain, Bevelled };
 // Slice 147: River (a channel with water in it, a line like a path), Trench (steep-sided, deep,
 // a parapet each side), ShellHole (a sharp, ragged crater).
-enum class TerrainFeatureKind { Crater, Crag, Path, River, Trench, ShellHole };
+// Slice 148, tech tiles' parts: a Crate, a Vent (slotted), a Hatch (round), a Console (a sloped
+// desk), a Pylon (a banded column), a Pipe (a line, on supports).
+enum class TerrainFeatureKind { Crater, Crag, Path, River, Trench, ShellHole, Crate, Vent, Hatch, Console, Pylon, Pipe };
+// A tech tile's part (slice 148): made as a solid on the ground, not shaped into it.
+inline bool isPart(TerrainFeatureKind k)
+{
+    return k >= TerrainFeatureKind::Crate;
+}
 // Whether it runs from (x, y) to (x2, y2) rather than sitting at (x, y).
 inline bool isLine(TerrainFeatureKind k)
 {
-    return k == TerrainFeatureKind::Path || k == TerrainFeatureKind::River || k == TerrainFeatureKind::Trench;
+    return k == TerrainFeatureKind::Path || k == TerrainFeatureKind::River || k == TerrainFeatureKind::Trench ||
+           k == TerrainFeatureKind::Pipe;
 }
 // How tiles join (slice 144): none; dog-bone clips (a slot under each edge, half on each tile, a clip
 // printed apart pressed into both); magnet holes underneath (to hold to a steel sheet).
 enum class TerrainJoin { None, Clips, Magnets };
 // The ground's surface (slice 145): its own, or grass (stubbly tufts), gravel (pebbles), cobbles
 // (rounded setts), flagstones (flat slabs in rows), mud (rutted, puddled).
-enum class GroundTexture { None, Grass, Gravel, Cobbles, Flagstones, Mud };
+// Slice 148, tech: deck plates (panels, seams and rivets), tread plate (raised diamonds), grating
+// (a grid of slots).
+enum class GroundTexture { None, Grass, Gravel, Cobbles, Flagstones, Mud, DeckPlates, TreadPlate, Grating };
+inline bool isTech(GroundTexture t)
+{
+    return t >= GroundTexture::DeckPlates;
+}
 
 // Something on the ground, at (x, y) from the base's middle (real mm). A path runs from
 // there to (x2, y2).
@@ -36,6 +50,7 @@ struct TerrainFeature {
     double size = 2000.0;   // a crater's or crag's across; a path's, river's or trench's width
     double depth = 600.0;   // a crater's depth; a crag's height; how far a path, river or trench is sunk
     bool scattered = false;  // put there by Scatter (Scatter again replaces it)
+    double angle = 0.0;      // slice 148: a part's turn about the vertical (degrees)
     bool operator==(const TerrainFeature&) const = default;
 };
 

@@ -257,7 +257,8 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     // Its surface (slice 145).
     m_texture = new QComboBox;
     for (GroundTexture t : {GroundTexture::None, GroundTexture::Grass, GroundTexture::Gravel, GroundTexture::Cobbles,
-                            GroundTexture::Flagstones, GroundTexture::Mud})
+                            GroundTexture::Flagstones, GroundTexture::Mud, GroundTexture::DeckPlates,
+                            GroundTexture::TreadPlate, GroundTexture::Grating})
         m_texture->addItem(tr(terrain::title(t)));
     m_texture->setToolTip(tr("What the ground's covered with: short grass, gravel, cobbles, flagstones or mud"));
     ground->addLayout(labelled(tr("Surface:"), m_texture));
@@ -311,6 +312,19 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
                                "up each side (chain them for a zig-zag)"));
     m_addShellHole->setToolTip(tr("Then click on the ground where the shell landed: a sharp crater, its rim thrown up "
                                   "ragged"));
+    // Tech parts (slice 148).
+    m_addCrate = new QPushButton(tr("Crate"));
+    m_addVent = new QPushButton(tr("Vent"));
+    m_addHatch = new QPushButton(tr("Hatch"));
+    m_addConsole = new QPushButton(tr("Console"));
+    m_addPylon = new QPushButton(tr("Pylon"));
+    m_addPipe = new QPushButton(tr("Pipe"));
+    m_addCrate->setToolTip(tr("Then click where it goes: a crate, its panels set in"));
+    m_addVent->setToolTip(tr("Then click where it goes: a low vent, slots across its top"));
+    m_addHatch->setToolTip(tr("Then click where it goes: a round hatch in the deck"));
+    m_addConsole->setToolTip(tr("Then click where it goes: a control desk, its top sloping up to the back"));
+    m_addPylon->setToolTip(tr("Then click where it goes: a banded column"));
+    m_addPipe->setToolTip(tr("Then click where the pipe starts, and where it ends: on supports, a flange at each end"));
     for (QPushButton* b : {m_addCrater, m_addCrag, m_addPath}) {
         b->setCheckable(true);
         buttons->addWidget(b);
@@ -322,6 +336,16 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
         buttons2->addWidget(b);
     }
     feat->addLayout(buttons2);
+    feat->addWidget(new QLabel(tr("Tech parts:")));
+    auto* tech1 = new QHBoxLayout;
+    auto* tech2 = new QHBoxLayout;
+    int n = 0;
+    for (QPushButton* b : {m_addCrate, m_addVent, m_addHatch, m_addConsole, m_addPylon, m_addPipe}) {
+        b->setCheckable(true);
+        (n++ < 3 ? tech1 : tech2)->addWidget(b);
+    }
+    feat->addLayout(tech1);
+    feat->addLayout(tech2);
     m_resin = new QCheckBox(tr("Rivers' water left out, for resin"));
     m_resin->setToolTip(tr("Leave rivers' channels open to pour resin in (dammed where they leave the piece), rather than "
                            "a level surface with ripples to paint"));
@@ -339,6 +363,9 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     m_featureDepth = spin(0, 100000, 0, 50, real, {});
     m_featureDepthLabel = new QLabel;
     featForm->addRow(m_featureDepthLabel, m_featureDepth);
+    m_featureAngle = spin(-360, 360, 0, 15, tr("°"), tr("Its turn (a pipe follows its line)"));
+    m_featureAngleLabel = new QLabel(tr("Turn:"));
+    featForm->addRow(m_featureAngleLabel, m_featureAngle);
     auto* remove = new QPushButton(tr("Remove"));
     remove->setToolTip(tr("Take the picked one out (Delete)"));
     featForm->addRow(remove);
@@ -354,6 +381,8 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     scatterForm->addRow(tr("Paths:"), m_paths);
     m_shellHoles = count(80, tr("How many shell holes Scatter puts (a battlefield)"));
     scatterForm->addRow(tr("Shell holes:"), m_shellHoles);
+    m_techParts = count(40, tr("How many tech parts Scatter puts: crates, vents, hatches, consoles and pylons"));
+    scatterForm->addRow(tr("Tech parts:"), m_techParts);
     feat->addLayout(scatterForm);
     auto* scatterRow = new QHBoxLayout;
     auto* scatter = new QPushButton(tr("Scatter"));
@@ -430,6 +459,18 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     placer(m_addRiver, TerrainFeatureKind::River);
     placer(m_addTrench, TerrainFeatureKind::Trench);
     placer(m_addShellHole, TerrainFeatureKind::ShellHole);
+    placer(m_addCrate, TerrainFeatureKind::Crate);
+    placer(m_addVent, TerrainFeatureKind::Vent);
+    placer(m_addHatch, TerrainFeatureKind::Hatch);
+    placer(m_addConsole, TerrainFeatureKind::Console);
+    placer(m_addPylon, TerrainFeatureKind::Pylon);
+    placer(m_addPipe, TerrainFeatureKind::Pipe);
+    connect(m_featureAngle, &QDoubleSpinBox::valueChanged, this, [this](double v) {
+        if (m_loading || m_selected < 0 || m_selected >= int(m_spec.features.size()))
+            return;
+        m_spec.features[std::size_t(m_selected)].angle = v;
+        emit changed();
+    });
     connect(m_resin, &QCheckBox::toggled, this, [this] {
         if (m_loading)
             return;
@@ -467,12 +508,13 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
         readFields();
         terrain::scatter(m_spec, none ? 0 : m_craters->value(), none ? 0 : m_crags->value(),
                          none ? 0 : m_paths->value(), QRandomGenerator::global()->generate(),
-                         none ? 0 : m_shellHoles->value());
+                         none ? 0 : m_shellHoles->value(), none ? 0 : m_techParts->value());
         QSettings s = preferences();
         s.setValue(QStringLiteral("terrain/craters"), m_craters->value());
         s.setValue(QStringLiteral("terrain/crags"), m_crags->value());
         s.setValue(QStringLiteral("terrain/paths"), m_paths->value());
         s.setValue(QStringLiteral("terrain/shellHoles"), m_shellHoles->value());
+        s.setValue(QStringLiteral("terrain/techParts"), m_techParts->value());
         m_selected = -1;
         fillFeatures();
         emit changed();
@@ -505,7 +547,7 @@ bool TerrainPanel::eventFilter(QObject* watched, QEvent* event)
     return QWidget::eventFilter(watched, event);
 }
 
-void TerrainPanel::start(const TerrainSpec& spec, bool editing, bool base)
+void TerrainPanel::start(const TerrainSpec& spec, bool editing, bool base, bool tech)
 {
     m_spec = spec;
     QSettings s = preferences();
@@ -519,10 +561,21 @@ void TerrainPanel::start(const TerrainSpec& spec, bool editing, bool base)
         m_crags->setValue(s.value(QStringLiteral("terrain/crags"), 2).toInt());
         m_paths->setValue(s.value(QStringLiteral("terrain/paths"), 1).toInt());
         m_shellHoles->setValue(s.value(QStringLiteral("terrain/shellHoles"), 0).toInt());
+        m_techParts->setValue(s.value(QStringLiteral("terrain/techParts"), 0).toInt());
+        if (tech || isTech(spec.texture)) {
+            // A tech tile scatters tech parts, not craters.
+            m_craters->setValue(0);
+            m_crags->setValue(0);
+            m_paths->setValue(0);
+            m_shellHoles->setValue(0);
+            m_techParts->setValue(s.value(QStringLiteral("terrain/techParts"), 0).toInt() > 0
+                                      ? s.value(QStringLiteral("terrain/techParts")).toInt()
+                                      : 6);
+        }
     }
     m_selected = -1;
-    m_title->setText(editing ? tr("Change the terrain") : base ? tr("New base") : tr("New terrain"));
-    m_apply->setText(editing ? tr("Update Terrain") : base ? tr("Add Base") : tr("Add Terrain"));
+    m_title->setText(editing ? tr("Change the terrain") : base ? tr("New base") : tech ? tr("New tech tile") : tr("New terrain"));
+    m_apply->setText(editing ? tr("Update Terrain") : base ? tr("Add Base") : tech ? tr("Add Tech Tile") : tr("Add Terrain"));
     setPlacing(-1);
     load();
     setStatus({}, false);
@@ -544,7 +597,14 @@ void TerrainPanel::selectFeature(int index)
 
 void TerrainPanel::setPlacing(int kind)
 {
-    const QSignalBlocker a(m_addCrater), b(m_addCrag), c(m_addPath), d(m_addRiver), e(m_addTrench), f(m_addShellHole);
+    const QSignalBlocker a(m_addCrater), b(m_addCrag), c(m_addPath), d(m_addRiver), e(m_addTrench), f(m_addShellHole),
+        g(m_addCrate), h(m_addVent), i(m_addHatch), j(m_addConsole), l(m_addPylon), m(m_addPipe);
+    m_addCrate->setChecked(kind == int(TerrainFeatureKind::Crate));
+    m_addVent->setChecked(kind == int(TerrainFeatureKind::Vent));
+    m_addHatch->setChecked(kind == int(TerrainFeatureKind::Hatch));
+    m_addConsole->setChecked(kind == int(TerrainFeatureKind::Console));
+    m_addPylon->setChecked(kind == int(TerrainFeatureKind::Pylon));
+    m_addPipe->setChecked(kind == int(TerrainFeatureKind::Pipe));
     m_addCrater->setChecked(kind == int(TerrainFeatureKind::Crater));
     m_addCrag->setChecked(kind == int(TerrainFeatureKind::Crag));
     m_addPath->setChecked(kind == int(TerrainFeatureKind::Path));
@@ -651,7 +711,8 @@ void TerrainPanel::showFields()
         const bool textured = m_spec.texture != GroundTexture::None;
         m_textureSizeLabel->setVisible(textured);
         m_textureSize->setVisible(textured);
-        static const char* names[] = {"", "Tuft size:", "Pebble size:", "Cobble size:", "Slab size:", "Lump size:"};
+        static const char* names[] = {"",           "Tuft size:", "Pebble size:", "Cobble size:", "Slab size:",
+                                      "Lump size:", "Plate size:", "Pitch:",       "Slot length:"};
         m_textureSizeLabel->setText(tr(names[int(m_spec.texture)]));
     }
     // The figure base size that matches, or "your own".
@@ -750,7 +811,29 @@ void TerrainPanel::showFeature()
         m_featureDepthLabel->setText(tr("Depth:"));
         m_featureDepth->setToolTip(tr("How deep the shell hole is"));
         break;
+    case TerrainFeatureKind::Crate:
+    case TerrainFeatureKind::Vent:
+    case TerrainFeatureKind::Console:
+    case TerrainFeatureKind::Pylon:
+        m_featureSizeLabel->setText(tr("Across:"));
+        m_featureDepthLabel->setText(tr("Height:"));
+        m_featureDepth->setToolTip(tr("How tall it stands"));
+        break;
+    case TerrainFeatureKind::Hatch:
+        m_featureSizeLabel->setText(tr("Across:"));
+        m_featureDepthLabel->setText(tr("Height:"));
+        m_featureDepth->setToolTip(tr("How far it stands up from the deck"));
+        break;
+    case TerrainFeatureKind::Pipe:
+        m_featureSizeLabel->setText(tr("Across:"));
+        m_featureDepthLabel->setText(tr("Raised by:"));
+        m_featureDepth->setToolTip(tr("How high its supports hold it off the ground"));
+        break;
     }
+    const bool turns = isPart(f.kind) && !isLine(f.kind);
+    m_featureAngleLabel->setVisible(turns);
+    m_featureAngle->setVisible(turns);
+    m_featureAngle->setValue(f.angle);
     m_featureSize->setValue(f.size);
     m_featureDepth->setValue(f.depth);
     m_loading = was;

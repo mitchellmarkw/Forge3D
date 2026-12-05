@@ -1,5 +1,17 @@
 # Forge3D Scenery changelog
 
+## 0.37.0 Beta — Tech tiles (2026-12-04)
+
+- **New Tech Tile** (on the ribbon): a sci-fi tile in the terrain designer: 6 inches square, flat, deck-plated,
+  grey; it joins like the other tiles (clips or magnets), at any size.
+- **Surface**: **Deck plates** (square plates, seams, a rivet at each corner, some a hair higher), **Tread plate**
+  (raised diamonds), **Grating** (a grid of slots), for tech tiles or any terrain.
+- **Tech parts**, placed with a click like craters (and picked, dragged, sized the same way), each with a
+  **Turn**: **Crate** (its panels set in), **Vent** (slots across its top), **Hatch** (round, a wheel on its lid),
+  **Console** (a desk sloping up to the back), **Pylon** (a banded column), and **Pipe** (click its start and end:
+  on supports, a flange at each end). **Scatter** puts **Tech parts** at random (a tech tile scatters only them).
+- Saved in file format 85 (Forge3D 0.155 or later opens it).
+
 ## 0.36.0 Beta — Rivers, trenches and shell holes (2026-12-04)
 
 - **Add River** (click where it starts and where it ends): a channel with a rounded bed and sloping banks, and

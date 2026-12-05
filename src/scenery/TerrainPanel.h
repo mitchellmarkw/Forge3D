@@ -23,7 +23,7 @@ class TerrainPanel : public QWidget {
 
 public:
     explicit TerrainPanel(QWidget* parent = nullptr);
-    void start(const TerrainSpec& spec, bool editing, bool base = false);
+    void start(const TerrainSpec& spec, bool editing, bool base = false, bool tech = false);
     TerrainSpec spec() const { return m_spec; }
     void setSpec(const TerrainSpec& spec);  // from the view (a feature placed or moved)
     int selectedFeature() const { return m_selected; }
@@ -89,6 +89,15 @@ private:
     QPushButton* m_addTrench = nullptr;
     QPushButton* m_addShellHole = nullptr;
     QCheckBox* m_resin = nullptr;
+    QPushButton* m_addCrate = nullptr;  // slice 148
+    QPushButton* m_addVent = nullptr;
+    QPushButton* m_addHatch = nullptr;
+    QPushButton* m_addConsole = nullptr;
+    QPushButton* m_addPylon = nullptr;
+    QPushButton* m_addPipe = nullptr;
+    QLabel* m_featureAngleLabel = nullptr;
+    QDoubleSpinBox* m_featureAngle = nullptr;
+    QSpinBox* m_techParts = nullptr;
     QListWidget* m_features = nullptr;
     QWidget* m_featureDetails = nullptr;
     QLabel* m_featureSizeLabel = nullptr;

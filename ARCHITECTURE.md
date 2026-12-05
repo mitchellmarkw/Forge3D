@@ -2217,6 +2217,19 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Tech tiles (slice 148, Forge3D 0.155.0, Scenery 0.37.0, file format 85)
+
+- `GroundTexture` gains DeckPlates, TreadPlate, Grating (`isTech`): heightfields in `textureAt` (plates with seams
+  `techGroove` = max(2 × smallest, 0.025 × size) wide and corner rivets; lozenges alternating ±45°; slots 3:1
+  between bars). With a tech surface the mesh edge goes down to 0.8 × the groove.
+- `TerrainFeatureKind` gains Crate, Vent, Hatch, Console, Pylon, Pipe (`isPart`; Pipe `isLine`), and
+  `TerrainFeature::angle`. `techPart` makes each as a solid about its foot (boxes, discs, a console's slope cut by
+  a turned box, a pipe as a disc turned onto its side on box supports), turned and stood on `groundAt` − 0.3 mm;
+  `make` merges them after the ground. `tallest` allows for them.
+- `terrain::techTile(scale)`: 152.4 mm square, flat, level edges, deck plates four across. Scenery's New Tech
+  Tile starts the terrain designer with it (named "Tech Tile"; Scatter set to tech parts only); terrain bodies
+  with a tech surface are grey.
+
 ## Rivers, trenches, shell holes (slice 147, Forge3D 0.154.0, Scenery 0.36.0, file format 84)
 
 - `TerrainFeatureKind` gains River, Trench (lines, `isLine`) and ShellHole. In `groundNoPaths`, a shell hole is

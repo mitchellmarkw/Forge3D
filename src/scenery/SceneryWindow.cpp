@@ -717,8 +717,17 @@ QWidget* SceneryWindow::buildRibbon()
                              "size, with grass, gravel, cobbles, flagstones or mud on it"));
     mythical->addWidget(m_newBase);
     connect(m_newBase, &QPushButton::clicked, this, [this] { startTerrain(kInvalidId, true); });
+    m_newTech = new QPushButton(tr("New Tech Tile"));
+    m_newTech->setToolTip(tr("Design a sci-fi tile: deck plates, tread plate or grating, with crates, vents, hatches, "
+                             "consoles, pylons and pipes on it; joining like the other tiles"));
+    connect(m_newTech, &QPushButton::clicked, this, [this] { startTerrain(kInvalidId, false, true); });
     mythical->addStretch(1);
     row->addLayout(mythical);
+    auto* sciFi = new QVBoxLayout;  // slice 148
+    sciFi->setSpacing(4);
+    sciFi->addWidget(m_newTech);
+    sciFi->addStretch(1);
+    row->addLayout(sciFi);
     // Printing (slice 141).
     row->addSpacing(18);
     auto* printing = new QVBoxLayout;
@@ -1400,6 +1409,7 @@ void SceneryWindow::refreshCommands()
     m_newRock->setEnabled(!designing());
     m_newTerrain->setEnabled(!designing());
     m_newBase->setEnabled(!designing());
+    m_newTech->setEnabled(!designing());
     m_newTree->setEnabled(!designing());
     m_newBoundary->setEnabled(!designing());
     m_newFairy->setEnabled(!designing());
@@ -3144,7 +3154,7 @@ bool SceneryWindow::fairyReleased()
 
 // ---- The terrain designer ---------------------------------------------------------------
 
-void SceneryWindow::startTerrain(ObjectId editing, bool base)
+void SceneryWindow::startTerrain(ObjectId editing, bool base, bool tech)
 {
     if (designing())
         return;
@@ -3160,6 +3170,20 @@ void SceneryWindow::startTerrain(ObjectId editing, bool base)
         mode.x = b->placement.x - spec.offset[0];
         mode.y = b->placement.y - spec.offset[1];
         mode.z = b->placement.z - spec.offset[2];
+    } else if (tech) {
+        // A tech tile (slice 148): 6 inches square, deck-plated, flat.
+        spec = terrain::techTile(m_scale.ratio);
+        mode.tech = true;
+        if (!m_doc.empty()) {
+            Bounds all;
+            for (ObjectId id : m_doc.topLevelIds()) {
+                const Bounds b = m_doc.worldBounds(id);
+                all.expand(b.min[0], b.min[1], b.min[2]);
+                all.expand(b.max[0], b.max[1], b.max[2]);
+            }
+            mode.x = all.max[0] + spec.width / spec.scale / 2 + 20.0;
+            mode.y = all.center()[1];
+        }
     } else if (base) {
         // A figure's base (slice 145): a 32 mm round one, grassed, to start.
         spec = terrain::baseFor(m_scale.ratio, TerrainBase::Round, 32, 32);
@@ -3195,7 +3219,7 @@ void SceneryWindow::startTerrain(ObjectId editing, bool base)
         }
     }
     m_terrain = mode;
-    m_terrainPanel->start(spec, editing != kInvalidId, base);
+    m_terrainPanel->start(spec, editing != kInvalidId, base, tech);
     m_terrainDock->show();
     if (auto* scroll = qobject_cast<QScrollArea*>(m_terrainDock->widget()))
         scroll->verticalScrollBar()->setValue(0);
@@ -3234,7 +3258,7 @@ void SceneryWindow::applyTerrain()
             terrain::update(m_stack, m_doc, m_terrain.editing, spec);
             m_selected = m_terrain.editing;
         } else {
-            m_selected = terrain::add(m_stack, m_doc, spec, (m_terrain.base ? tr("Base") : tr("Terrain")).toStdString(), m_terrain.x, m_terrain.y);
+            m_selected = terrain::add(m_stack, m_doc, spec, (m_terrain.base ? tr("Base") : m_terrain.tech ? tr("Tech Tile") : tr("Terrain")).toStdString(), m_terrain.x, m_terrain.y);
         }
     } catch (const std::exception& e) {
         m_terrainPanel->setStatus(tr("It couldn't be made: %1").arg(QString::fromUtf8(e.what())), true);

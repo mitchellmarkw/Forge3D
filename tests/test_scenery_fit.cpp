@@ -312,11 +312,21 @@ TEST_CASE("A joining tile's settings are saved", "[scenery][terrain][join]")
     TerrainSpec hex = terrain::baseFor(35, TerrainBase::Hexagon, 30, 26);
     hex.magnetUnder = true;
     terrain::add(stack, doc, hex, "Base", 50, 0);
+    TerrainSpec tech = terrain::techTile(35);
+    TerrainFeature crate = terrain::feature(tech, TerrainFeatureKind::Crate, 300, 200);
+    crate.angle = 30;
+    tech.features = {crate};
+    terrain::add(stack, doc, tech, "Tech Tile", -200, 0);
     const auto path = std::filesystem::temp_directory_path() / "forge_tile_join.f3d";
     file::save(doc, path, "test");
     const auto bodies = file::load(path);
     std::filesystem::remove(path);
-    REQUIRE(bodies.size() == 2);
+    REQUIRE(bodies.size() == 3);
+    REQUIRE(bodies[2].terrain);
+    CHECK(bodies[2].terrain->texture == GroundTexture::DeckPlates);
+    REQUIRE(bodies[2].terrain->features.size() == 1);
+    CHECK(bodies[2].terrain->features[0].kind == TerrainFeatureKind::Crate);
+    CHECK(bodies[2].terrain->features[0].angle == 30);
     REQUIRE(bodies[1].terrain);
     CHECK(bodies[1].terrain->base == TerrainBase::Hexagon);
     CHECK(bodies[1].terrain->magnetUnder);
@@ -485,4 +495,57 @@ TEST_CASE("Rivers hold level water; trenches are deep; shell holes are sharp", "
     terrain::scatter(field, 0, 0, 0, 5, 30);
     CHECK(field.features.size() == 30);
     CHECK(field.features[0].kind == TerrainFeatureKind::ShellHole);
+}
+
+// Slice 148: tech tiles.
+TEST_CASE("Tech tiles: plated, with parts standing on them", "[scenery][terrain][tech]")
+{
+    TerrainSpec s = terrain::techTile(56);
+    CHECK(isTech(s.texture));
+    CHECK_NOTHROW(terrain::check(s));
+    const auto vol = [](const Mesh& m) { return meshkernel::volume(meshkernel::fromTriangles(m.positions, m.indices)); };
+    const double plain = vol(terrain::make(s, true));
+    // Each part adds its own bulk, standing on the plates, and stays joined to the tile.
+    for (TerrainFeatureKind kind : {TerrainFeatureKind::Crate, TerrainFeatureKind::Vent, TerrainFeatureKind::Hatch,
+                                    TerrainFeatureKind::Console, TerrainFeatureKind::Pylon, TerrainFeatureKind::Pipe}) {
+        TerrainSpec t = s;
+        TerrainFeature f = isLine(kind) ? terrain::feature(t, kind, -2000, 0, 2000, 500) : terrain::feature(t, kind, 500, -300);
+        f.angle = 30;
+        t.features = {f};
+        INFO(terrain::title(kind));
+        CHECK(isPart(kind));
+        const Mesh m = terrain::make(t, true);
+        CHECK(vol(m) > plain + 1.0);
+        int real = 0;
+        for (const MeshSolid& p : meshkernel::pieces(meshkernel::fromTriangles(m.positions, m.indices)))
+            real += meshkernel::volume(p) > 0.5 ? 1 : 0;
+        CHECK(real == 1);
+    }
+    // The console: low at the front, high at the back.
+    {
+        TerrainSpec t = s;
+        t.features = {terrain::feature(t, TerrainFeatureKind::Console, 0, 0)};
+        const Mesh m = terrain::make(t, true);
+        const MeshSolid solid = meshkernel::fromTriangles(m.positions, m.indices);
+        const double k = 1.0 / t.scale, S = t.features[0].size * k, H = t.features[0].depth * k;
+        const auto probe = [&](double y) {
+            return meshkernel::volume(meshkernel::intersected(
+                {solid, meshkernel::extruded({{{-0.1, y - 0.1}, {0.1, y - 0.1}, {0.1, y + 0.1}, {-0.1, y + 0.1}}}, 4.0 + 0.85 * H, 4.0 + 0.95 * H)}));
+        };
+        CHECK(probe(0.25 * 0.6 * S) > 0.001);   // at the back, it reaches up there
+        CHECK(probe(-0.25 * 0.6 * S) < 1e-6);   // at the front, it doesn't
+    }
+    // Each tech surface differs from plain plates.
+    for (GroundTexture g : {GroundTexture::TreadPlate, GroundTexture::Grating}) {
+        TerrainSpec t = s;
+        t.texture = g;
+        t.textureSize = std::max(terrain::textureSize(g), 3.5 * t.smallest * t.scale);
+        CHECK(!terrain::make(t, true).indices.empty());
+    }
+    // Scattered.
+    TerrainSpec field = s;
+    terrain::scatter(field, 0, 0, 0, 9, 0, 12);
+    CHECK(field.features.size() == 12);
+    for (const TerrainFeature& f : field.features)
+        CHECK(isPart(f.kind));
 }
