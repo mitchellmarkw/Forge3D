@@ -596,3 +596,73 @@ TEST_CASE("Curtain walls: towers at the corners, stairs, buttresses", "[scenery]
     const Bounds lb = meshkernel::bounds(meshkernel::fromTriangles(lm.positions, lm.indices));
     CHECK(lb.min[1] > bb.min[1] + 0.3 * s.thickness / s.scale);  // not on the right now
 }
+
+// Slice 150: keeps, machicolations and hoardings.
+#include "forge/core/CastleTrim.h"
+
+TEST_CASE("Machicolations and hoardings stand out round battlements; a keep", "[scenery][castle]")
+{
+    // A ring's edges face out of it.
+    const auto edges = castle::ringEdges({{0, 0}, {10, 0}, {10, 10}, {0, 10}});
+    REQUIRE(edges.size() == 4);
+    CHECK(edges[0].out[1] == Catch::Approx(-1.0));
+
+    BuildingSpec s = building::defaults(WallMaterial::Stone);
+    s.scale = 56;
+    s.battlements = true;
+    s.roof = RoofKind::Flat;
+    s.towers.push_back(building::tower(s, TowerShape::Round, -s.width / 2, -s.depth / 2));
+    s.towers.back().top = TowerTop::Battlements;
+    const auto boxOf = [](const BuildingSpec& b) {
+        const building::Made m = building::make(b, true);
+        return meshkernel::bounds(meshkernel::fromTriangles(m.walls.positions, m.walls.indices));
+    };
+    const auto volOf = [](const BuildingSpec& b) {
+        const building::Made m = building::make(b, true);
+        return meshkernel::volume(meshkernel::fromTriangles(m.walls.positions, m.walls.indices));
+    };
+    const Bounds plain = boxOf(s);
+    const double plainVol = volOf(s);
+    BuildingSpec mach = s;
+    mach.gallery = Gallery::Machicolations;
+    const Bounds mb = boxOf(mach);
+    CHECK(mb.max[0] > plain.max[0] + 0.3 * 450 / s.scale);  // standing out
+    CHECK(volOf(mach) > plainVol);
+    BuildingSpec hoard = s;
+    hoard.gallery = Gallery::Hoardings;
+    const Bounds hb = boxOf(hoard);
+    CHECK(hb.max[0] > mb.max[0]);       // further out
+    CHECK(hb.max[2] > plain.max[2]);    // its roof over the parapet
+
+    // A curtain wall's: on its outside only.
+    BoundarySpec w = boundary::defaults(BoundaryKind::Wall);
+    w.scale = 56;
+    w.points = {{0, 0}, {15000, 0}};
+    w.height = 5000;
+    w.thickness = 1500;
+    w.battlements = true;
+    w.piers = false;
+    const auto wallBox = [](const BoundarySpec& b) {
+        const Mesh m = boundary::make(b, true);
+        return meshkernel::bounds(meshkernel::fromTriangles(m.positions, m.indices));
+    };
+    const Bounds wp = wallBox(w);
+    w.gallery = Gallery::Machicolations;
+    const Bounds wm = wallBox(w);
+    CHECK(wm.min[1] < wp.min[1] - 0.3 * 450 / w.scale);  // out on the right (its outside)
+    CHECK(wm.max[1] == Catch::Approx(wp.max[1]).margin(0.05));  // not on its inside
+
+    // A keep: square, towered at its corners, slit, a door, machicolated.
+    const BuildingSpec k = building::keep(56);
+    CHECK_NOTHROW(building::check(k));
+    CHECK(k.towers.size() == 4);
+    CHECK(k.gallery == Gallery::Machicolations);
+    int slits = 0, doors = 0;
+    for (const BuildingOpening& o : k.openings) {
+        slits += o.kind == OpeningKind::ArrowSlit;
+        doors += o.kind == OpeningKind::Door;
+    }
+    CHECK(slits == 11);
+    CHECK(doors == 1);
+    CHECK(!building::make(k, true).walls.indices.empty());
+}

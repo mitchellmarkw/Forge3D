@@ -2217,6 +2217,20 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Keeps, machicolations, hoardings (slice 150, Forge3D 0.157.0, Scenery 0.39.0, file format 87)
+
+- `castle::` (CastleTrim.h): `Edge` (a, b, out), `ringEdges` (anticlockwise: out to the right), `Sizes`.
+  `machicolations`: per edge a ledge (out p, height ≈ 0.9p) under the walk, carried p past a closed ring's
+  corners; three-step corbels every `spacing` round the edges (`spots`); slots (0.2–0.78 p out) up into its
+  floor between them. `hoardings`: per edge a floor, a planked front (grooves every 0.18p) up past the parapet,
+  a lean-to roof swept over it (profile from p + over out to −0.5p in, rising), beams under the floor.
+- `BuildingSpec::gallery` / `BoundarySpec::gallery` (`Gallery`): `building::make` adds them round `outlines`
+  (with battlements, not solid blocks) at the walk, and round each battlemented tower's ring; a curtain wall
+  along each run's outside face between its ends' clearance and gate blocks; its towers via the tower spec.
+  Sizes: machicolations 450 mm out, 1100 apart; hoardings 1100 out, 1500 apart (real).
+- `building::keep(scale)`: 12 m square, 13 m, 1.2 m stone walls, flat roof, battlements, four square 3.6 m
+  turrets 3 m higher, slits at three heights on each wall (not over the door), a round-arched door, machicolated.
+
 ## Curtain walls (slice 149, Forge3D 0.156.0, Scenery 0.38.0, file format 86)
 
 - `BoundarySpec`: `outsideLeft`, `towers` (+ `towerShape`, `towerSize` (0: `towerAcross` = max(3 × thickness, 3 m)),

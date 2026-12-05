@@ -80,6 +80,7 @@ private:
     QCheckBox* m_buttresses = nullptr;
     QDoubleSpinBox* m_buttressSpacing = nullptr;
     QCheckBox* m_outsideLeft = nullptr;
+    QComboBox* m_gallery = nullptr;  // slice 150
     QWidget* m_parapetFields = nullptr;
     QDoubleSpinBox* m_parapet = nullptr;
     QDoubleSpinBox* m_merlon = nullptr;

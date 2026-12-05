@@ -81,7 +81,9 @@ Panels panels(const BuildingSpec& s, const MeshSolid& all)
         throw std::invalid_argument(why);
     const double k = 1.0 / s.scale;
     const double T = thicknessOf(s) * k;
-    const double mOut = std::max(3.0, 500.0 * k), mIn = 0.3;
+    // (Out past anything standing proud: frames, sills; machicolations' and hoardings' depth.)
+    const double mOut = std::max({3.0, 500.0 * k, s.gallery == Gallery::Hoardings ? 1400.0 * k : s.gallery == Gallery::Machicolations ? 700.0 * k : 0.0}),
+                 mIn = 0.3;
     if (meshkernel::isEmpty(all))
         throw std::invalid_argument("The building has no walls to lay flat.");
     const Bounds wb = meshkernel::bounds(all);

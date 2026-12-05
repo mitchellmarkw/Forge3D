@@ -60,6 +60,7 @@ struct BoundarySpec {
     bool stairs = false;
     bool buttresses = false;
     double buttressSpacing = 4000.0;
+    Gallery gallery = Gallery::None;  // slice 150: over its battlements' outside, and its towers'
     // A fence's.
     double postSpacing = 2000.0;
     int rails = 3;       // post-and-rail rails; barbed-wire strands

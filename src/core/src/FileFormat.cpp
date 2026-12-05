@@ -34,6 +34,15 @@ namespace forge::file {
 using nlohmann::json;
 
 namespace {
+// Over battlements (slice 150).
+const char* galleryName(Gallery g)
+{
+    return g == Gallery::Machicolations ? "machicolations" : g == Gallery::Hoardings ? "hoardings" : "none";
+}
+Gallery galleryOf(const std::string& n)
+{
+    return n == "machicolations" ? Gallery::Machicolations : n == "hoardings" ? Gallery::Hoardings : Gallery::None;
+}
 // A terrain's surface's name in the file (slice 145).
 const char* textureName(GroundTexture g)
 {
@@ -414,6 +423,7 @@ json bodyToJson(const Body& b)
                              {"roofSeparate", s.roofSeparate},
                              {"openings", openings},
                              {"battlements", s.battlements},
+                             {"gallery", galleryName(s.gallery)},
                              {"parapet", {s.parapetHeight, s.merlonWidth, s.crenelWidth}},
                              {"towers", towers},
                              {"seed", s.seed},
@@ -558,6 +568,7 @@ json bodyToJson(const Body& b)
                              {"stairs", t.stairs},
                              {"buttresses", t.buttresses},
                              {"buttressSpacing", t.buttressSpacing},
+                             {"gallery", galleryName(t.gallery)},
                              {"postSpacing", t.postSpacing},
                              {"rails", t.rails},
                              {"base", t.base},
@@ -1043,6 +1054,7 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                 for (const auto& oj : *os)
                     s.openings.push_back(openingFromJson(oj));
             s.battlements = bj->value("battlements", s.battlements);
+            s.gallery = galleryOf(bj->value("gallery", std::string("none")));
             if (const auto pj = bj->find("parapet"); pj != bj->end() && pj->is_array() && pj->size() == 3) {
                 s.parapetHeight = (*pj)[0].get<double>();
                 s.merlonWidth = (*pj)[1].get<double>();
@@ -1324,6 +1336,7 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             t.stairs = bj->value("stairs", false);
             t.buttresses = bj->value("buttresses", false);
             t.buttressSpacing = bj->value("buttressSpacing", t.buttressSpacing);
+            t.gallery = galleryOf(bj->value("gallery", std::string("none")));
             t.postSpacing = bj->value("postSpacing", t.postSpacing);
             t.rails = bj->value("rails", t.rails);
             t.base = bj->value("base", t.base);
