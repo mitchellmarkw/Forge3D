@@ -40,7 +40,7 @@ std::optional<std::array<double, 2>> hitAt(const TerrainSpec& s, const std::arra
 // The feature at a spot (real mm), if any: the nearest whose area it's in.
 std::optional<std::size_t> pickedFeature(const TerrainSpec& s, double x, double y);
 // Replaces the scattered features with new ones: craters, crags and paths, at random.
-void scatter(TerrainSpec& s, int craters, int crags, int paths, std::uint32_t seed);
+void scatter(TerrainSpec& s, int craters, int crags, int paths, std::uint32_t seed, int shellHoles = 0);
 
 // Joining tiles (slice 144). Where the clips' slots or the magnets' holes go (model mm, the
 // base's middle at 0, 0), with the way out of the edge each is on.

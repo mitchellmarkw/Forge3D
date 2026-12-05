@@ -178,7 +178,33 @@ double groundNoPaths(const TerrainSpec& s, const Noise& noise, double x, double 
             h -= D * (1.0 - (r / R) * (r / R));
         h += 0.22 * D * std::exp(-((r - R) / (0.32 * R)) * ((r - R) / (0.32 * R)));
     }
+    // Shell holes (slice 147): steep, a ragged rim thrown up round them.
+    for (std::size_t i = 0; i < s.features.size(); ++i) {
+        const TerrainFeature& f = s.features[i];
+        if (f.kind != TerrainFeatureKind::ShellHole)
+            continue;
+        const double R = std::max(f.size * k / 2, 1e-3), D = f.depth * k;
+        const double dx = x - f.x * k, dy = y - f.y * k, r = std::hypot(dx, dy);
+        if (r > 2.0 * R)
+            continue;
+        const double ang = std::atan2(dy, dx);
+        const double rag = noise.fbm(std::cos(ang) * 1.8 + 17.0 * double(i), std::sin(ang) * 1.8, 0.5, 3);  // about +-0.45
+        if (r < R)
+            h -= D * std::pow(1.0 - (r / R) * (r / R), 0.6);
+        const double rimR = R * (1.0 + 0.15 * rag), w = 0.28 * R;
+        h += 0.35 * D * (0.7 + 0.9 * rag) * std::exp(-((r - rimR) / w) * ((r - rimR) / w));
+    }
     return h;
+}
+
+// A river's water's top (model mm): a little under the lowest of the ground at its ends and
+// middle, so it's level along it (slice 147).
+double waterTop(const TerrainSpec& s, const Noise& noise, const TerrainFeature& f)
+{
+    const double k = 1.0 / s.scale;
+    const double g = std::min({groundNoPaths(s, noise, f.x * k, f.y * k), groundNoPaths(s, noise, f.x2 * k, f.y2 * k),
+                               groundNoPaths(s, noise, (f.x + f.x2) / 2 * k, (f.y + f.y2) / 2 * k)});
+    return g - 0.4 * f.depth * k;
 }
 
 double ground(const TerrainSpec& s, const Noise& noise, double x, double y)
@@ -198,13 +224,61 @@ double ground(const TerrainSpec& s, const Noise& noise, double x, double y)
         const double t = 1.0 - smoothstep(w / 2, w / 2 + 0.8 * w, d);  // its banks sloping off
         h += (level - h) * t;
     }
+    // Rivers and trenches (slice 147).
+    double parapet = 0.0;
+    for (const TerrainFeature& f : s.features) {
+        if (f.kind != TerrainFeatureKind::River && f.kind != TerrainFeatureKind::Trench)
+            continue;
+        const double w = std::max(f.size * k, 1e-3), D = f.depth * k;
+        double cx, cy;
+        nearestOnSegment(x, y, f.x * k, f.y * k, f.x2 * k, f.y2 * k, cx, cy);
+        const double d = std::hypot(x - cx, y - cy);
+        if (d > 1.6 * w)
+            continue;
+        const double bed = groundNoPaths(s, noise, cx, cy) - D;
+        if (f.kind == TerrainFeatureKind::River) {
+            // A rounded bed, banks sloping up.
+            const double level = bed + 0.35 * D * std::min(1.0, (d / (0.5 * w)) * (d / (0.5 * w)));
+            const double t = 1.0 - smoothstep(0.5 * w, 1.1 * w, d);
+            h += (std::min(level, h) - h) * t;
+        } else {
+            // Steep sides; earth thrown up each side as a parapet.
+            const double t = 1.0 - smoothstep(0.5 * w, 0.62 * w, d);
+            h += (std::min(bed, h) - h) * t;
+            const double u = (d - 0.95 * w) / (0.3 * w);
+            parapet = std::max(parapet, 0.3 * D * std::exp(-u * u) * smoothstep(0.55 * w, 0.75 * w, d));
+        }
+    }
+    h += parapet;
     if (s.texture != GroundTexture::None) {
         double t = textureAt(s, noise, x, y);
         if (s.join != TerrainJoin::None)  // joined tiles stay level right at their edges
             t *= smoothstep(0.0, 1.5, -outline(s, x, y));
         h += t;
     }
-    return std::max(s.baseThickness + h, std::max(0.4 * s.baseThickness, 2 * s.smallest));
+    // Rivers' water: a level surface with ripples; or for resin, a dam where the channel leaves
+    // the piece so the resin stays in.
+    for (const TerrainFeature& f : s.features) {
+        if (f.kind != TerrainFeatureKind::River)
+            continue;
+        const double w = std::max(f.size * k, 1e-3);
+        double cx, cy;
+        nearestOnSegment(x, y, f.x * k, f.y * k, f.x2 * k, f.y2 * k, cx, cy);
+        if (std::hypot(x - cx, y - cy) > 0.8 * w)  // its channel and the foot of its banks
+            continue;
+        const double top = waterTop(s, noise, f);
+        if (s.waterForResin) {
+            if (-outline(s, x, y) < 1.2)
+                h = std::max(h, top + 0.5);
+        } else {
+            const double ripple = 0.12 *
+                                  (std::sin(x * 1.7 + 2.0 * noise.fbm(x * 0.3, y * 0.3, 0.5, 2)) *
+                                   std::sin(y * 1.3 + 1.5 * noise.fbm(y * 0.3 + 9.0, x * 0.3, 0.5, 2)));
+            h = std::max(h, top + ripple);
+        }
+    }
+    // (Never through the base: at least 1.2 to 2 mm of it left under a hole or a trench.)
+    return std::max(s.baseThickness + h, std::max(std::min(0.4 * s.baseThickness, 2.0), 2 * s.smallest));
 }
 
 double tallest(const TerrainSpec& s)
@@ -215,9 +289,12 @@ double tallest(const TerrainSpec& s)
         top += 0.5 * s.textureSize * k;
     double extra = 0;
     for (const TerrainFeature& f : s.features)
-        extra = std::max(extra, f.kind == TerrainFeatureKind::Crag ? f.depth * k * 1.3
-                                : f.kind == TerrainFeatureKind::Crater ? 0.25 * f.depth * k
-                                                                         : 0.0);
+        extra = std::max(extra, f.kind == TerrainFeatureKind::Crag        ? f.depth * k * 1.3
+                                : f.kind == TerrainFeatureKind::Crater    ? 0.25 * f.depth * k
+                                : f.kind == TerrainFeatureKind::ShellHole ? 0.6 * f.depth * k
+                                : f.kind == TerrainFeatureKind::Trench    ? 0.35 * f.depth * k
+                                : f.kind == TerrainFeatureKind::River     ? 0.6
+                                                                          : 0.0);
     return top + extra;
 }
 
@@ -338,6 +415,9 @@ const char* title(TerrainFeatureKind k)
     case TerrainFeatureKind::Crater: return "Crater";
     case TerrainFeatureKind::Crag: return "Crag";
     case TerrainFeatureKind::Path: return "Path";
+    case TerrainFeatureKind::River: return "River";
+    case TerrainFeatureKind::Trench: return "Trench";
+    case TerrainFeatureKind::ShellHole: return "Shell hole";
     }
     return "";
 }
@@ -355,6 +435,9 @@ TerrainFeature feature(const TerrainSpec& s, TerrainFeatureKind k, double x, dou
     case TerrainFeatureKind::Crater: f.size = std::min(2400.0, most), f.depth = std::min(600.0, f.size * 0.3); break;
     case TerrainFeatureKind::Crag: f.size = std::min(1800.0, most), f.depth = 0.45 * f.size; break;
     case TerrainFeatureKind::Path: f.size = std::min(1500.0, most), f.depth = 80.0; break;
+    case TerrainFeatureKind::River: f.size = std::min(3000.0, most), f.depth = 600.0; break;
+    case TerrainFeatureKind::Trench: f.size = std::min(1200.0, most), f.depth = 1100.0; break;
+    case TerrainFeatureKind::ShellHole: f.size = std::min(1600.0, most), f.depth = std::min(700.0, f.size * 0.45); break;
     }
     return f;
 }
@@ -488,7 +571,7 @@ std::optional<std::size_t> pickedFeature(const TerrainSpec& s, double x, double 
     for (std::size_t i = 0; i < s.features.size(); ++i) {
         const TerrainFeature& f = s.features[i];
         double d;
-        if (f.kind == TerrainFeatureKind::Path) {
+        if (isLine(f.kind)) {
             double cx, cy;
             nearestOnSegment(x, y, f.x, f.y, f.x2, f.y2, cx, cy);
             d = std::hypot(x - cx, y - cy);
@@ -504,7 +587,7 @@ std::optional<std::size_t> pickedFeature(const TerrainSpec& s, double x, double 
     return best;
 }
 
-void scatter(TerrainSpec& s, int craters, int crags, int paths, std::uint32_t seed)
+void scatter(TerrainSpec& s, int craters, int crags, int paths, std::uint32_t seed, int shellHoles)
 {
     std::erase_if(s.features, [](const TerrainFeature& f) { return f.scattered; });
     std::mt19937 rng(seed);
@@ -527,7 +610,7 @@ void scatter(TerrainSpec& s, int craters, int crags, int paths, std::uint32_t se
         const double vary = 0.6 + 0.8 * uni(rng);
         f.size *= vary;
         f.depth *= 0.7 + 0.6 * uni(rng);
-        if (k == TerrainFeatureKind::Path) {
+        if (isLine(k)) {
             // Across the piece, off its edges.
             const double t = uni(rng) * 2 * kPi, turn = kPi + (uni(rng) * 2 - 1) * 0.7;
             f.size = feature(s, k, 0, 0).size * (0.8 + 0.4 * uni(rng));
@@ -546,6 +629,8 @@ void scatter(TerrainSpec& s, int craters, int crags, int paths, std::uint32_t se
         add(TerrainFeatureKind::Crag);
     for (int i = 0; i < paths; ++i)
         add(TerrainFeatureKind::Path);
+    for (int i = 0; i < shellHoles; ++i)
+        add(TerrainFeatureKind::ShellHole);
 }
 
 std::vector<JoinSpot> joinSpots(const TerrainSpec& s)
@@ -738,7 +823,7 @@ Mesh marker(const TerrainSpec& s, const TerrainFeature& f)
     const double k = 1.0 / s.scale;
     const double z1 = tallest(s) + 1.0;
     std::vector<std::array<double, 2>> ring;
-    if (f.kind == TerrainFeatureKind::Path) {
+    if (isLine(f.kind)) {
         const double ax = f.x * k, ay = f.y * k, bx = f.x2 * k, by = f.y2 * k;
         const double l = std::max(std::hypot(bx - ax, by - ay), 1e-6), w = f.size * k / 2;
         const double nx = -(by - ay) / l * w, ny = (bx - ax) / l * w;

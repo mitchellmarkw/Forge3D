@@ -2217,6 +2217,16 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Rivers, trenches, shell holes (slice 147, Forge3D 0.154.0, Scenery 0.36.0, file format 84)
+
+- `TerrainFeatureKind` gains River, Trench (lines, `isLine`) and ShellHole. In `groundNoPaths`, a shell hole is
+  `D·(1 − (r/R)²)^0.6` deep with a rim `0.35·D·(0.7 + 0.9·rag)` at `R(1 + 0.15·rag)` (rag: fbm round its angle).
+  In `ground`, after paths: a river lowers toward a rounded bed (`gn(centre) − D` + `0.35·D·(d/½w)²`) over
+  `½w..1.1w`; a trench toward `gn(centre) − D` over `½w..0.62w`, its parapet `0.3·D` round `0.95w` added after.
+  After the texture, rivers' water: within `0.8w`, `max(h, top + 0.12 ripple)`, `top` = the lowest of the ground at
+  its ends and middle − `0.4·D` (`waterTop`); for resin instead a dam (`top + 0.5`) within 1.2 mm of the outline.
+- The floor under holes is now `max(min(0.4·base, 2), 2·smallest)` (was `0.4·base`), so thick bases dig deep.
+
 ## Printed sizes; bases that join (slice 146, Forge3D 0.153.0, Scenery 0.35.0)
 
 - `joinSpots` walks `outlinePoints(s, 0)` (a rectangle's or hexagon's corners, anticlockwise): per side,

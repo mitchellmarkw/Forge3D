@@ -445,7 +445,7 @@ json bodyToJson(const Body& b)
     }
     if (b.terrain) {
         const TerrainSpec& t = *b.terrain;
-        static const char* kinds[] = {"crater", "crag", "path"};
+        static const char* kinds[] = {"crater", "crag", "path", "river", "trench", "shellHole"};
         json features = json::array();
         for (const TerrainFeature& f : t.features)
             features.push_back(json{{"kind", kinds[int(f.kind)]}, {"at", {f.x, f.y}},     {"to", {f.x2, f.y2}},
@@ -466,6 +466,7 @@ json bodyToJson(const Body& b)
                             {"magnetUnder", t.magnetUnder},
                             {"texture", textureName(t.texture)},
                             {"textureSize", t.textureSize},
+                            {"waterForResin", t.waterForResin},
                             {"features", features},
                             {"seed", t.seed},
                             {"smallest", t.smallest},
@@ -1122,6 +1123,7 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     if (tex == textureName(g))
                         t.texture = g;
                 t.textureSize = tj->value("textureSize", t.textureSize);
+                t.waterForResin = tj->value("waterForResin", false);
             }
             if (const auto sz = tj->find("size"); sz != tj->end() && sz->is_array() && sz->size() == 2) {
                 t.width = (*sz)[0].get<double>();
@@ -1147,8 +1149,11 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                 for (const json& fj : *fs) {
                     TerrainFeature f;
                     const std::string k = fj.value("kind", std::string("crater"));
-                    f.kind = k == "crag" ? TerrainFeatureKind::Crag
-                             : k == "path" ? TerrainFeatureKind::Path
+                    f.kind = k == "crag"        ? TerrainFeatureKind::Crag
+                             : k == "path"      ? TerrainFeatureKind::Path
+                             : k == "river"     ? TerrainFeatureKind::River
+                             : k == "trench"    ? TerrainFeatureKind::Trench
+                             : k == "shellHole" ? TerrainFeatureKind::ShellHole
                                            : TerrainFeatureKind::Crater;
                     if (const auto at = fj.find("at"); at != fj.end() && at->is_array() && at->size() == 2)
                         f.x = (*at)[0].get<double>(), f.y = (*at)[1].get<double>();

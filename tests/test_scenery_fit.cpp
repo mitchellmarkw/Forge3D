@@ -431,3 +431,58 @@ TEST_CASE("Square and hexagon bases join too", "[scenery][terrain][join]")
     tiny.join = TerrainJoin::Clips;
     CHECK_THROWS(terrain::check(tiny));
 }
+
+// Slice 147: rivers, trenches, shell holes.
+TEST_CASE("Rivers hold level water; trenches are deep; shell holes are sharp", "[scenery][terrain][water]")
+{
+    TerrainSpec s = terrain::defaults();
+    s.scale = 56;
+    s.width = 200 * 56.0;
+    s.depth = 150 * 56.0;
+    s.hillHeight = 0;
+    s.roughness = 0.1;
+    s.baseThickness = 24;  // deep enough for a trench (1100 mm at 1:56: about 20 mm)
+    const double k = 1.0 / s.scale;
+    TerrainFeature river = terrain::feature(s, TerrainFeatureKind::River, -6000, -3000, 6000, -3000);
+    TerrainFeature trench = terrain::feature(s, TerrainFeatureKind::Trench, -6000, 2500, 6000, 2500);
+    s.features = {river, trench};
+    CHECK(isLine(TerrainFeatureKind::River));
+    CHECK(isLine(TerrainFeatureKind::Trench));
+    CHECK(!isLine(TerrainFeatureKind::ShellHole));
+
+    const double plain = terrain::heightAt(s, 3000, 0);
+    // The water: level along the river, below the banks.
+    const double w1 = terrain::heightAt(s, -4000, -3000), w2 = terrain::heightAt(s, 4000, -3000);
+    CHECK(std::abs(w1 - w2) < 0.3);  // (ripples)
+    CHECK(w1 < plain - 0.5 * river.depth * k * 0.6);
+    // For resin: the channel's open, lower than the water was.
+    TerrainSpec resin = s;
+    resin.waterForResin = true;
+    CHECK(terrain::heightAt(resin, 0, -3000) < w1 - 0.1);
+    // The trench: its bottom well down; its parapet above the ground beside it.
+    const double bottom = terrain::heightAt(s, 0, 2500);
+    CHECK(bottom < plain - 0.8 * trench.depth * k);
+    double lip = 0;
+    for (double off = 500; off < 1600; off += 50)
+        lip = std::max(lip, terrain::heightAt(s, 0, 2500 + off));
+    CHECK(lip > plain + 0.15 * trench.depth * k);
+
+    // A shell hole: deeper in the middle than a crater the same size, its rim up.
+    TerrainSpec hole = s;
+    hole.features = {terrain::feature(s, TerrainFeatureKind::ShellHole, 0, 0)};
+    const TerrainFeature& h = hole.features[0];
+    CHECK(terrain::heightAt(hole, 0, 0) < plain - 0.9 * h.depth * k);
+    double rim = 0;
+    for (double a = 0; a < 6.28; a += 0.2)
+        for (double r = 0.8 * h.size / 2; r < 1.3 * h.size / 2; r += 20)
+            rim = std::max(rim, terrain::heightAt(hole, r * std::cos(a), r * std::sin(a)));
+    CHECK(rim > plain + 0.1 * h.depth * k);
+
+    // Made, and scattered.
+    CHECK(!terrain::make(s, true).indices.empty());
+    TerrainSpec field = s;
+    field.features.clear();
+    terrain::scatter(field, 0, 0, 0, 5, 30);
+    CHECK(field.features.size() == 30);
+    CHECK(field.features[0].kind == TerrainFeatureKind::ShellHole);
+}

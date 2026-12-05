@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.154.0 Beta — Slice 147: opens Scenery's rivers, trenches and shell holes (2026-12-04)
+
+- Forge3D opens Scenery 0.36's terrain with rivers, trenches and shell holes.
+- File format 84 (terrain features "river", "trench", "shellHole"; "waterForResin").
+
 ## 0.153.0 Beta — Slice 146: (Scenery's printed sizes, joining bases) (2026-12-04)
 
 - No change to Forge3D itself beyond the version (Scenery 0.35's joining hexagons and bases are saved as before).

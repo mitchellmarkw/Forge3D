@@ -354,7 +354,7 @@ SceneryWindow::SceneryWindow()
         m_terrain.placing = kind;
         m_terrain.pathStart.reset();
         statusBar()->showMessage(kind < 0                                    ? QString()
-                                 : kind == int(TerrainFeatureKind::Path) ? tr("Click on the ground where the path starts.")
+                                 : kind >= 0 && isLine(TerrainFeatureKind(kind)) ? tr("Click on the ground where it starts.")
                                                                          : tr("Click on the ground where it goes."));
     });
     connect(m_terrainPanel, &TerrainPanel::selectionChanged, this, [this] { updateTerrainPreview(false); });
@@ -3325,12 +3325,12 @@ void SceneryWindow::terrainClicked(const QVector3D& origin, const QVector3D& dir
             return;
         }
         const auto kind = TerrainFeatureKind(m_terrain.placing);
-        if (kind == TerrainFeatureKind::Path && !m_terrain.pathStart) {
+        if (isLine(kind) && !m_terrain.pathStart) {
             m_terrain.pathStart = spot;
-            statusBar()->showMessage(tr("Now click where the path ends."));
+            statusBar()->showMessage(tr("Now click where it ends."));
             return;
         }
-        TerrainFeature f = kind == TerrainFeatureKind::Path
+        TerrainFeature f = isLine(kind)
                                ? terrain::feature(spec, kind, (*m_terrain.pathStart)[0], (*m_terrain.pathStart)[1],
                                                   (*spot)[0], (*spot)[1])
                                : terrain::feature(spec, kind, (*spot)[0], (*spot)[1]);
@@ -3366,7 +3366,7 @@ void SceneryWindow::terrainPressed(const QVector3D& origin, const QVector3D& dir
     m_terrain.dragEnd = 0;
     m_terrain.grabX = (*spot)[0] - f.x;
     m_terrain.grabY = (*spot)[1] - f.y;
-    if (f.kind == TerrainFeatureKind::Path) {
+    if (isLine(f.kind)) {
         const double toStart = std::hypot((*spot)[0] - f.x, (*spot)[1] - f.y);
         const double toEnd = std::hypot((*spot)[0] - f.x2, (*spot)[1] - f.y2);
         const double length = std::hypot(f.x2 - f.x, f.y2 - f.y);

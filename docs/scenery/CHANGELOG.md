@@ -1,5 +1,17 @@
 # Forge3D Scenery changelog
 
+## 0.36.0 Beta — Rivers, trenches and shell holes (2026-12-04)
+
+- **Add River** (click where it starts and where it ends): a channel with a rounded bed and sloping banks, and
+  water in it, level all along: a flat surface with ripples, to paint. Or tick **Rivers' water left out, for
+  resin**: the channel stays open, dammed where it leaves the piece so the resin stays in.
+- **Add Trench** (start and end; chain them for a zig-zag): deep, steep-sided, earth thrown up each side as a
+  parapet. A trench needs a thick base (its depth and 2 mm more) or high ground to dig into.
+- **Add Shell Hole**: a sharp crater, its rim thrown up ragged. **Scatter** puts **Shell holes** too, for a
+  battlefield.
+- Holes and trenches now dig to within 2 mm of the plate on thick bases (they stopped at 60% of the base before).
+- Saved in file format 84 (Forge3D 0.154 or later opens it).
+
 ## 0.35.0 Beta — Printed sizes; bases that join (2026-12-04)
 
 - **Printed width** and **Printed depth** in the terrain and base designer: a tile's or base's size as it's

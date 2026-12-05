@@ -151,7 +151,8 @@ namespace forge::file {
 //  82  Terrain's "join" ("none", "clips", "magnets"), "joinSpacing", "magnet" [diameter, depth]
 //  83  Terrain's base "hexagon", "magnetUnder", "texture" (none, grass, gravel, cobbles,
 //      flagstones, mud) and "textureSize"
-inline constexpr int kFormatVersion = 83;
+//  84  Terrain features "river", "trench", "shellHole"; terrain's "waterForResin"
+inline constexpr int kFormatVersion = 84;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";

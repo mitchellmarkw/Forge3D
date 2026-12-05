@@ -292,8 +292,8 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     ground->addLayout(seedRow);
     layout->addWidget(groundBox);
 
-    // Craters, crags and paths.
-    auto* featBox = new QGroupBox(tr("Craters, crags and paths"));
+    // Craters, crags and paths; rivers, trenches and shell holes (slice 147).
+    auto* featBox = new QGroupBox(tr("Craters, crags, paths, rivers and trenches"));
     auto* feat = new QVBoxLayout(featBox);
     auto* buttons = new QHBoxLayout;
     m_addCrater = new QPushButton(tr("Add Crater"));
@@ -302,11 +302,30 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     m_addCrater->setToolTip(tr("Then click on the ground where the crater goes"));
     m_addCrag->setToolTip(tr("Then click on the ground where the rock outcrop goes"));
     m_addPath->setToolTip(tr("Then click where the path starts, and where it ends"));
+    m_addRiver = new QPushButton(tr("Add River"));
+    m_addTrench = new QPushButton(tr("Add Trench"));
+    m_addShellHole = new QPushButton(tr("Add Shell Hole"));
+    m_addRiver->setToolTip(tr("Then click where the river starts, and where it ends: a channel with water in it, level "
+                              "along it"));
+    m_addTrench->setToolTip(tr("Then click where the trench starts, and where it ends: deep, steep-sided, earth thrown "
+                               "up each side (chain them for a zig-zag)"));
+    m_addShellHole->setToolTip(tr("Then click on the ground where the shell landed: a sharp crater, its rim thrown up "
+                                  "ragged"));
     for (QPushButton* b : {m_addCrater, m_addCrag, m_addPath}) {
         b->setCheckable(true);
         buttons->addWidget(b);
     }
     feat->addLayout(buttons);
+    auto* buttons2 = new QHBoxLayout;
+    for (QPushButton* b : {m_addRiver, m_addTrench, m_addShellHole}) {
+        b->setCheckable(true);
+        buttons2->addWidget(b);
+    }
+    feat->addLayout(buttons2);
+    m_resin = new QCheckBox(tr("Rivers' water left out, for resin"));
+    m_resin->setToolTip(tr("Leave rivers' channels open to pour resin in (dammed where they leave the piece), rather than "
+                           "a level surface with ripples to paint"));
+    feat->addWidget(m_resin);
     feat->addWidget(wrapped(tr("Click one on the ground to pick it; drag it to move it (a path's end, near it).")));
     m_features = new QListWidget;
     m_features->setMaximumHeight(120);
@@ -333,6 +352,8 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     scatterForm->addRow(tr("Crags:"), m_crags);
     m_paths = count(6, tr("How many paths Scatter puts across"));
     scatterForm->addRow(tr("Paths:"), m_paths);
+    m_shellHoles = count(80, tr("How many shell holes Scatter puts (a battlefield)"));
+    scatterForm->addRow(tr("Shell holes:"), m_shellHoles);
     feat->addLayout(scatterForm);
     auto* scatterRow = new QHBoxLayout;
     auto* scatter = new QPushButton(tr("Scatter"));
@@ -406,6 +427,15 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     placer(m_addCrater, TerrainFeatureKind::Crater);
     placer(m_addCrag, TerrainFeatureKind::Crag);
     placer(m_addPath, TerrainFeatureKind::Path);
+    placer(m_addRiver, TerrainFeatureKind::River);
+    placer(m_addTrench, TerrainFeatureKind::Trench);
+    placer(m_addShellHole, TerrainFeatureKind::ShellHole);
+    connect(m_resin, &QCheckBox::toggled, this, [this] {
+        if (m_loading)
+            return;
+        readFields();
+        emit changed();
+    });
     connect(m_features, &QListWidget::currentRowChanged, this, [this](int row) {
         if (m_loading)
             return;
@@ -436,11 +466,13 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     const auto scatterNow = [this](bool none) {
         readFields();
         terrain::scatter(m_spec, none ? 0 : m_craters->value(), none ? 0 : m_crags->value(),
-                         none ? 0 : m_paths->value(), QRandomGenerator::global()->generate());
+                         none ? 0 : m_paths->value(), QRandomGenerator::global()->generate(),
+                         none ? 0 : m_shellHoles->value());
         QSettings s = preferences();
         s.setValue(QStringLiteral("terrain/craters"), m_craters->value());
         s.setValue(QStringLiteral("terrain/crags"), m_crags->value());
         s.setValue(QStringLiteral("terrain/paths"), m_paths->value());
+        s.setValue(QStringLiteral("terrain/shellHoles"), m_shellHoles->value());
         m_selected = -1;
         fillFeatures();
         emit changed();
@@ -486,6 +518,7 @@ void TerrainPanel::start(const TerrainSpec& spec, bool editing, bool base)
         m_craters->setValue(s.value(QStringLiteral("terrain/craters"), 3).toInt());
         m_crags->setValue(s.value(QStringLiteral("terrain/crags"), 2).toInt());
         m_paths->setValue(s.value(QStringLiteral("terrain/paths"), 1).toInt());
+        m_shellHoles->setValue(s.value(QStringLiteral("terrain/shellHoles"), 0).toInt());
     }
     m_selected = -1;
     m_title->setText(editing ? tr("Change the terrain") : base ? tr("New base") : tr("New terrain"));
@@ -511,10 +544,13 @@ void TerrainPanel::selectFeature(int index)
 
 void TerrainPanel::setPlacing(int kind)
 {
-    const QSignalBlocker a(m_addCrater), b(m_addCrag), c(m_addPath);
+    const QSignalBlocker a(m_addCrater), b(m_addCrag), c(m_addPath), d(m_addRiver), e(m_addTrench), f(m_addShellHole);
     m_addCrater->setChecked(kind == int(TerrainFeatureKind::Crater));
     m_addCrag->setChecked(kind == int(TerrainFeatureKind::Crag));
     m_addPath->setChecked(kind == int(TerrainFeatureKind::Path));
+    m_addRiver->setChecked(kind == int(TerrainFeatureKind::River));
+    m_addTrench->setChecked(kind == int(TerrainFeatureKind::Trench));
+    m_addShellHole->setChecked(kind == int(TerrainFeatureKind::ShellHole));
 }
 
 void TerrainPanel::setStatus(const QString& text, bool problem)
@@ -540,6 +576,7 @@ void TerrainPanel::load()
     m_levelEdges->setChecked(m_spec.levelEdges);
     m_join->setCurrentIndex(int(m_spec.join));
     m_magnetUnder->setChecked(m_spec.magnetUnder);
+    m_resin->setChecked(m_spec.waterForResin);
     m_texture->setCurrentIndex(int(m_spec.texture));
     m_textureSize->setValue(m_spec.textureSize);
     m_joinSpacing->setValue(m_spec.joinSpacing);
@@ -566,6 +603,7 @@ void TerrainPanel::readFields()
     m_spec.levelEdges = m_levelEdges->isChecked();
     m_spec.join = TerrainJoin(m_join->currentIndex());
     m_spec.magnetUnder = m_magnetUnder->isChecked();
+    m_spec.waterForResin = m_resin->isChecked();
     m_spec.texture = GroundTexture(m_texture->currentIndex());
     m_spec.textureSize = m_textureSize->value();
     m_spec.joinSpacing = m_joinSpacing->value();
@@ -696,6 +734,21 @@ void TerrainPanel::showFeature()
         m_featureSizeLabel->setText(tr("Width:"));
         m_featureDepthLabel->setText(tr("Sunk by:"));
         m_featureDepth->setToolTip(tr("How far the path is worn down into the ground"));
+        break;
+    case TerrainFeatureKind::River:
+        m_featureSizeLabel->setText(tr("Width:"));
+        m_featureDepthLabel->setText(tr("Depth:"));
+        m_featureDepth->setToolTip(tr("How deep its bed is below the banks (the water a little below them)"));
+        break;
+    case TerrainFeatureKind::Trench:
+        m_featureSizeLabel->setText(tr("Width:"));
+        m_featureDepthLabel->setText(tr("Depth:"));
+        m_featureDepth->setToolTip(tr("How deep it's dug (the base must be thick enough, or hills high enough, to take it)"));
+        break;
+    case TerrainFeatureKind::ShellHole:
+        m_featureSizeLabel->setText(tr("Across:"));
+        m_featureDepthLabel->setText(tr("Depth:"));
+        m_featureDepth->setToolTip(tr("How deep the shell hole is"));
         break;
     }
     m_featureSize->setValue(f.size);

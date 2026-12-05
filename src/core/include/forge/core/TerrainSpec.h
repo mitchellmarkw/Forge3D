@@ -12,7 +12,14 @@ namespace forge {
 
 enum class TerrainBase { Rectangle, Round, Hexagon };  // Round: a circle or an oval; Hexagon (slice 145): points left and right
 enum class TerrainEdge { Plain, Bevelled };
-enum class TerrainFeatureKind { Crater, Crag, Path };
+// Slice 147: River (a channel with water in it, a line like a path), Trench (steep-sided, deep,
+// a parapet each side), ShellHole (a sharp, ragged crater).
+enum class TerrainFeatureKind { Crater, Crag, Path, River, Trench, ShellHole };
+// Whether it runs from (x, y) to (x2, y2) rather than sitting at (x, y).
+inline bool isLine(TerrainFeatureKind k)
+{
+    return k == TerrainFeatureKind::Path || k == TerrainFeatureKind::River || k == TerrainFeatureKind::Trench;
+}
 // How tiles join (slice 144): none; dog-bone clips (a slot under each edge, half on each tile, a clip
 // printed apart pressed into both); magnet holes underneath (to hold to a steel sheet).
 enum class TerrainJoin { None, Clips, Magnets };
@@ -26,8 +33,8 @@ struct TerrainFeature {
     TerrainFeatureKind kind = TerrainFeatureKind::Crater;
     double x = 0.0, y = 0.0;
     double x2 = 0.0, y2 = 0.0;
-    double size = 2000.0;   // a crater's or crag's across; a path's width
-    double depth = 600.0;   // a crater's depth; a crag's height; how far a path is sunk
+    double size = 2000.0;   // a crater's or crag's across; a path's, river's or trench's width
+    double depth = 600.0;   // a crater's depth; a crag's height; how far a path, river or trench is sunk
     bool scattered = false;  // put there by Scatter (Scatter again replaces it)
     bool operator==(const TerrainFeature&) const = default;
 };
@@ -58,6 +65,9 @@ struct TerrainSpec {
     // flagstone's size.
     GroundTexture texture = GroundTexture::None;
     double textureSize = 150.0;
+    // Slice 147: rivers' water: a flat surface with ripples (part of the piece, to paint), or left
+    // out for resin (the channel open, dammed where it leaves the piece).
+    bool waterForResin = false;
     std::uint32_t seed = 1;
     double smallest = 0.4;  // model mm
     std::array<double, 3> offset{0.0, 0.0, 0.0};  // as BuildingSpec::offset
