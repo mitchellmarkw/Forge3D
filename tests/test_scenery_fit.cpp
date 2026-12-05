@@ -549,3 +549,50 @@ TEST_CASE("Tech tiles: plated, with parts standing on them", "[scenery][terrain]
     for (const TerrainFeature& f : field.features)
         CHECK(isPart(f.kind));
 }
+
+// Slice 149: curtain walls.
+TEST_CASE("Curtain walls: towers at the corners, stairs, buttresses", "[scenery][castle]")
+{
+    BoundarySpec s = boundary::defaults(BoundaryKind::Wall);
+    s.scale = 56;
+    s.points = {{0, 0}, {20000, 0}, {20000, 15000}};
+    s.height = 5000;
+    s.thickness = 1500;
+    s.battlements = true;
+    const auto volOf = [](const BoundarySpec& b) {
+        const Mesh m = boundary::make(b, true);
+        return meshkernel::volume(meshkernel::fromTriangles(m.positions, m.indices));
+    };
+    const Mesh plainMesh = boundary::make(s, true);
+    const Bounds plainBox = meshkernel::bounds(meshkernel::fromTriangles(plainMesh.positions, plainMesh.indices));
+    const double plain = volOf(s);
+
+    BoundarySpec towered = s;
+    towered.towers = true;
+    const Mesh tm = boundary::make(towered, true);
+    const MeshSolid ts = meshkernel::fromTriangles(tm.positions, tm.indices);
+    const Bounds tb = meshkernel::bounds(ts);
+    CHECK(tb.max[2] > plainBox.max[2] + 0.8 * towered.towerRise / s.scale);  // they rise above it
+    CHECK(tb.min[0] < -0.95 * boundary::towerAcross(towered) / 2 / s.scale);  // round its ends
+    const auto count = [](const MeshSolid& m) {
+        int n = 0;
+        for (const MeshSolid& p : meshkernel::pieces(m))
+            n += meshkernel::volume(p) > 1.0 ? 1 : 0;
+        return n;
+    };
+    CHECK(count(ts) <= count(meshkernel::fromTriangles(plainMesh.positions, plainMesh.indices)));  // joined to the wall
+
+    BoundarySpec stairs = s;
+    stairs.stairs = true;
+    CHECK(volOf(stairs) > plain + 10.0);
+    BoundarySpec buttressed = s;
+    buttressed.buttresses = true;
+    const Mesh bm = boundary::make(buttressed, true);
+    const Bounds bb = meshkernel::bounds(meshkernel::fromTriangles(bm.positions, bm.indices));
+    CHECK(bb.min[1] < plainBox.min[1] - 0.3 * s.thickness / s.scale);  // standing out on the outside (the right: -Y)
+    BoundarySpec left = buttressed;
+    left.outsideLeft = true;
+    const Mesh lm = boundary::make(left, true);
+    const Bounds lb = meshkernel::bounds(meshkernel::fromTriangles(lm.positions, lm.indices));
+    CHECK(lb.min[1] > bb.min[1] + 0.3 * s.thickness / s.scale);  // not on the right now
+}

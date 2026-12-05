@@ -2217,6 +2217,18 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Curtain walls (slice 149, Forge3D 0.156.0, Scenery 0.38.0, file format 86)
+
+- `BoundarySpec`: `outsideLeft`, `towers` (+ `towerShape`, `towerSize` (0: `towerAcross` = max(3 × thickness, 3 m)),
+  `towerRise`, `towerTop`), `stairs`, `buttresses` (+ `buttressSpacing`).
+- In `boundary::make`'s wall: piers skip the points when there are towers. Each point gets a solid building core
+  (half the tower's size, half the wall's height) with one `BuildingTower` at its middle (height = wall +
+  rise), made by `building::make` and turned with its run; its pieces (a roof...) pass on.
+- Stairs: per run, `n = ⌈H / rise⌉` boxes (rise 180 real mm, tread 1.3 × rise) from past the tower or pier
+  along the inner face (the side away from `out`), each to the flight's end; skipped where there's no room or a
+  gate's block. Buttresses: three boxes (depths d, ⅔d, ⅓d to 0.45, 0.72, 0.9 H) on the outer face, spaced about
+  each run's middle, clear of ends and gates.
+
 ## Tech tiles (slice 148, Forge3D 0.155.0, Scenery 0.37.0, file format 85)
 
 - `GroundTexture` gains DeckPlates, TreadPlate, Grating (`isTech`): heightfields in `textureAt` (plates with seams

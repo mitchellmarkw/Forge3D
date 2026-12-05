@@ -549,6 +549,15 @@ json bodyToJson(const Body& b)
                              {"coping", t.coping},
                              {"battlements", t.battlements},
                              {"parapet", {t.parapetHeight, t.merlonWidth, t.crenelWidth}},
+                             {"outsideLeft", t.outsideLeft},
+                             {"towers", t.towers},
+                             {"tower", {{"shape", t.towerShape == TowerShape::Square ? "square" : "round"},
+                                        {"size", t.towerSize},
+                                        {"rise", t.towerRise},
+                                        {"top", t.towerTop == TowerTop::Flat ? "flat" : t.towerTop == TowerTop::Roof ? "roof" : "battlements"}}},
+                             {"stairs", t.stairs},
+                             {"buttresses", t.buttresses},
+                             {"buttressSpacing", t.buttressSpacing},
                              {"postSpacing", t.postSpacing},
                              {"rails", t.rails},
                              {"base", t.base},
@@ -1303,6 +1312,18 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                 t.merlonWidth = (*pj)[1].get<double>();
                 t.crenelWidth = (*pj)[2].get<double>();
             }
+            t.outsideLeft = bj->value("outsideLeft", false);
+            t.towers = bj->value("towers", false);
+            if (const auto tj = bj->find("tower"); tj != bj->end() && tj->is_object()) {
+                t.towerShape = tj->value("shape", std::string("round")) == "square" ? TowerShape::Square : TowerShape::Round;
+                t.towerSize = tj->value("size", t.towerSize);
+                t.towerRise = tj->value("rise", t.towerRise);
+                const std::string top = tj->value("top", std::string("battlements"));
+                t.towerTop = top == "flat" ? TowerTop::Flat : top == "roof" ? TowerTop::Roof : TowerTop::Battlements;
+            }
+            t.stairs = bj->value("stairs", false);
+            t.buttresses = bj->value("buttresses", false);
+            t.buttressSpacing = bj->value("buttressSpacing", t.buttressSpacing);
             t.postSpacing = bj->value("postSpacing", t.postSpacing);
             t.rails = bj->value("rails", t.rails);
             t.base = bj->value("base", t.base);
