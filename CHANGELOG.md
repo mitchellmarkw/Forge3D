@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.155.0 Beta — Slice 148: opens Scenery's tech tiles (2026-12-04)
+
+- Forge3D opens Scenery 0.37's tech tiles (deck plates, tread plate, grating; crates, vents, hatches, consoles,
+  pylons and pipes).
+- File format 85 (terrain features "crate", "vent", "hatch", "console", "pylon", "pipe" and "angle"; textures
+  "deckPlates", "treadPlate", "grating").
+
 ## 0.154.0 Beta — Slice 147: opens Scenery's rivers, trenches and shell holes (2026-12-04)
 
 - Forge3D opens Scenery 0.36's terrain with rivers, trenches and shell holes.

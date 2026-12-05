@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "forge/core/Terrain.h"
 
+#include <functional>
+
 #include "forge/core/CommandStack.h"
 #include "forge/core/Commands.h"
 #include "forge/core/Document.h"
@@ -84,6 +86,12 @@ Worley worley(double x, double y, std::uint32_t seed, double jitter = 0.85)
     return w;
 }
 
+// A tech surface's seams' and bars' width (model mm): fine, but wide enough to print.
+double techGroove(const TerrainSpec& s)
+{
+    return std::max(2.0 * s.smallest, 0.025 * s.textureSize / s.scale);
+}
+
 // The surface's height (model mm) at model (x, y), 0 to about a third of its piece's size.
 double textureAt(const TerrainSpec& s, const Noise& noise, double x, double y)
 {
@@ -128,6 +136,43 @@ double textureAt(const TerrainSpec& s, const Noise& noise, double x, double y)
         const double tilt = (unitOf(id) - 0.5) * 0.06 * (fu - 0.5) * c + (unitOf(id * 3u) - 0.5) * 0.06 * (fv - 0.5) * rowH;
         const double top = 0.12 * c + 0.03 * c * unitOf(id * 5u) + tilt;
         return g < jw ? top * smoothstep(0.0, jw, g) : top;
+    }
+    case GroundTexture::DeckPlates: {
+        // Square plates, seams between, a rivet near each corner, every other plate a hair higher.
+        const double u = x / c, v = y / c;
+        const double fu = u - std::floor(u), fv = v - std::floor(v);
+        const double gw = techGroove(s) / c;
+        const double seam = std::min({fu, 1 - fu, fv, 1 - fv});
+        const std::uint32_t id = hash2(int(std::floor(u)), int(std::floor(v)), seed);
+        double h = 0.5 + (unitOf(id) < 0.5 ? 0.2 : 0.0);  // (model mm: a plate's thickness, a lift)
+        if (seam < gw)
+            h -= 0.5 * smoothstep(gw, gw * 0.5, seam) + 0.0;
+        const double rr = std::max(1.5 * s.smallest / c, 0.025), inset = 0.09;
+        for (double cu : {inset, 1 - inset})
+            for (double cv : {inset, 1 - inset}) {
+                const double d = std::hypot(fu - cu, fv - cv) / rr;
+                if (d < 1)
+                    h += 0.6 * rr * c * std::sqrt(1 - d * d);
+            }
+        return h;
+    }
+    case GroundTexture::TreadPlate: {
+        // Raised lozenges in pairs, each pair turned the other way from its neighbours.
+        const double u = x / c, v = y / c;
+        const int i = int(std::floor(u)), j = int(std::floor(v));
+        const double lu = u - i - 0.5, lv = v - j - 0.5;
+        const double a = ((i + j) & 1) ? 0.785 : -0.785;
+        const double pu = lu * std::cos(a) + lv * std::sin(a), pv = -lu * std::sin(a) + lv * std::cos(a);
+        const double e = (pu / 0.38) * (pu / 0.38) + (pv / 0.1) * (pv / 0.1);
+        return 0.3 + (e < 1 ? 0.15 * c * std::sqrt(1 - e) : 0.0);
+    }
+    case GroundTexture::Grating: {
+        // A grid of slots, each three times as long as wide, between bars.
+        const double u = x / c, v = y / (c / 3);
+        const double fu = u - std::floor(u), fv = v - std::floor(v);
+        const double bar = std::max(techGroove(s) / c, 0.18);
+        const bool slot = fu > bar / 2 && fu < 1 - bar / 2 && fv > bar * 1.5 && fv < 1 - bar * 1.5;
+        return slot ? 0.0 : std::min(1.2, 0.35 * c);
     }
     case GroundTexture::Mud: {
         // Lumpy, with wheel ruts along it and puddle hollows.
@@ -294,6 +339,7 @@ double tallest(const TerrainSpec& s)
                                 : f.kind == TerrainFeatureKind::ShellHole ? 0.6 * f.depth * k
                                 : f.kind == TerrainFeatureKind::Trench    ? 0.35 * f.depth * k
                                 : f.kind == TerrainFeatureKind::River     ? 0.6
+                                : isPart(f.kind)                          ? f.depth * k + f.size * k + 1.0
                                                                           : 0.0);
     return top + extra;
 }
@@ -392,6 +438,9 @@ const char* title(GroundTexture t)
     case GroundTexture::Cobbles: return "Cobbles";
     case GroundTexture::Flagstones: return "Flagstones";
     case GroundTexture::Mud: return "Mud";
+    case GroundTexture::DeckPlates: return "Deck plates";
+    case GroundTexture::TreadPlate: return "Tread plate";
+    case GroundTexture::Grating: return "Grating";
     }
     return "";
 }
@@ -405,6 +454,9 @@ double textureSize(GroundTexture t)
     case GroundTexture::Cobbles: return 150.0;
     case GroundTexture::Flagstones: return 600.0;
     case GroundTexture::Mud: return 150.0;
+    case GroundTexture::DeckPlates: return 1500.0;
+    case GroundTexture::TreadPlate: return 60.0;
+    case GroundTexture::Grating: return 300.0;
     }
     return 150.0;
 }
@@ -418,6 +470,12 @@ const char* title(TerrainFeatureKind k)
     case TerrainFeatureKind::River: return "River";
     case TerrainFeatureKind::Trench: return "Trench";
     case TerrainFeatureKind::ShellHole: return "Shell hole";
+    case TerrainFeatureKind::Crate: return "Crate";
+    case TerrainFeatureKind::Vent: return "Vent";
+    case TerrainFeatureKind::Hatch: return "Hatch";
+    case TerrainFeatureKind::Console: return "Console";
+    case TerrainFeatureKind::Pylon: return "Pylon";
+    case TerrainFeatureKind::Pipe: return "Pipe";
     }
     return "";
 }
@@ -438,6 +496,12 @@ TerrainFeature feature(const TerrainSpec& s, TerrainFeatureKind k, double x, dou
     case TerrainFeatureKind::River: f.size = std::min(3000.0, most), f.depth = 600.0; break;
     case TerrainFeatureKind::Trench: f.size = std::min(1200.0, most), f.depth = 1100.0; break;
     case TerrainFeatureKind::ShellHole: f.size = std::min(1600.0, most), f.depth = std::min(700.0, f.size * 0.45); break;
+    case TerrainFeatureKind::Crate: f.size = std::min(1000.0, most), f.depth = f.size; break;
+    case TerrainFeatureKind::Vent: f.size = std::min(1200.0, most), f.depth = 300.0; break;
+    case TerrainFeatureKind::Hatch: f.size = std::min(1000.0, most), f.depth = 80.0; break;
+    case TerrainFeatureKind::Console: f.size = std::min(1200.0, most), f.depth = 1100.0; break;
+    case TerrainFeatureKind::Pylon: f.size = std::min(600.0, most), f.depth = 2000.0; break;
+    case TerrainFeatureKind::Pipe: f.size = std::min(400.0, most), f.depth = 150.0; break;
     }
     return f;
 }
@@ -587,7 +651,7 @@ std::optional<std::size_t> pickedFeature(const TerrainSpec& s, double x, double 
     return best;
 }
 
-void scatter(TerrainSpec& s, int craters, int crags, int paths, std::uint32_t seed, int shellHoles)
+void scatter(TerrainSpec& s, int craters, int crags, int paths, std::uint32_t seed, int shellHoles, int techParts)
 {
     std::erase_if(s.features, [](const TerrainFeature& f) { return f.scattered; });
     std::mt19937 rng(seed);
@@ -631,6 +695,13 @@ void scatter(TerrainSpec& s, int craters, int crags, int paths, std::uint32_t se
         add(TerrainFeatureKind::Path);
     for (int i = 0; i < shellHoles; ++i)
         add(TerrainFeatureKind::ShellHole);
+    // Tech parts: crates, vents, hatches, consoles and pylons, turned square or a quarter.
+    static const TerrainFeatureKind kinds[] = {TerrainFeatureKind::Crate, TerrainFeatureKind::Crate, TerrainFeatureKind::Vent,
+                                               TerrainFeatureKind::Hatch, TerrainFeatureKind::Console, TerrainFeatureKind::Pylon};
+    for (int i = 0; i < techParts; ++i) {
+        add(kinds[std::size_t(uni(rng) * 6) % 6]);
+        s.features.back().angle = 90.0 * int(uni(rng) * 4);
+    }
 }
 
 std::vector<JoinSpot> joinSpots(const TerrainSpec& s)
@@ -697,6 +768,119 @@ Mesh clips(int count)
     return m;
 }
 
+namespace {
+MeshSolid box(double x0, double y0, double z0, double x1, double y1, double z1)
+{
+    return meshkernel::extruded({{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}}, z0, z1);
+}
+MeshSolid disc(double r, double z0, double z1, int n = 40)
+{
+    return meshkernel::extruded({circle(0, 0, r, n)}, z0, z1);
+}
+}  // namespace
+
+// A tech part (slice 148), made about its foot's middle, turned, and stood on the ground there
+// (sunk a little into it).
+static MeshSolid techPart(const TerrainSpec& s, const TerrainFeature& f, const std::function<double(double, double)>& groundAt)
+{
+    const double k = 1.0 / s.scale;
+    const double S = std::max(f.size * k, 4 * s.smallest), H = std::max(f.depth * k, 2 * s.smallest);
+    const double gap = std::max(1.5 * s.smallest, 0.06 * S);  // a recess's or slot's size
+    MeshSolid m;
+    double turn = f.angle, cx = f.x * k, cy = f.y * k;
+    switch (f.kind) {
+    case TerrainFeatureKind::Crate: {
+        // A box with its panels set in on the top and sides, a frame round them.
+        const double h = S * (f.depth / std::max(f.size, 1.0)), d = std::min(0.4, 0.05 * S);
+        std::vector<MeshSolid> cuts{box(-S / 2 + gap, -S / 2 + gap, h - d, S / 2 - gap, S / 2 - gap, h + 1)};
+        for (int side = 0; side < 4; ++side) {
+            MeshSolid c = box(-S / 2 + gap, -S / 2 - 1, gap, S / 2 - gap, -S / 2 + d, h - gap);
+            cuts.push_back(meshkernel::transformed(c, Transform::rotationXYZ(0, 0, 90.0 * side)));
+        }
+        m = meshkernel::subtracted(box(-S / 2, -S / 2, 0, S / 2, S / 2, h), cuts);
+        break;
+    }
+    case TerrainFeatureKind::Vent: {
+        // A low box, slots across its top.
+        const double w = S, dpt = 0.7 * S;
+        std::vector<MeshSolid> slots;
+        const int n = std::max(2, int((w - 2 * gap) / (2 * gap)));
+        const double pitch = (w - 2 * gap) / n;
+        for (int i = 0; i < n; ++i) {
+            const double x0 = -w / 2 + gap + i * pitch + pitch * 0.25;
+            slots.push_back(box(x0, -dpt / 2 + gap, H * 0.35, x0 + pitch * 0.5, dpt / 2 - gap, H + 1));
+        }
+        m = meshkernel::subtracted(box(-w / 2, -dpt / 2, 0, w / 2, dpt / 2, H), slots);
+        break;
+    }
+    case TerrainFeatureKind::Hatch: {
+        // A round hatch: a disc, a groove round its lid, a wheel's spokes on top.
+        const double r = S / 2, t = std::max(H, 0.6);
+        m = meshkernel::subtracted(disc(r, 0, t), {meshkernel::subtracted(disc(0.82 * r, t - 0.35, t + 1), {disc(0.82 * r - gap, t - 1, t + 2)})});
+        const double bar = std::max(gap, 0.06 * S);
+        m = meshkernel::merged({m, box(-0.45 * r, -bar / 2, t - 0.1, 0.45 * r, bar / 2, t + 0.5),
+                                box(-bar / 2, -0.45 * r, t - 0.1, bar / 2, 0.45 * r, t + 0.5)});
+        break;
+    }
+    case TerrainFeatureKind::Console: {
+        // A desk: its front low, its top sloping up from there to the back (its front toward -Y).
+        const double dpt = 0.6 * S;
+        const double slope = std::atan2(0.4 * H, 0.6 * dpt) * 180.0 / kPi;
+        const MeshSolid cutter = meshkernel::transformed(box(-S, -10 * S, 0, S, 10 * S, 10 * S),
+                                                         Transform::translation({0, -dpt / 2, 0.6 * H}) *
+                                                             Transform::rotationXYZ(slope, 0, 0));
+        m = meshkernel::subtracted(box(-S / 2, -dpt / 2, 0, S / 2, dpt / 2, H), {cutter});
+        break;
+    }
+    case TerrainFeatureKind::Pylon: {
+        // A column with bands and a cap.
+        const double r = S / 2;
+        m = meshkernel::merged({disc(r, 0, H, 8), disc(1.2 * r, 0, 0.08 * H, 8), disc(1.15 * r, 0.82 * H, 0.88 * H, 8),
+                                meshkernel::extruded({circle(0, 0, 0.6 * r, 8)}, H, H + 0.12 * H)});
+        turn += 22.5;
+        break;
+    }
+    case TerrainFeatureKind::Pipe: {
+        // Along its line, raised on supports, a flange at each end.
+        const double ax = f.x * k, ay = f.y * k, bx = f.x2 * k, by = f.y2 * k;
+        const double L = std::max(std::hypot(bx - ax, by - ay), S), r = S / 2, lift = std::max(f.depth * k, 0.0);
+        const double z = lift + r;
+        // A cylinder along X: a disc along Z turned onto its side.
+        const auto along = [&](double rr, double x0, double x1) {
+            return meshkernel::transformed(disc(rr, x0, x1, 24), Transform::translation({0, 0, z}) * Transform::rotationXYZ(0, 90, 0));
+        };
+        std::vector<MeshSolid> all{along(r, 0, L), along(1.3 * r, 0, 0.12 * S + 0.4), along(1.3 * r, L - 0.12 * S - 0.4, L)};
+        const int supports = std::max(2, int(L / (5 * S)) + 1);
+        for (int i = 0; i < supports; ++i) {
+            const double at = (L - S) * i / (supports - 1) + S / 2;
+            all.push_back(box(at - 0.3 * S, -0.55 * S, -0.3, at + 0.3 * S, 0.55 * S, z));
+        }
+        m = meshkernel::merged(all);
+        turn = std::atan2(by - ay, bx - ax) * 180.0 / kPi;
+        cx = ax, cy = ay;
+        break;
+    }
+    default: return MeshSolid{};
+    }
+    const double g = groundAt(f.x * k, f.y * k) - 0.3;  // sunk a little into the ground
+    return meshkernel::transformed(m, Transform::translation({cx, cy, g}) * Transform::rotationXYZ(0, 0, turn));
+}
+
+TerrainSpec techTile(double scale)
+{
+    TerrainSpec s;
+    s.scale = scale;
+    s.width = s.depth = 152.4 * scale;
+    s.baseThickness = 4.0;
+    s.hillHeight = 0.0;
+    s.hillSize = s.width;
+    s.roughness = 0.0;
+    s.levelEdges = true;
+    s.texture = GroundTexture::DeckPlates;
+    s.textureSize = 152.4 / 4 * scale;  // four plates across
+    return s;
+}
+
 Mesh make(const TerrainSpec& s, bool quick)
 {
     check(s);
@@ -708,6 +892,8 @@ Mesh make(const TerrainSpec& s, bool quick)
     // A surface's stones or tufts: finer, to show them (within reason).
     if (s.texture != GroundTexture::None)
         edge = std::max({s.smallest * 0.6, std::min(edge, s.textureSize * k / 5.0), std::max(a, b) / 320.0});
+    if (isTech(s.texture))  // seams and slots as fine as they are
+        edge = std::max({s.smallest * 0.5, std::min(edge, techGroove(s) * 0.8), std::max(a, b) / 400.0});
     if (quick)
         edge *= s.texture != GroundTexture::None ? 1.5 : 2.5;
     // The ground's height on a grid (half the mesh's step), looked up between.
@@ -774,6 +960,15 @@ Mesh make(const TerrainSpec& s, bool quick)
     const MeshSolid ring = meshkernel::subtracted(meshkernel::fromTriangles(outer.positions, outer.indices),
                                                   {meshkernel::fromTriangles(inner.positions, inner.indices)});
     MeshSolid made = meshkernel::merged({ring, ground});
+    // Tech parts (slice 148): solids standing on the ground.
+    {
+        std::vector<MeshSolid> parts{made};
+        for (const TerrainFeature& f : s.features)
+            if (isPart(f.kind))
+                parts.push_back(techPart(s, f, groundAt));
+        if (parts.size() > 1)
+            made = meshkernel::merged(parts);
+    }
     // (A surface's tips can come out as specks apart from it: dropped.)
     if (s.texture != GroundTexture::None) {
         std::vector<MeshSolid> parts = meshkernel::pieces(made);
@@ -842,7 +1037,7 @@ Body body(const TerrainSpec& spec, const Mesh& made, const std::string& name, do
     Body b = hinge::pieceBody(made, name);
     s.offset = {b.placement.x, b.placement.y, b.placement.z};
     b.terrain = s;
-    b.colour = 0x7D6B4F;
+    b.colour = isTech(s.texture) ? 0x8A9099 : 0x7D6B4F;  // tech tiles grey (slice 148)
     b.placement.x += x;
     b.placement.y += y;
     return b;
