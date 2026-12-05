@@ -46,6 +46,21 @@ struct BoundarySpec {
     bool battlements = false;
     double parapetHeight = 900.0, merlonWidth = 700.0, crenelWidth = 500.0;
     std::vector<BoundaryGate> gates;  // slice 126
+    // A castle's curtain wall (slice 149). Its outside: the right of its line, going from point to
+    // point (or its left). Towers at its corners and ends (in place of piers there), joined by it:
+    // `towerSize` across (0: three times the wall's thickness, 3 m at least), rising `towerRise`
+    // above its top. Stairs up its inside to the top, one flight in each run. Buttresses on its
+    // outside, `buttressSpacing` apart.
+    bool outsideLeft = false;
+    bool towers = false;
+    TowerShape towerShape = TowerShape::Round;
+    double towerSize = 0.0;
+    double towerRise = 2500.0;
+    TowerTop towerTop = TowerTop::Battlements;
+    bool stairs = false;
+    bool buttresses = false;
+    double buttressSpacing = 4000.0;
+    Gallery gallery = Gallery::None;  // slice 150: over its battlements' outside, and its towers'
     // A fence's.
     double postSpacing = 2000.0;
     int rails = 3;       // post-and-rail rails; barbed-wire strands

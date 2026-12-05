@@ -154,7 +154,10 @@ namespace forge::file {
 //  84  Terrain features "river", "trench", "shellHole"; terrain's "waterForResin"
 //  85  Tech tiles: terrain features "crate", "vent", "hatch", "console", "pylon", "pipe" and a
 //      feature's "angle"; textures "deckPlates", "treadPlate", "grating"
-inline constexpr int kFormatVersion = 85;
+//  86  Curtain walls: a boundary's "outsideLeft", "towers", "tower" {shape, size, rise, top},
+//      "stairs", "buttresses", "buttressSpacing"
+//  87  A building's and a boundary's "gallery" ("none", "machicolations", "hoardings")
+inline constexpr int kFormatVersion = 87;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";

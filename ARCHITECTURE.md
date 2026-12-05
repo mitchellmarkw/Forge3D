@@ -2217,6 +2217,32 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Keeps, machicolations, hoardings (slice 150, Forge3D 0.157.0, Scenery 0.39.0, file format 87)
+
+- `castle::` (CastleTrim.h): `Edge` (a, b, out), `ringEdges` (anticlockwise: out to the right), `Sizes`.
+  `machicolations`: per edge a ledge (out p, height ≈ 0.9p) under the walk, carried p past a closed ring's
+  corners; three-step corbels every `spacing` round the edges (`spots`); slots (0.2–0.78 p out) up into its
+  floor between them. `hoardings`: per edge a floor, a planked front (grooves every 0.18p) up past the parapet,
+  a lean-to roof swept over it (profile from p + over out to −0.5p in, rising), beams under the floor.
+- `BuildingSpec::gallery` / `BoundarySpec::gallery` (`Gallery`): `building::make` adds them round `outlines`
+  (with battlements, not solid blocks) at the walk, and round each battlemented tower's ring; a curtain wall
+  along each run's outside face between its ends' clearance and gate blocks; its towers via the tower spec.
+  Sizes: machicolations 450 mm out, 1100 apart; hoardings 1100 out, 1500 apart (real).
+- `building::keep(scale)`: 12 m square, 13 m, 1.2 m stone walls, flat roof, battlements, four square 3.6 m
+  turrets 3 m higher, slits at three heights on each wall (not over the door), a round-arched door, machicolated.
+
+## Curtain walls (slice 149, Forge3D 0.156.0, Scenery 0.38.0, file format 86)
+
+- `BoundarySpec`: `outsideLeft`, `towers` (+ `towerShape`, `towerSize` (0: `towerAcross` = max(3 × thickness, 3 m)),
+  `towerRise`, `towerTop`), `stairs`, `buttresses` (+ `buttressSpacing`).
+- In `boundary::make`'s wall: piers skip the points when there are towers. Each point gets a solid building core
+  (half the tower's size, half the wall's height) with one `BuildingTower` at its middle (height = wall +
+  rise), made by `building::make` and turned with its run; its pieces (a roof...) pass on.
+- Stairs: per run, `n = ⌈H / rise⌉` boxes (rise 180 real mm, tread 1.3 × rise) from past the tower or pier
+  along the inner face (the side away from `out`), each to the flight's end; skipped where there's no room or a
+  gate's block. Buttresses: three boxes (depths d, ⅔d, ⅓d to 0.45, 0.72, 0.9 H) on the outer face, spaced about
+  each run's middle, clear of ends and gates.
+
 ## Tech tiles (slice 148, Forge3D 0.155.0, Scenery 0.37.0, file format 85)
 
 - `GroundTexture` gains DeckPlates, TreadPlate, Grating (`isTech`): heightfields in `textureAt` (plates with seams

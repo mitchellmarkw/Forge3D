@@ -71,6 +71,9 @@ BuildingSpec gatehouse(const BuildingSpec& from);
 double archRise(const BuildingOpening& o);
 // A tower for this building at (x, y) real mm: sized to it, and snapped (see snapTower).
 BuildingTower tower(const BuildingSpec& s, TowerShape shape, double x, double y);
+// A castle's keep (slice 150): a square stone great tower, battlemented, machicolated, square
+// turrets at its corners, slits up its walls, a round-arched door at its foot.
+BuildingSpec keep(double scale);
 // (x, y) snapped: onto a corner of the footprint if near one, else onto a wall's middle line if
 // near one (a tower astride the wall), else where it is.
 std::array<double, 2> snapTower(const BuildingSpec& s, double size, double x, double y);

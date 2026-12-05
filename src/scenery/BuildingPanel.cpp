@@ -234,6 +234,19 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     m_crenel = spin(100, 10000, 0, 50, real, tr("The gaps' width (stretched a little to fit each wall)"));
     parapetForm->addRow(tr("Crenel width:"), m_crenel);
     castle->addWidget(m_parapetFields);
+    // Slice 150.
+    m_gallery = new QComboBox;
+    m_gallery->addItems({tr("Nothing"), tr("Machicolations (a corbelled ledge, slots in its floor)"),
+                         tr("Hoardings (a timber gallery, roofed)")});
+    m_gallery->setToolTip(tr("Built out round the battlements, the walls' and the battlemented towers'"));
+    m_galleryRow = labelled(tr("Over the battlements:"), m_gallery);
+    castle->addWidget(m_galleryRow);
+    connect(m_gallery, &QComboBox::currentIndexChanged, this, [this] {
+        if (m_loading)
+            return;
+        readFields();
+        emit changed();
+    });
     m_addTower = new QPushButton(tr("Add Tower"));
     m_addTower->setCheckable(true);
     m_addTower->setToolTip(tr("Then click a corner's post or a wall: the tower goes there"));
@@ -765,6 +778,7 @@ void BuildingPanel::showParapet()
     for (const auto& t : m_spec.towers)
         any = any || t.top == TowerTop::Battlements;
     m_parapetFields->setVisible(any);
+    m_galleryRow->setVisible(any);
     // Thatch: for sloping roofs and the towers' cones.
     bool slopes = m_spec.roof == RoofKind::Gable || m_spec.roof == RoofKind::Hip;
     for (const auto& t : m_spec.towers)
@@ -807,6 +821,7 @@ void BuildingPanel::load()
     m_covering->setCurrentIndex(int(m_spec.roofCovering));
     m_smallest->setValue(m_spec.smallest);
     m_battlements->setChecked(m_spec.battlements);
+    m_gallery->setCurrentIndex(int(m_spec.gallery));
     m_parapet->setValue(m_spec.parapetHeight);
     m_merlon->setValue(m_spec.merlonWidth);
     m_crenel->setValue(m_spec.crenelWidth);
@@ -859,6 +874,7 @@ void BuildingPanel::readFields()
     m_spec.roofCovering = RoofCovering(m_covering->currentIndex());
     m_spec.smallest = m_smallest->value();
     m_spec.battlements = m_battlements->isChecked();
+    m_spec.gallery = Gallery(m_gallery->currentIndex());
     m_spec.parapetHeight = m_parapet->value();
     m_spec.merlonWidth = m_merlon->value();
     m_spec.crenelWidth = m_crenel->value();

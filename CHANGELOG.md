@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.157.0 Beta — Slice 150: opens Scenery's keeps, machicolations and hoardings (2026-12-04)
+
+- Forge3D opens Scenery 0.39's buildings and walls with machicolations or hoardings.
+- File format 87 (a building's and a boundary's "gallery").
+
+## 0.156.0 Beta — Slice 149: opens Scenery's curtain walls (2026-12-04)
+
+- Forge3D opens Scenery 0.38's curtain walls (towers at their corners, stairs, buttresses).
+- File format 86 (a boundary's "outsideLeft", "towers", "tower", "stairs", "buttresses", "buttressSpacing").
+
 ## 0.155.0 Beta — Slice 148: opens Scenery's tech tiles (2026-12-04)
 
 - Forge3D opens Scenery 0.37's tech tiles (deck plates, tread plate, grating; crates, vents, hatches, consoles,
