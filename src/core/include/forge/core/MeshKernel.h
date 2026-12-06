@@ -46,6 +46,10 @@ MeshSolid extruded(const std::vector<std::vector<std::array<double, 2>>>& outlin
 std::vector<MeshSolid> pieces(const MeshSolid& solid);
 // Edges shorter than `tolerance` collapsed (needles and slivers gone) (slice 138).
 MeshSolid simplified(const MeshSolid& solid, double tolerance);
+// Its faces cut into triangles no longer than `length`, each tracked as a face of its own, so a
+// later boolean retriangulates small pieces (slice 151: a laid wall's face, otherwise one huge
+// face full of brick-shaped holes, could triangulate wrongly and cover a slit over).
+MeshSolid faceted(const MeshSolid& solid, double length);
 // A simple polygon's triangles (indices into it, anticlockwise) (slice 138).
 std::vector<std::array<int, 3>> triangulated(const std::vector<std::array<double, 2>>& polygon);
 // Side by side, not merged (a group).

@@ -161,6 +161,21 @@ MeshSolid simplified(const MeshSolid& solid, double tolerance)
     return wrap(unwrap(solid).Simplify(tolerance));
 }
 
+MeshSolid faceted(const MeshSolid& solid, double length)
+{
+    // Each small triangle its own face: a boolean then retriangulates each on its own, rather
+    // than one huge face full of holes (whose triangulation can fail, covering holes over).
+    manifold::MeshGL gl = unwrap(solid).RefineToLength(length).GetMeshGL();
+    const std::size_t n = gl.triVerts.size() / 3;
+    gl.faceID.resize(n);
+    for (std::size_t i = 0; i < n; ++i)
+        gl.faceID[i] = std::uint32_t(i);
+    gl.runIndex.clear();
+    gl.runOriginalID.clear();
+    gl.runTransform.clear();
+    return checked(manifold::Manifold(gl), "Splitting the faces");
+}
+
 MeshSolid mirrored(const MeshSolid& solid, const Vec3& point, const Vec3& normal)
 {
     const manifold::vec3 p{point[0], point[1], point[2]};

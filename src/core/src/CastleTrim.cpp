@@ -57,6 +57,48 @@ MeshSolid sweptOn(const Edge& e, double u0, double u1, const std::vector<P2>& pr
     return m;
 }
 
+// A profile across a closed ring of edges (w out, z up), swept right round it with mitred
+// corners, so the sides meet cleanly instead of crossing (slice 151).
+MeshSolid ringSwept(const std::vector<Edge>& edges, const std::vector<P2>& profile)
+{
+    const std::size_t m = edges.size(), n = profile.size();
+    std::vector<float> pos;
+    std::vector<std::uint32_t> idx;
+    for (std::size_t i = 0; i < m; ++i) {
+        const Edge& prev = edges[(i + m - 1) % m];
+        const Edge& e = edges[i];
+        // Out at its corner, mitred: so each side stays w out from its own face.
+        const double dot = prev.out[0] * e.out[0] + prev.out[1] * e.out[1];
+        const double f = 1.0 / std::max(0.2, 1.0 + dot);
+        const P2 mo{(prev.out[0] + e.out[0]) * f, (prev.out[1] + e.out[1]) * f};
+        for (const P2& p : profile) {
+            pos.push_back(float(e.a[0] + mo[0] * p[0]));
+            pos.push_back(float(e.a[1] + mo[1] * p[0]));
+            pos.push_back(float(p[1]));
+        }
+    }
+    for (std::size_t i = 0; i < m; ++i) {
+        const auto r0 = std::uint32_t(i * n), r1 = std::uint32_t(((i + 1) % m) * n);
+        for (std::size_t j = 0; j < n; ++j) {
+            const auto a = std::uint32_t(j), b = std::uint32_t((j + 1) % n);
+            idx.insert(idx.end(), {r0 + a, r0 + b, r1 + b, r0 + a, r1 + b, r1 + a});
+        }
+    }
+    MeshSolid s = meshkernel::fromTriangles(pos, idx);
+    if (meshkernel::volume(s) < 0) {
+        for (std::size_t t = 0; t + 2 < idx.size(); t += 3)
+            std::swap(idx[t + 1], idx[t + 2]);
+        s = meshkernel::fromTriangles(pos, idx);
+    }
+    return s;
+}
+
+// A box's profile (w0..w1 out, z0..z1 up).
+std::vector<P2> rect(double w0, double w1, double z0, double z1)
+{
+    return {{w0, z0}, {w1, z0}, {w1, z1}, {w0, z1}};
+}
+
 // Where along the edges corbels (or beams) go: every `spacing` round them, from the first's start.
 std::vector<std::vector<double>> spots(const std::vector<Edge>& edges, double spacing, bool closed)
 {
@@ -98,12 +140,14 @@ MeshSolid machicolations(const std::vector<Edge>& edges, const Sizes& z)
     const bool closed = edges.size() > 2;
     const auto at = spots(edges, z.spacing, closed);
     std::vector<MeshSolid> solid, slots;
+    // The ledge: right round a ring, mitred at its corners.
+    if (closed)
+        solid.push_back(ringSwept(edges, rect(-0.3, p, z.walk - h, z.walk)));
     for (std::size_t i = 0; i < edges.size(); ++i) {
         const Edge& e = edges[i];
         const double L = std::hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]);
-        // The ledge, carried past the ends so corners close.
-        const double ext = closed ? p : 0.0;
-        solid.push_back(boxOn(e, -ext, L + ext, -0.3, p, z.walk - h, z.walk));
+        if (!closed)
+            solid.push_back(boxOn(e, 0, L, -0.3, p, z.walk - h, z.walk));
         // Corbels under it, stepped in as they go down.
         for (double u : at[i]) {
             solid.push_back(boxOn(e, u - cw / 2, u + cw / 2, -0.3, p, z.walk - h - step, z.walk - h + 0.01));
@@ -137,18 +181,34 @@ MeshSolid hoardings(const std::vector<Edge>& edges, const Sizes& z)
     const auto at = spots(edges, z.spacing, closed);
     const double plank = std::max(3 * z.smallest, 0.18 * p), groove = std::max(z.smallest, 0.2 * plank);
     std::vector<MeshSolid> solid, grooves;
+    const std::vector<P2> roof{{p + over, top - th}, {p + over, top}, {-back, top + rise}, {-back, top + rise - th}};
+    // Its floor, its planked front, its roof sloping up over the parapet: right round a ring,
+    // mitred at the corners (a hipped roof on a tower).
+    if (closed) {
+        solid.push_back(ringSwept(edges, rect(-0.3, p, floorZ - th, floorZ)));
+        solid.push_back(ringSwept(edges, rect(p - th, p, floorZ - th, top)));
+        solid.push_back(ringSwept(edges, roof));
+        solid.push_back(ringSwept(edges, rect(-back, -back + 2 * th, top + rise - 3 * th, top + rise - th + 0.01)));  // (its plate)
+    }
     for (std::size_t i = 0; i < edges.size(); ++i) {
         const Edge& e = edges[i];
         const double L = std::hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]);
-        const double ext = closed ? p : 0.0;
-        // Its floor, its planked front, its roof sloping up over the parapet.
-        solid.push_back(boxOn(e, -ext, L + ext, -0.3, p, floorZ - th, floorZ));
-        solid.push_back(boxOn(e, -ext, L + ext, p - th, p, floorZ - th, top));
-        solid.push_back(sweptOn(e, -ext - over, L + ext + over,
-                                {{p + over, top - th}, {p + over, top}, {-back, top + rise}, {-back, top + rise - th}}));
+        if (!closed) {
+            // A run between towers: closed off at its ends, under its roof.
+            solid.push_back(boxOn(e, 0, L, -0.3, p, floorZ - th, floorZ));
+            solid.push_back(boxOn(e, 0, L, p - th, p, floorZ - th, top));
+            solid.push_back(boxOn(e, 0, th, -0.3, p, floorZ - th, top));
+            solid.push_back(boxOn(e, L - th, L, -0.3, p, floorZ - th, top));
+            solid.push_back(sweptOn(e, -over, L + over, roof));
+        }
         // Beams under its floor.
         for (double u : at[i])
             solid.push_back(boxOn(e, u - th, u + th, -0.3, p, floorZ - th - 1.2 * th, floorZ - th + 0.01));
+        // Posts on the wall walk carrying its roof's high edge, so it doesn't hang in the air (slice 151).
+        for (double u : at[i])
+            solid.push_back(boxOn(e, u - th, u + th, -back, -back + 2 * th, z.walk - 0.01, top + rise - th + 0.01));
+        if (!closed)
+            solid.push_back(boxOn(e, 0, L, -back, -back + 2 * th, top + rise - 3 * th, top + rise - th + 0.01));
         for (double u = plank; u < L; u += plank)
             grooves.push_back(boxOn(e, u - groove / 2, u + groove / 2, p - 0.25 * th, p + 1.0, floorZ - th + 0.3 * th, top - th - 0.01));
     }

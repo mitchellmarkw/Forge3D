@@ -1,5 +1,16 @@
 # Forge3D Scenery changelog
 
+## 0.40.0 Beta — Hoarding and arrow-slit fixes (2026-12-05)
+
+- **Hoardings' corners**: round a tower (or a building), the gallery's floor, front and roof now go right round
+  in one piece, mitred at the corners: a square tower's roof is hipped, a round one's a cone. Before, each side's
+  roof ran on past the corner and crossed the next, leaving open triangles.
+- **Hoardings' roofs carried**: posts stand on the wall walk under the roof's high edge, on a plate along it;
+  before, it hung in the air over the walk.
+- **Hoardings on a curtain wall** are closed off at their ends, against the towers.
+- **Arrow slits and other openings in laid stone or brick** (a keep's slits, between its square turrets): no
+  longer partly or wholly covered over by stray triangles of the wall's face.
+
 ## 0.39.0 Beta — Keeps, machicolations and hoardings (2026-12-04)
 
 - **New Keep** (on the ribbon): a castle's keep in the building designer: a square stone great tower, 13 m to
