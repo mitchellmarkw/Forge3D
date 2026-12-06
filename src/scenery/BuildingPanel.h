@@ -64,6 +64,8 @@ private:
     int m_tower = -1;
     bool m_loading = false;
     QCheckBox* m_battlements = nullptr;
+    QComboBox* m_gallery = nullptr;  // slice 150
+    QWidget* m_galleryRow = nullptr;
     QWidget* m_parapetFields = nullptr;
     QDoubleSpinBox* m_parapet = nullptr;
     QDoubleSpinBox* m_merlon = nullptr;

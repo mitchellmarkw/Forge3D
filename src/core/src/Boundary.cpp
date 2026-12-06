@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "forge/core/Boundary.h"
+#include "forge/core/CastleTrim.h"
 
 #include "forge/core/Building.h"
 #include "forge/core/CommandStack.h"
@@ -574,6 +575,7 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
             tw.merlonWidth = s.merlonWidth;
             tw.crenelWidth = s.crenelWidth;
             tw.towers = {t};
+            tw.gallery = s.gallery;
             for (std::size_t i = 0; i < at.size(); ++i) {
                 tw.seed = s.seed + 9000u + std::uint32_t(i) * 17u;
                 const building::Made made = building::make(tw, quick);
@@ -642,6 +644,43 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
                     const Transform tr = Transform::translation({a[0], a[1], 0}) * Transform::rotationXYZ(0, 0, ang * 180.0 / kPi);
                     parts.push_back(meshkernel::transformed(one, tr));
                 }
+            }
+        }
+        // Over its battlements, on its outside (slice 150).
+        if (s.gallery != Gallery::None && s.battlements) {
+            const bool hoard = s.gallery == Gallery::Hoardings;
+            castle::Sizes z;
+            z.out = (hoard ? 1100.0 : 450.0) * k;
+            z.spacing = std::max((hoard ? 1500.0 : 1100.0) * k, 6 * sm);
+            z.smallest = sm;
+            z.walk = H;
+            z.parapet = s.parapetHeight * k;
+            for (std::size_t i = 0; i < segs.size(); ++i) {
+                const auto [a, b] = segs[i];
+                const double L = std::hypot(b[0] - a[0], b[1] - a[1]);
+                if (L <= 2 * endClear)
+                    continue;
+                const P2 d{(b[0] - a[0]) / L, (b[1] - a[1]) / L};
+                const P2 o = out < 0 ? P2{d[1], -d[0]} : P2{-d[1], d[0]};  // its outside
+                const auto at = [&](double u) { return P2{a[0] + d[0] * u + o[0] * T / 2, a[1] + d[1] * u + o[1] * T / 2}; };
+                // Between its towers (or piers), and not through a gateway's block.
+                std::vector<std::pair<double, double>> runs{{endClear * 0.8, L - endClear * 0.8}};
+                for (const BoundaryGate& g : gates) {
+                    if (g.segment != int(i))
+                        continue;
+                    const double c = g.along * k, half = gateBlockWidth(s, g) * k / 2;
+                    std::vector<std::pair<double, double>> next;
+                    for (const auto& [u0, u1] : runs) {
+                        if (c - half > u0)
+                            next.push_back({u0, std::min(u1, c - half)});
+                        if (c + half < u1)
+                            next.push_back({std::max(u0, c + half), u1});
+                    }
+                    runs = next;
+                }
+                for (const auto& [u0, u1] : runs)
+                    if (u1 - u0 > z.out)
+                        parts.push_back(hoard ? castle::hoardings({{at(u0), at(u1), o}}, z) : castle::machicolations({{at(u0), at(u1), o}}, z));
             }
         }
     } else {

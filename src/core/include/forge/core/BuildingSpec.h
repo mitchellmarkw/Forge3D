@@ -58,6 +58,10 @@ enum class BuildingShape { Rectangle, L, T, U, Courtyard, Drawn };  // Drawn: sl
 // walkway, under a parapet). Its top: flat, battlements round it, or a roof (a cone on a
 // round one, a pyramid on a square one).
 enum class TowerShape { Round, Square };
+// Over a castle's battlements (slice 150): machicolations (a corbelled ledge under the parapet,
+// slots in its floor) or hoardings (a planked timber gallery round the parapet under a lean-to
+// roof). On the building's walls and its battlemented towers (a curtain wall's: its outside).
+enum class Gallery { None, Machicolations, Hoardings };
 enum class TowerTop { Flat, Battlements, Roof };
 // A hollow tower's insides (slice 127): open to the top, or floors (each its own piece) dropped
 // onto ledges at each storey; and between them a spiral stair up the wall, ladders up through
@@ -132,6 +136,7 @@ struct BuildingSpec {
     // towers' battlements the same). With them a roof sits inside the parapet.
     bool battlements = false;
     double parapetHeight = 1000.0, merlonWidth = 700.0, crenelWidth = 500.0;
+    Gallery gallery = Gallery::None;  // slice 150
     std::vector<BuildingTower> towers;
     // Internal (not saved): a solid block, faced on every side, no inside (a stretch of free-
     // standing wall or a pier, slice 119); the wall's thickness is then half its depth.

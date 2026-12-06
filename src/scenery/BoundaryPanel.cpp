@@ -195,6 +195,11 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
     m_buttressSpacing = spin(1000, 50000, 0, 100, real, tr("How far apart"));
     buttressForm->addRow(tr("Buttresses apart:"), m_buttressSpacing);
     castle->addLayout(buttressForm);
+    m_gallery = new QComboBox;
+    m_gallery->addItems({tr("Nothing"), tr("Machicolations (a corbelled ledge, slots in its floor)"),
+                         tr("Hoardings (a timber gallery, roofed)")});
+    m_gallery->setToolTip(tr("Built out round its battlements on its outside, and its towers' (with Battlements)"));
+    castle->addLayout(labelled(tr("Over the battlements:"), m_gallery));
     m_outsideLeft = new QCheckBox(tr("Its outside on the left of its line"));
     m_outsideLeft->setToolTip(tr("Which side is the outside, going from point to point: the right (as drawn) or the left. "
                                  "The stairs go inside, the buttresses outside."));
@@ -342,7 +347,7 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
     };
     for (QDoubleSpinBox* b : {m_towerSize, m_towerRise, m_buttressSpacing})
         connect(b, &QDoubleSpinBox::valueChanged, this, changedHere);
-    for (QComboBox* c : {m_towerShape, m_towerTop})
+    for (QComboBox* c : {m_towerShape, m_towerTop, m_gallery})
         connect(c, &QComboBox::currentIndexChanged, this, changedHere);
     for (QCheckBox* c : {m_towers, m_stairs, m_buttresses, m_outsideLeft})
         connect(c, &QCheckBox::toggled, this, changedHere);
@@ -569,6 +574,7 @@ void BoundaryPanel::load()
     m_buttresses->setChecked(m_spec.buttresses);
     m_buttressSpacing->setValue(m_spec.buttressSpacing);
     m_outsideLeft->setChecked(m_spec.outsideLeft);
+    m_gallery->setCurrentIndex(int(m_spec.gallery));
     m_parapet->setValue(m_spec.parapetHeight);
     m_merlon->setValue(m_spec.merlonWidth);
     m_crenel->setValue(m_spec.crenelWidth);
@@ -609,6 +615,7 @@ void BoundaryPanel::readFields()
     m_spec.buttresses = m_buttresses->isChecked();
     m_spec.buttressSpacing = m_buttressSpacing->value();
     m_spec.outsideLeft = m_outsideLeft->isChecked();
+    m_spec.gallery = Gallery(m_gallery->currentIndex());
     m_spec.parapetHeight = m_parapet->value();
     m_spec.merlonWidth = m_merlon->value();
     m_spec.crenelWidth = m_crenel->value();

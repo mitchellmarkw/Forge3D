@@ -152,6 +152,7 @@ private:
     QPushButton* m_newFairy = nullptr;
     QPushButton* m_newBase = nullptr;  // slice 145
     QPushButton* m_newTech = nullptr;  // slice 148
+    QPushButton* m_newKeep = nullptr;  // slice 150
     QPushButton* m_splitFit = nullptr;  // Split to Fit (slice 141)
     QPushButton* m_panels = nullptr;    // Wall Panels (slice 143)
     void wallPanels();
@@ -298,7 +299,7 @@ private:
     bool fairyReleased();
     void changeSelected();
 
-    void startBuilding(ObjectId editing);
+    void startBuilding(ObjectId editing, bool keep = false);
     void endBuilding();
     void applyBuilding();
     void updateBuildingPreview(bool quick);

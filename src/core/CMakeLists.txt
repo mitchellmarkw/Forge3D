@@ -89,6 +89,7 @@ add_library(forge_core STATIC
     src/PrintSplit.cpp
     src/SceneryFit.cpp
     src/BuildingPanels.cpp
+    src/CastleTrim.cpp
     src/Scale.cpp
     src/Split.cpp
     src/SplitJoint.cpp

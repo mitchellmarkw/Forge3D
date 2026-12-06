@@ -44,7 +44,8 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S35 (Forge3D 146) | Printed width and depth for terrain and bases; clip slots and magnet holes on bases and hexagons with straight sides | Done |
 | S36 (Forge3D 147) | Rivers (level water to paint, or left for resin), trenches with parapets, shell holes (and scattered for a battlefield) | Done |
 | S37 (Forge3D 148) | Tech tiles: deck plates, tread plate and grating; crates, vents, hatches, consoles, pylons and pipes, placed or scattered | Done |
-| S38 (Forge3D 149) | Curtain walls: towers at their corners and ends, stairs up the inside, buttresses on the outside | **Delivered for testing** |
+| S38 (Forge3D 149) | Curtain walls: towers at their corners and ends, stairs up the inside, buttresses on the outside | Done |
+| S39 (Forge3D 150) | Keeps (New Keep); machicolations and hoardings over battlements, on buildings, towers and curtain walls | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

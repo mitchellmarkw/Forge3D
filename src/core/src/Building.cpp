@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "forge/core/Building.h"
+#include "forge/core/CastleTrim.h"
 
 #include "forge/core/CommandStack.h"
 #include "forge/core/Commands.h"
@@ -952,6 +953,56 @@ std::array<double, 2> snapTower(const BuildingSpec& s, double size, double x, do
             }
         }
     return at;
+}
+
+BuildingSpec keep(double scale)
+{
+    // A great tower (slice 150): square, three storeys of stone, battlemented, square turrets at
+    // its corners rising above it, arrow slits up its walls, a door at its foot.
+    BuildingSpec s = defaults(WallMaterial::Stone);
+    s.scale = scale;
+    s.width = s.depth = 12000;
+    s.height = 13000;
+    s.wallThickness = 1200;
+    s.roof = RoofKind::Flat;
+    s.battlements = true;
+    s.parapetHeight = 1100;
+    s.openings.clear();
+    for (const double x : {-s.width / 2, s.width / 2})
+        for (const double y : {-s.depth / 2, s.depth / 2}) {
+            BuildingTower t = tower(s, TowerShape::Square, x, y);
+            t.size = 3600;
+            t.height = s.height + 3000;
+            t.top = TowerTop::Battlements;
+            s.towers.push_back(t);
+        }
+    for (int w = 0; w < 4; ++w)
+        for (const double bottom : {3500.0, 7500.0, 10500.0}) {
+            BuildingOpening o;
+            o.kind = OpeningKind::ArrowSlit;
+            o.wall = w;
+            o.along = face(s, w).length * s.scale / 2;
+            o.bottom = bottom;
+            o.width = 600;
+            o.height = 1600;
+            s.openings.push_back(keptIn(s, o));
+        }
+    BuildingOpening door;
+    door.kind = OpeningKind::Door;
+    door.wall = 0;
+    door.along = face(s, 0).length * s.scale / 2;
+    door.bottom = 0;
+    door.width = 1400;
+    door.height = 2600;
+    door.arch = ArchShape::Round;
+    door.voussoirs = true;
+    s.openings.push_back(keptIn(s, door));
+    // The slits' door-level one makes way for the door.
+    s.openings.erase(std::remove_if(s.openings.begin(), s.openings.end(),
+                                    [](const BuildingOpening& o) { return o.wall == 0 && o.kind == OpeningKind::ArrowSlit && o.bottom < 4000; }),
+                     s.openings.end());
+    s.gallery = Gallery::Machicolations;
+    return s;
 }
 
 BuildingTower tower(const BuildingSpec& s, TowerShape shape, double x, double y)
@@ -3068,6 +3119,32 @@ Made make(const BuildingSpec& s, bool quick)
             made.roof = meshOf(roof);
         else
             walls = meshkernel::merged({walls, roof});
+    }
+    // Over the battlements (slice 150): machicolations or hoardings, round the walls and towers.
+    if (s.gallery != Gallery::None) {
+        const bool hoard = s.gallery == Gallery::Hoardings;
+        castle::Sizes z;
+        z.out = (hoard ? 1100.0 : 450.0) * k;
+        z.spacing = std::max((hoard ? 1500.0 : 1100.0) * k, 6 * sm);
+        z.smallest = sm;
+        std::vector<MeshSolid> trims;
+        const auto add = [&](const std::vector<std::array<double, 2>>& ring, double walk, double parapet) {
+            z.walk = walk;
+            z.parapet = parapet;
+            const auto edges = castle::ringEdges(ring);
+            trims.push_back(hoard ? castle::hoardings(edges, z) : castle::machicolations(edges, z));
+        };
+        if (s.battlements && !s.solid)
+            for (auto ring : outlines(s)) {
+                for (auto& p : ring)
+                    p = {p[0] * k, p[1] * k};
+                add(ring, s.height * k, s.parapetHeight * k);
+            }
+        for (const TowerGeo& g : towerGeo)
+            if (g.t->top == TowerTop::Battlements)
+                add(ringOf(g.cx, g.cy, g.R, g.round), g.walk, g.topZ - g.walk);
+        if (!trims.empty())
+            walls = meshkernel::merged({walls, meshkernel::merged(trims)});
     }
     made.walls = meshOf(walls);
     return made;

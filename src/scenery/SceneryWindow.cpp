@@ -726,6 +726,11 @@ QWidget* SceneryWindow::buildRibbon()
     auto* sciFi = new QVBoxLayout;  // slice 148
     sciFi->setSpacing(4);
     sciFi->addWidget(m_newTech);
+    m_newKeep = new QPushButton(tr("New Keep"));
+    m_newKeep->setToolTip(tr("A castle's keep in the building designer: a square stone great tower, battlemented and "
+                             "machicolated, turrets at its corners, slits up its walls, a door at its foot"));
+    sciFi->addWidget(m_newKeep);
+    connect(m_newKeep, &QPushButton::clicked, this, [this] { startBuilding(kInvalidId, true); });
     sciFi->addStretch(1);
     row->addLayout(sciFi);
     // Printing (slice 141).
@@ -1410,6 +1415,7 @@ void SceneryWindow::refreshCommands()
     m_newTerrain->setEnabled(!designing());
     m_newBase->setEnabled(!designing());
     m_newTech->setEnabled(!designing());
+    m_newKeep->setEnabled(!designing());
     m_newTree->setEnabled(!designing());
     m_newBoundary->setEnabled(!designing());
     m_newFairy->setEnabled(!designing());
@@ -1450,7 +1456,7 @@ void SceneryWindow::changeSelected()
         startBuilding(m_selected);
 }
 
-void SceneryWindow::startBuilding(ObjectId editing)
+void SceneryWindow::startBuilding(ObjectId editing, bool keep)
 {
     if (designing())
         return;
@@ -1472,7 +1478,7 @@ void SceneryWindow::startBuilding(ObjectId editing)
             if (const Body* r = m_doc.find(id); r && r->roofOf == b->id)
                 mode.roof = id;
     } else {
-        spec = building::defaults(WallMaterial::Brick);
+        spec = keep ? building::keep(m_scale.ratio) : building::defaults(WallMaterial::Brick);
         spec.scale = m_scale.ratio;
         // On the plate's middle, or beside what's there.
         if (!m_doc.empty()) {
