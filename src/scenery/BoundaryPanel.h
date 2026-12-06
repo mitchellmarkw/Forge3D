@@ -8,6 +8,7 @@
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QGroupBox;
 class QLabel;
 class QListWidget;
 class QPushButton;
@@ -68,6 +69,17 @@ private:
     QDoubleSpinBox* m_pierSpacing = nullptr;
     QCheckBox* m_coping = nullptr;
     QCheckBox* m_battlements = nullptr;
+    QGroupBox* m_castle = nullptr;  // slice 149
+    QCheckBox* m_towers = nullptr;
+    QWidget* m_towerFields = nullptr;
+    QComboBox* m_towerShape = nullptr;
+    QComboBox* m_towerTop = nullptr;
+    QDoubleSpinBox* m_towerSize = nullptr;
+    QDoubleSpinBox* m_towerRise = nullptr;
+    QCheckBox* m_stairs = nullptr;
+    QCheckBox* m_buttresses = nullptr;
+    QDoubleSpinBox* m_buttressSpacing = nullptr;
+    QCheckBox* m_outsideLeft = nullptr;
     QWidget* m_parapetFields = nullptr;
     QDoubleSpinBox* m_parapet = nullptr;
     QDoubleSpinBox* m_merlon = nullptr;

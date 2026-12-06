@@ -1,5 +1,18 @@
 # Forge3D Scenery changelog
 
+## 0.38.0 Beta — Curtain walls (2026-12-04)
+
+- A wall's new **Castle** settings:
+  - **Towers at its corners and ends**: round or square, flat-topped, battlemented or roofed, as big as you set
+    (automatically three times the wall's thickness, 3 m at least) and rising above the wall as far as you set:
+    the curtain wall runs between them (they stand where the piers were).
+  - **Stairs up its inside to the walk**: a flight of steps against its inside in each run with room for one.
+  - **Buttresses on its outside**: stepped back twice as they rise, evenly along each run, clear of the towers
+    and gateways.
+  - **Its outside on the left of its line** (the right, as drawn, otherwise): where the buttresses go; the stairs
+    go on the other side.
+- Saved in file format 86 (Forge3D 0.156 or later opens it).
+
 ## 0.37.0 Beta — Tech tiles (2026-12-04)
 
 - **New Tech Tile** (on the ribbon): a sci-fi tile in the terrain designer: 6 inches square, flat, deck-plated,

@@ -162,6 +162,45 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
     wall->addWidget(m_parapetFields);
     layout->addWidget(m_wall);
 
+    // A castle's curtain wall (slice 149).
+    m_castle = new QGroupBox(tr("Castle"));
+    auto* castle = new QVBoxLayout(m_castle);
+    m_towers = new QCheckBox(tr("Towers at its corners and ends"));
+    m_towers->setToolTip(tr("A tower at each point, in place of a pier, the wall running between them"));
+    castle->addWidget(m_towers);
+    m_towerFields = new QWidget;
+    auto* towerBox = new QVBoxLayout(m_towerFields);
+    towerBox->setContentsMargins(0, 0, 0, 0);
+    m_towerShape = new QComboBox;
+    m_towerShape->addItems({tr("Round"), tr("Square")});
+    towerBox->addLayout(labelled(tr("Towers:"), m_towerShape));
+    m_towerTop = new QComboBox;
+    m_towerTop->addItems({tr("Flat"), tr("Battlements"), tr("A roof (cone or pyramid)")});
+    towerBox->addLayout(labelled(tr("Towers' tops:"), m_towerTop));
+    auto* towerForm = new QFormLayout;
+    m_towerSize = spin(0, 30000, 0, 100, real, tr("How far across (0: three times the wall's thickness, 3 m at least)"));
+    m_towerSize->setSpecialValueText(tr("Automatic"));
+    towerForm->addRow(tr("Tower size:"), m_towerSize);
+    m_towerRise = spin(0, 30000, 0, 100, real, tr("How far above the wall's top they rise (to their walkway)"));
+    towerForm->addRow(tr("Rising above it:"), m_towerRise);
+    towerBox->addLayout(towerForm);
+    castle->addWidget(m_towerFields);
+    m_stairs = new QCheckBox(tr("Stairs up its inside to the walk"));
+    m_stairs->setToolTip(tr("A flight of steps against its inside in each run (where there's room), up to its top"));
+    castle->addWidget(m_stairs);
+    m_buttresses = new QCheckBox(tr("Buttresses on its outside"));
+    m_buttresses->setToolTip(tr("Stepped buttresses standing out from its outside, evenly along each run"));
+    castle->addWidget(m_buttresses);
+    auto* buttressForm = new QFormLayout;
+    m_buttressSpacing = spin(1000, 50000, 0, 100, real, tr("How far apart"));
+    buttressForm->addRow(tr("Buttresses apart:"), m_buttressSpacing);
+    castle->addLayout(buttressForm);
+    m_outsideLeft = new QCheckBox(tr("Its outside on the left of its line"));
+    m_outsideLeft->setToolTip(tr("Which side is the outside, going from point to point: the right (as drawn) or the left. "
+                                 "The stairs go inside, the buttresses outside."));
+    castle->addWidget(m_outsideLeft);
+    layout->addWidget(m_castle);
+
     // A wall's gateways (slice 126).
     auto* gatesBox = new QGroupBox(tr("Gateways"));
     m_gatesBox = gatesBox;
@@ -301,6 +340,12 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
         showKind();
         emit changed();
     };
+    for (QDoubleSpinBox* b : {m_towerSize, m_towerRise, m_buttressSpacing})
+        connect(b, &QDoubleSpinBox::valueChanged, this, changedHere);
+    for (QComboBox* c : {m_towerShape, m_towerTop})
+        connect(c, &QComboBox::currentIndexChanged, this, changedHere);
+    for (QCheckBox* c : {m_towers, m_stairs, m_buttresses, m_outsideLeft})
+        connect(c, &QCheckBox::toggled, this, changedHere);
     for (QDoubleSpinBox* b : {m_height, m_thickness, m_unitLength, m_unitHeight, m_joint, m_pierSpacing, m_parapet,
                               m_merlon, m_crenel, m_postSpacing, m_smallest})
         connect(b, &QDoubleSpinBox::valueChanged, this, changedHere);
@@ -515,6 +560,15 @@ void BoundaryPanel::load()
     m_pierSpacing->setValue(m_spec.pierSpacing);
     m_coping->setChecked(m_spec.coping);
     m_battlements->setChecked(m_spec.battlements);
+    m_towers->setChecked(m_spec.towers);
+    m_towerShape->setCurrentIndex(int(m_spec.towerShape));
+    m_towerTop->setCurrentIndex(int(m_spec.towerTop));
+    m_towerSize->setValue(m_spec.towerSize);
+    m_towerRise->setValue(m_spec.towerRise);
+    m_stairs->setChecked(m_spec.stairs);
+    m_buttresses->setChecked(m_spec.buttresses);
+    m_buttressSpacing->setValue(m_spec.buttressSpacing);
+    m_outsideLeft->setChecked(m_spec.outsideLeft);
     m_parapet->setValue(m_spec.parapetHeight);
     m_merlon->setValue(m_spec.merlonWidth);
     m_crenel->setValue(m_spec.crenelWidth);
@@ -546,6 +600,15 @@ void BoundaryPanel::readFields()
     m_spec.pierSpacing = m_pierSpacing->value();
     m_spec.coping = m_coping->isChecked();
     m_spec.battlements = m_battlements->isChecked();
+    m_spec.towers = m_towers->isChecked();
+    m_spec.towerShape = TowerShape(m_towerShape->currentIndex());
+    m_spec.towerTop = TowerTop(m_towerTop->currentIndex());
+    m_spec.towerSize = m_towerSize->value();
+    m_spec.towerRise = m_towerRise->value();
+    m_spec.stairs = m_stairs->isChecked();
+    m_spec.buttresses = m_buttresses->isChecked();
+    m_spec.buttressSpacing = m_buttressSpacing->value();
+    m_spec.outsideLeft = m_outsideLeft->isChecked();
     m_spec.parapetHeight = m_parapet->value();
     m_spec.merlonWidth = m_merlon->value();
     m_spec.crenelWidth = m_crenel->value();
@@ -573,6 +636,9 @@ void BoundaryPanel::showKind()
     m_unitHeight->setVisible(!field);
     m_pierSpacing->setEnabled(m_spec.piers);
     m_parapetFields->setVisible(m_spec.battlements);
+    m_castle->setVisible(m_spec.kind == BoundaryKind::Wall);
+    m_towerFields->setVisible(m_spec.towers);
+    m_buttressSpacing->setEnabled(m_spec.buttresses);
     m_coping->setEnabled(!m_spec.battlements);
     const bool railed = m_spec.kind == BoundaryKind::PostRail || m_spec.kind == BoundaryKind::BarbedWire;
     m_railsLabel->setText(m_spec.kind == BoundaryKind::BarbedWire ? tr("Strands:") : tr("Rails:"));
