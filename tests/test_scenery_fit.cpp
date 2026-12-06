@@ -920,3 +920,78 @@ TEST_CASE("Framed gables, dormers and porches", "[scenery][timber][dormer]")
     REQUIRE(bodies[0].building);
     CHECK(bodies[0].building->openings == d.openings);
 }
+
+// Slice 154: tiles, slates and corrugated metal.
+#include "forge/core/RoofCover.h"
+TEST_CASE("Roof coverings: tiles, slates, corrugated metal", "[scenery][roof]")
+{
+    const double k = 1.0 / 56, sm = 0.4;
+    // Tiles' and slates' courses: proud at their feet, flush at their heads, down into the joints.
+    for (RoofCovering c : {RoofCovering::Tiles, RoofCovering::Slates}) {
+        const double g = c == RoofCovering::Tiles ? std::max(100 * k, 3 * sm) : std::max(200 * k, 4 * sm);
+        const double w = c == RoofCovering::Tiles ? std::max(165 * k, 3 * sm) : std::max(250 * k, 4.5 * sm);
+        const double foot = cover::relief(c, 2 * g + 1e-6, 0.5 * w, k, sm, 1, false);
+        CHECK(foot > 0.15);
+        CHECK(cover::relief(c, 3 * g - 1e-6, 0.5 * w, k, sm, 1, false) < 0.01);
+        CHECK(cover::relief(c, 2 * g + 1e-6, 0.0, k, sm, 1, false) < 0.01);  // (a joint, this course)
+        CHECK(cover::relief(c, 3 * g + 1e-6, 0.0, k, sm, 1, false) > 0.1);   // (staggered: not the next)
+    }
+    // Metal's waves across the slope.
+    const double p = std::max(76 * k, 4 * sm);
+    const double sheet = std::max(2400 * k, 25 * sm);
+    CHECK(cover::relief(RoofCovering::Metal, sheet / 2, 0, k, sm, 1, false) < 0.01);
+    CHECK(cover::relief(RoofCovering::Metal, sheet / 2, p / 2, k, sm, 1, false) > 0.3);
+    CHECK_FALSE(cover::laid(RoofCovering::Plain));
+    CHECK_FALSE(cover::laid(RoofCovering::Thatch));
+
+    // On a building's gable and hip roofs, its towers' cones and a drawn outline's roof; saved.
+    BuildingSpec b = building::defaults(WallMaterial::Brick);
+    b.scale = 56;
+    b.pitch = 40;
+    BuildingTower t;
+    t.top = TowerTop::Roof;
+    t.size = 2500;
+    t.height = 4500;
+    t.x = b.width / 2;
+    t.y = -b.depth / 2;
+    b.towers = {t};
+    const auto roofOf = [](const BuildingSpec& s) {
+        const Mesh m = building::make(s, true).roof;
+        return meshkernel::fromTriangles(m.positions, m.indices);
+    };
+    const MeshSolid plain = roofOf(b);
+    for (RoofKind r : {RoofKind::Gable, RoofKind::Hip})
+        for (RoofCovering c : {RoofCovering::Tiles, RoofCovering::Slates, RoofCovering::Metal}) {
+            BuildingSpec s = b;
+            s.roof = r;
+            s.roofCovering = c;
+            const building::Made m = building::make(s, false);
+            const MeshSolid roof = meshkernel::fromTriangles(m.roof.positions, m.roof.indices);
+            BuildingSpec flat = b;
+            flat.roof = r;
+            CHECK(meshkernel::volume(roof) > meshkernel::volume(roofOf(flat)));  // (the courses, the capping, on it)
+            const Bounds rb = meshkernel::bounds(roof), pb = meshkernel::bounds(roofOf(flat));
+            CHECK(rb.max[2] < pb.max[2] + 3.0);
+            CHECK(rb.min[0] == Catch::Approx(pb.min[0]).margin(0.5));
+        }
+    (void)plain;
+    BuildingSpec d = b;
+    d.towers.clear();
+    d = building::withShape(d, BuildingShape::Drawn);
+    d.roof = RoofKind::Hip;
+    d.roofCovering = RoofCovering::Slates;
+    CHECK_FALSE(building::make(d, true).roof.indices.empty());
+
+    Document doc;
+    CommandStack stack(doc);
+    BuildingSpec saved = b;
+    saved.roofCovering = RoofCovering::Metal;
+    building::add(stack, doc, saved, "Shed", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_cover.f3d";
+    file::save(doc, path, "test");
+    const auto bodies = file::load(path);
+    std::filesystem::remove(path);
+    REQUIRE_FALSE(bodies.empty());
+    REQUIRE(bodies[0].building);
+    CHECK(bodies[0].building->roofCovering == RoofCovering::Metal);
+}

@@ -1,5 +1,17 @@
 # Forge3D Scenery changelog
 
+## 0.43.0 Beta — Tiles, slates and corrugated metal (2026-12-06)
+
+- Three new roof **coverings**, for gable and hip roofs, a drawn outline's roof and the towers' cones:
+  - **Clay tiles**: plain tiles in courses about 100 mm apart, each course lapping the one below, the joints
+    between the tiles staggered course to course; half-round ridge tiles along the ridge.
+  - **Slates**: bigger and thinner, at a 200 mm gauge, every slate a little different; a ridge capping.
+  - **Corrugated metal**: sheets of 76 mm waves running down the slope, each sheet's foot lapping the one below;
+    a rolled ridge flashing.
+- Each has its own roof colour: terracotta, blue-grey, galvanised grey. "Plain (tiles or slates)" is now
+  **Plain (smooth)**.
+- Saved in file format 90 (Forge3D 0.161 or later opens it).
+
 ## 0.42.0 Beta — Dormers, porches and framed gables (2026-12-06)
 
 - **Add Dormer**: click on a wall the roof slopes up from (a gable or hip roof). A gabled dormer stands out of the

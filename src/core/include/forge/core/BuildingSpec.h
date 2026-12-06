@@ -25,8 +25,9 @@ enum class TimberPattern { Square, Close, Braced, Crossed };
 // back's, or all round.
 enum class JettySides { Front, FrontAndBack, AllRound };
 enum class RoofKind { None, Flat, Gable, Hip };
-// What a sloping roof (and a tower's cone) is covered in (slice 131).
-enum class RoofCovering { Plain, Thatch };
+// What a sloping roof (and a tower's cone) is covered in (slice 131): plain, thatch; laid in clay
+// tiles, slates or corrugated metal (slice 154).
+enum class RoofCovering { Plain, Thatch, Tiles, Slates, Metal };
 // Slits (slice 121): an arrow slit, or a cross slit (a cross bar through it); narrow outside,
 // splayed wide inside.
 // A gateway (slice 124): a big passage from the ground, no frame or door; maybe tunnelled

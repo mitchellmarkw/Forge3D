@@ -2217,6 +2217,19 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Roof coverings: tiles, slates, corrugated metal (slice 154, Forge3D 0.161.0, Scenery 0.43.0, file format 90)
+
+- `RoofCovering` gains `Tiles`, `Slates`, `Metal` (after `Thatch`; saved by name). `forge::cover`
+  (`RoofCover.h/.cpp`, beside `Thatch`): `relief(c, s, along, …)` is the covering's height above a smooth slope,
+  s up from the eave in plan: tiles and slates step at each course's foot (lift·(1 − f)) and dip into joints
+  staggered half a piece every other course (slates vary per piece by hash); metal is a cosine wave across
+  plus a lap bump at each sheet's foot. `cell` is its grid.
+- `cover::roof` is a height field like `thatch::roof` (gable: one slope pair; hip: the lower of both), slab `e`
+  at the eave, a rounded capping along the ridge; `cover::cone` a turned profile for towers. A drawn outline uses
+  `outline::styledRoof` with `e + d·t + relief`. Framed gables' verge cut and dormers work on it as on the plain
+  prism (dormers are buried a little deeper).
+- Test: "Roof coverings: tiles, slates, corrugated metal".
+
 ## Dormers, porches, framed gables (slice 153, Forge3D 0.160.0, Scenery 0.42.0, file format 89)
 
 - `OpeningKind::Dormer` (last in the enum) rides the openings' list, placing and editing: `width`/`height` are

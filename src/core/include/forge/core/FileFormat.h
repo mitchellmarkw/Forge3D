@@ -161,7 +161,8 @@ namespace forge::file {
 //      spacing, jetty, jettySides (front, frontBack, allRound)} and "storey"
 //  89  An opening's kind "dormer" (its "bottom": how far back from the wall it stands); a door's
 //      "porch" ("hood", "gabled")
-inline constexpr int kFormatVersion = 89;
+//  90  A building's "roofCovering" may be "tiles", "slates" or "metal"
+inline constexpr int kFormatVersion = 90;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";
