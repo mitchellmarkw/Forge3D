@@ -2217,6 +2217,26 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Dormers, porches, framed gables (slice 153, Forge3D 0.160.0, Scenery 0.42.0, file format 89)
+
+- `OpeningKind::Dormer` (last in the enum) rides the openings' list, placing and editing: `width`/`height` are
+  its window's, `bottom` how far back its front stands. Wall cutting, timber jambs and `pickedOpening` skip it;
+  `clashes` checks dormers only against dormers; `keptIn` has its own clamps.
+- `dormerPlan(s, o)` (before `openingMarker`): the top storey's face of its wall; the wing side (via
+  `roofWing`, the jettied wing rectangle shared with `make`) on that face's plane that slopes (gable: the sides
+  along the ridge; hip: all four), and its distance to the ridge. The roof's top at u in from the wall is
+  `top + e + (u + overhang)·tan(pitch)`; sill, head, eaves, ridge follow; too tall (ridge past the roof's) or
+  not under a slope gives `why` (a note in `make`). In `make` the dormer's box and gable prism (`solidPrism`:
+  winding fixed either way) join the roof; its window is a recess cut after, then bars, sill (and timbers).
+- `BuildingOpening::porch` (doors): hood (a lean-to slab and two bracket triangles) or gabled (posts, plates,
+  tie beam, a gable prism back to the wall, pitch ≤ 35° and kept under the eaves or a jetty's floor, ≥ 15°),
+  added with the fittings.
+- Framed gables (timbered, gable roofs): `framedGables(wg, ridgeX)` makes, for each end of a wing over an outside
+  wall of the top storey, a gable plate (thickness T, up to the roof slab's underside) and its timbers
+  (`gableWalls`, merged into the walls and cut out of the roof), and returns the verge cut (under the slab,
+  past the wall).
+- Test: "Framed gables, dormers and porches".
+
 ## Timber framing, jettied storeys (slice 152, Forge3D 0.159.0, Scenery 0.41.0, file format 88)
 
 - `WallMaterial::Timbered` (last in the enum: combo indexes and file names stay as they were). `BuildingSpec`

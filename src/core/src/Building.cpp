@@ -958,6 +958,17 @@ const char* title(OpeningKind k)
     case OpeningKind::ArrowSlit: return "Arrow slit";
     case OpeningKind::CrossSlit: return "Cross slit";
     case OpeningKind::Gateway: return "Gateway";
+    case OpeningKind::Dormer: return "Dormer";
+    }
+    return "";
+}
+
+const char* title(PorchKind p)
+{
+    switch (p) {
+    case PorchKind::None: return "None";
+    case PorchKind::Hood: return "Hood on brackets";
+    case PorchKind::Gabled: return "Gabled porch on posts";
     }
     return "";
 }
@@ -1735,6 +1746,16 @@ BuildingOpening keptIn(const BuildingSpec& s, BuildingOpening o)
             const double lo = margin + o.width / 2, hi = std::max(lo, t.size - margin - o.width / 2);
             o.along = side * t.size + std::clamp(a - side * t.size, lo, hi);
         }
+    } else if (o.kind == OpeningKind::Dormer) {
+        // A dormer (slice 153): its window's width and height, how far back it stands; its
+        // cheeks clear of the wall's ends.
+        const double length = face(s, o.wall).length * s.scale;
+        const double margin = thicknessOf(s) + 300.0;
+        o.width = std::clamp(o.width, 300.0, std::clamp(length - 2 * margin - 500.0, 300.0, 3000.0));
+        o.along = std::clamp(o.along, margin + o.width / 2 + 250, std::max(margin + o.width / 2 + 250, length - margin - o.width / 2 - 250));
+        o.height = std::clamp(o.height, 300.0, 2500.0);
+        o.bottom = std::clamp(o.bottom, 0.0, 3000.0);
+        return o;
     } else {
         const double length = face(s, o.wall).length * s.scale;
         const double margin = thicknessOf(s) + 120.0;  // clear of the corner, its frame too
@@ -1763,6 +1784,8 @@ BuildingOpening openingAt(const BuildingSpec& s, OpeningKind kind, const Spot& s
         o.width = 3000, o.height = std::min(4000.0, std::max(1500.0, s.height - 800.0)), o.bottom = 0;
         o.arch = ArchShape::Round;
         o.voussoirs = true;
+    } else if (kind == OpeningKind::Dormer) {
+        o.width = 900, o.height = 900, o.bottom = 300;  // (its window; 300 back from the wall's face)
     } else if (kind == OpeningKind::ArrowSlit || kind == OpeningKind::CrossSlit) {
         o.width = 120, o.height = 1500;
         o.bottom = spot.up - o.height / 2;
@@ -1773,10 +1796,147 @@ BuildingOpening openingAt(const BuildingSpec& s, OpeningKind kind, const Spot& s
     return keptIn(s, o);
 }
 
+namespace {
+// A wing's rectangle (real mm in) at the model scale, its sides on a jettied wall's line out with
+// the top storey (slice 152).
+std::array<double, 4> roofWing(const BuildingSpec& s, std::array<double, 4> wg)
+{
+    const double k = 1.0 / s.scale;
+    for (double& v : wg)
+        v *= k;
+    const std::vector<Ring> rings = modelRings(s);
+    if (!jettied(s) || rings.empty())
+        return wg;
+    const Ring& r = rings[0];
+    const std::vector<double> jets = jettyWalls(s, r);
+    const double D = (storeys(s) - 1) * s.jetty * k;
+    std::array<double, 4> out = wg;
+    for (std::size_t i = 0; i < r.size(); ++i) {
+        if (jets[i] < 0.5)
+            continue;
+        const P2 a = r[i], b = r[(i + 1) % r.size()];
+        const bool alongX = std::abs(a[1] - b[1]) < 1e-9, alongY = std::abs(a[0] - b[0]) < 1e-9;
+        if (alongX && b[0] > a[0] && std::abs(a[1] - wg[1]) < 1e-6)
+            out[1] = wg[1] - D;  // its front (out -Y)
+        else if (alongX && b[0] < a[0] && std::abs(a[1] - wg[3]) < 1e-6)
+            out[3] = wg[3] + D;  // its back
+        else if (alongY && b[1] > a[1] && std::abs(a[0] - wg[2]) < 1e-6)
+            out[2] = wg[2] + D;  // its right
+        else if (alongY && b[1] < a[1] && std::abs(a[0] - wg[0]) < 1e-6)
+            out[0] = wg[0] - D;  // its left
+    }
+    return out;
+}
+
+// Prism, its outline's winding (and the axis's way) put right whichever way they came.
+MeshSolid solidPrism(std::vector<std::array<double, 2>> outline, const V3& a, const V3& axis, const V3& u, const V3& v)
+{
+    double area = 0;
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        const auto& p = outline[i];
+        const auto& q = outline[(i + 1) % outline.size()];
+        area += p[0] * q[1] - q[0] * p[1];
+    }
+    if (area * dot(axis, cross(u, v)) < 0)
+        std::reverse(outline.begin(), outline.end());
+    return prism(outline, a, axis, u, v);
+}
+
+// Where a dormer stands on the roof (model mm), or why it can't.
+struct DormerPlan {
+    std::string why;  // empty: it stands
+    Face f;           // the top storey's face of its wall (out of the roof's slope)
+    double c = 0, u0 = 0, u1 = 0;  // its middle along; how far in its front and back are
+    double W = 0, sill = 0, head = 0, eaves = 0, ridge = 0;  // across its cheeks; up
+    double over = 0;  // its roof's overhang
+};
+
+DormerPlan dormerPlan(const BuildingSpec& s, const BuildingOpening& raw)
+{
+    DormerPlan p;
+    const BuildingOpening o = keptIn(s, raw);
+    if (onTower(o) || o.wall >= wallCount(s)) {
+        p.why = "is on a tower: a dormer goes on a wall under the roof's slope.";
+        return p;
+    }
+    if ((s.roof != RoofKind::Gable && s.roof != RoofKind::Hip) || s.shape == BuildingShape::Drawn || s.battlements) {
+        p.why = "needs a gable or hip roof over a shaped building (not drawn, not battlemented).";
+        return p;
+    }
+    if (s.roofCovering == RoofCovering::Thatch) {
+        p.why = "can't go in thatch.";
+        return p;
+    }
+    const double k = 1.0 / s.scale, sm = s.smallest, top = s.height * k, oh = s.overhang * k;
+    const double e = std::max(150.0 * k, 2 * sm), t = std::tan(s.pitch * kPi / 180.0);
+    const int n = storeys(s);
+    const Face base = face(s, o.wall);
+    const std::vector<Wall> ws = wallsOf(s, ringsAt(s, n - 1));
+    if (std::size_t(o.wall) >= ws.size()) {
+        p.why = "is on no wall.";
+        return p;
+    }
+    p.f = ws[std::size_t(o.wall)].f;
+    const V3 along{p.f.along[0], p.f.along[1], 0}, out{p.f.out[0], p.f.out[1], 0};
+    p.c = o.along * k + dot(V3{base.start[0] - p.f.start[0], base.start[1] - p.f.start[1], 0}, along);
+    // The roof slope rising from this wall: a wing's side on its line, the slope up to its ridge.
+    const P2 mid{p.f.start[0] + along[0] * p.c, p.f.start[1] + along[1] * p.c};
+    double toRidge = -1;
+    for (const auto& real : wings(s)) {
+        const std::array<double, 4> wg = roofWing(s, real);
+        const double X = (wg[2] - wg[0]) / 2, Y = (wg[3] - wg[1]) / 2;
+        const bool alongX = X >= Y, hip = s.roof == RoofKind::Hip;
+        // Its sides: out, where (along out), how far to the ridge, and their span across.
+        const struct { V3 out; double at, ridge, lo, hi, across; } sides[] = {
+            {{0, -1, 0}, -wg[1], Y, wg[0], wg[2], mid[0]}, {{0, 1, 0}, wg[3], Y, wg[0], wg[2], mid[0]},
+            {{-1, 0, 0}, -wg[0], X, wg[1], wg[3], mid[1]}, {{1, 0, 0}, wg[2], X, wg[1], wg[3], mid[1]}};
+        for (int i = 0; i < 4; ++i) {
+            const bool slope = hip || (alongX ? i < 2 : i >= 2);
+            if (!slope || dot(out, sides[i].out) < 0.99)
+                continue;
+            const double plane = dot(V3{p.f.start[0], p.f.start[1], 0}, sides[i].out);
+            if (std::abs(plane - sides[i].at) > 1e-4 || sides[i].across < sides[i].lo || sides[i].across > sides[i].hi)
+                continue;
+            toRidge = std::max(toRidge, sides[i].ridge);
+        }
+    }
+    if (toRidge <= 0) {
+        p.why = "isn't under a slope of the roof (put it on a wall the roof slopes up from).";
+        return p;
+    }
+    const auto surface = [&](double u) { return top + e + (u + oh) * t; };  // the roof's top, u in from the wall
+    const double cheek = std::max(250.0 * k, 2.5 * sm);
+    p.u0 = o.bottom * k;
+    p.W = o.width * k + 2 * cheek;
+    p.over = std::min(std::max(oh, sm), std::max(150.0 * k, sm));
+    p.sill = surface(p.u0) + std::max(150.0 * k, 2 * sm);
+    p.head = p.sill + o.height * k;
+    p.eaves = p.head + std::max(250.0 * k, 2 * sm);
+    p.ridge = p.eaves + e + (p.W / 2 + p.over) * t;
+    if (p.ridge > surface(toRidge) - 0.5 * e || p.u0 >= toRidge) {
+        p.why = "stands higher than the roof's ridge: make it lower or narrower, or the roof steeper.";
+        return p;
+    }
+    p.u1 = std::min(toRidge, (p.ridge - top - e) / t - oh + 0.5);
+    return p;
+}
+}  // namespace
+
 Mesh openingMarker(const BuildingSpec& s, const BuildingOpening& raw)
 {
     const BuildingOpening o = keptIn(s, raw);
     const double k = 1.0 / s.scale;
+    if (o.kind == OpeningKind::Dormer) {
+        // Round its front, up on the roof (or along the wall's top, if it can't stand there).
+        const DormerPlan p = dormerPlan(s, o);
+        const double m = 70.0 * k, out = std::max(60.0 * k, 0.6);
+        if (!p.why.empty()) {
+            const Face f = face(s, o.wall);
+            const double top = s.height * k;
+            return meshOf(wallBox(f, o.along * k - o.width * k / 2 - m, o.along * k + o.width * k / 2 + m, top, top + o.height * k, out, out + 0.3));
+        }
+        return meshOf(wallBox(p.f, p.c - p.W / 2 - m, p.c + p.W / 2 + m, p.sill - m, p.eaves + m, out - p.u0, out - p.u0 + 0.3));
+    }
     Face f;
     double c = o.along * k;
     if (onTower(o) && std::size_t(o.wall - kTowerWall) < s.towers.size()) {
@@ -1818,8 +1978,13 @@ bool clashes(const BuildingSpec& s, const BuildingOpening& raw, std::optional<st
         if (skip && *skip == i)
             continue;
         const BuildingOpening p = keptIn(s, s.openings[i]);
-        if (p.wall != o.wall)
+        if (p.wall != o.wall || (p.kind == OpeningKind::Dormer) != (o.kind == OpeningKind::Dormer))
+            continue;  // (a dormer's up on the roof: only another dormer can be in its way)
+        if (o.kind == OpeningKind::Dormer) {
+            if (apart(s, o.wall, p.along, o.along) < (p.width + o.width) / 2 + 2 * 250.0 + 100.0)
+                return true;
             continue;
+        }
         const bool across = apart(s, o.wall, p.along, o.along) < (p.width + o.width) / 2 + frame;
         const bool up = o.bottom < p.bottom + p.height + frame && p.bottom < o.bottom + o.height + frame;
         if (across && up)
@@ -1832,6 +1997,8 @@ std::optional<std::size_t> pickedOpening(const BuildingSpec& s, const Spot& spot
 {
     for (std::size_t i = 0; i < s.openings.size(); ++i) {
         const BuildingOpening o = keptIn(s, s.openings[i]);
+        if (o.kind == OpeningKind::Dormer)
+            continue;  // (up on the roof: picked in the list)
         if (o.wall == spot.wall && apart(s, o.wall, spot.along, o.along) <= o.width / 2 + 70 && spot.up >= o.bottom - 70 &&
             spot.up <= o.bottom + o.height + 70)
             return i;
@@ -2343,7 +2510,7 @@ Made make(const BuildingSpec& s, bool quick)
                 const double shift = (jetty && n > 0) ? dot(V3{wallList[i].f.start[0] - f.start[0], wallList[i].f.start[1] - f.start[1], 0}, f.along) : 0.0;
                 std::vector<std::array<double, 4>> holesHere;  // u0, u1, b, top
                 for (const BuildingOpening& raw : s.openings) {
-                    if (raw.wall != int(i))
+                    if (raw.wall != int(i) || raw.kind == OpeningKind::Dormer)
                         continue;
                     const BuildingOpening o = keptIn(s, raw);
                     const double c = o.along * k + shift, w = o.width * k, b = o.bottom * k, h = o.height * k;
@@ -2570,8 +2737,8 @@ Made make(const BuildingSpec& s, bool quick)
     const double fw = std::max(70.0 * k, 1.5 * sm), fp = std::max(30.0 * k, sm) + faceOut;
     const double inside = T;
     for (const BuildingOpening& raw : s.openings) {
-        if (openWall(s, raw.wall))
-            continue;  // a playset's wall left off: nothing to put it in (it's kept, for if it's closed again)
+        if (openWall(s, raw.wall) || raw.kind == OpeningKind::Dormer)
+            continue;  // a playset's wall left off: nothing to put it in (it's kept, for if it's closed again); a dormer's on the roof
         const BuildingOpening o = keptIn(s, raw);
         const double w = o.width * k, b = o.bottom * k, h = o.height * k;
         const bool slit = o.kind == OpeningKind::ArrowSlit || o.kind == OpeningKind::CrossSlit;
@@ -2985,6 +3152,44 @@ Made make(const BuildingSpec& s, bool quick)
         if (!ledges.empty())
             walls = meshkernel::merged({walls, meshkernel::merged(ledges)});
     }
+    // Porches (slice 153): over a door, a hood on brackets, or a gabled porch on two posts.
+    for (const BuildingOpening& raw : s.openings) {
+        if (raw.kind != OpeningKind::Door || raw.porch == PorchKind::None || onTower(raw) || openWall(s, raw.wall))
+            continue;
+        const BuildingOpening o = keptIn(s, raw);
+        const Face f = face(s, o.wall);
+        const V3 along{f.along[0], f.along[1], 0}, out{f.out[0], f.out[1], 0}, start{f.start[0], f.start[1], f.start[2]};
+        const double c = o.along * k, w = o.width * k, b = o.bottom * k, h = o.height * k;
+        const double e = std::max(120.0 * k, 1.5 * sm), post = std::max(150.0 * k, 2 * sm), front = faceOut;
+        if (o.porch == PorchKind::Hood) {
+            // A lean-to hood, sloping down from the wall, on two brackets.
+            const double pw = w + 2 * std::max(300.0 * k, 3 * sm), pd = std::max(700.0 * k, 4 * sm) + front;
+            const double drop = std::tan(25.0 * kPi / 180.0), zb = b + h + std::max(450.0 * k, 3 * sm), zf = zb - pd * drop;
+            fittings.push_back(solidPrism({{-0.1, zb}, {pd, zf}, {pd, zf + e}, {-0.1, zb + e}}, add(start, mul(along, c - pw / 2)),
+                                          mul(along, pw), out, {0, 0, 1}));
+            for (const double a : {c - pw / 2 + 0.6 * post, c + pw / 2 - 0.6 * post}) {
+                const double reach = 0.85 * pd;
+                fittings.push_back(solidPrism({{-0.1, zb - 0.7 * pd}, {-0.1, zb + 0.01}, {reach, zb - reach * drop + 0.01}},
+                                              add(start, mul(along, a - post / 2)), mul(along, post), out, {0, 0, 1}));
+            }
+        } else {
+            // A gabled porch: two posts at its front, a tie beam and plates on them, a gable roof
+            // (no steeper than 35°) running back to the wall.
+            const double pw = w + 2 * std::max(500.0 * k, 4 * sm), pd = std::max(1400.0 * k, 6 * sm) + front;
+            const double ze = b + h + std::max(200.0 * k, 2 * sm), ov = std::max(150.0 * k, sm);
+            // (shallower, down to 15°, to keep its ridge under the roof's eaves)
+            const double room = (std::min(roofLevel, jettied(s) ? storeyH - jettyFloor : roofLevel) - 0.2 - ze - e) / (pw / 2 + ov);
+            const double tp = std::clamp(room, std::tan(15.0 * kPi / 180.0), std::tan(std::min(s.pitch, 35.0) * kPi / 180.0));
+            for (const double a : {c - pw / 2 + post / 2, c + pw / 2 - post / 2}) {
+                fittings.push_back(wallBox(f, a - post / 2, a + post / 2, 0, ze, pd - post, pd));
+                fittings.push_back(wallBox(f, a - post / 2, a + post / 2, ze - post, ze, -0.1, pd));
+            }
+            fittings.push_back(wallBox(f, c - pw / 2, c + pw / 2, ze - post, ze, pd - post, pd));
+            fittings.push_back(solidPrism({{c - pw / 2 - ov, ze}, {c + pw / 2 + ov, ze}, {c + pw / 2 + ov, ze + e},
+                                           {c, ze + e + (pw / 2 + ov) * tp}, {c - pw / 2 - ov, ze + e}},
+                                          add(start, mul(out, pd + ov)), mul(out, -(pd + ov + 0.1)), along, {0, 0, 1}));
+        }
+    }
     if (!holes.empty())
         walls = meshkernel::subtracted(walls, {meshkernel::merged(holes)});
     if (!fittings.empty()) {
@@ -3373,30 +3578,68 @@ Made make(const BuildingSpec& s, bool quick)
         }
         // A jettied building's top storey stands out on its jettied walls: a wing's sides on
         // their lines out with them (slice 152).
-        const auto jettiedWing = [&](std::array<double, 4> wg) {
-            for (double& v : wg)
-                v *= k;
-            if (!jetty || rings.empty())
-                return wg;
-            const Ring& r = rings[0];
-            const std::vector<double> jets = jettyWalls(s, r);
-            const double D = (nStoreys - 1) * s.jetty * k;
-            std::array<double, 4> out = wg;
-            for (std::size_t i = 0; i < r.size(); ++i) {
-                if (jets[i] < 0.5)
+        const auto jettiedWing = [&](const std::array<double, 4>& wg) { return roofWing(s, wg); };
+        // Timber framed (slice 153): a gable roof's ends over outside walls are framed walls (in
+        // `gableWalls`), the roof running out over them as a thin verge. Returns what to cut from
+        // the roof: under its slab past the walls.
+        std::vector<MeshSolid> gableWalls;
+        const auto framedGables = [&](const std::array<double, 4>& wg, bool ridgeX) {
+            std::vector<MeshSolid> cut;
+            const double tw = std::max(s.unitHeight * k, 2.5 * sm), tpr = std::max({50.0 * k, 0.75 * sm, 0.3}), pt = 0.8 * tw;
+            for (int end = 0; end < 2; ++end) {
+                Face f;
+                if (ridgeX)
+                    f = end ? Face{{wg[2], wg[1], 0}, {0, 1, 0}, {1, 0, 0}, wg[3] - wg[1], 0}
+                            : Face{{wg[0], wg[3], 0}, {0, -1, 0}, {-1, 0, 0}, wg[3] - wg[1], 0};
+                else
+                    f = end ? Face{{wg[2], wg[3], 0}, {-1, 0, 0}, {0, 1, 0}, wg[2] - wg[0], 0}
+                            : Face{{wg[0], wg[1], 0}, {1, 0, 0}, {0, -1, 0}, wg[2] - wg[0], 0};
+                const double L = f.length, Yf = L / 2 + o;
+                // An outside wall's end? (an outline side on its plane, facing its way)
+                bool outside = false;
+                const Ring topRing = ringsAt(s, nStoreys - 1)[0];  // (the top storey's: out with its jetties)
+                for (std::size_t i = 0; i < topRing.size() && !outside; ++i) {
+                    const P2 a = topRing[i], b = topRing[(i + 1) % topRing.size()];
+                    const double len = std::hypot(b[0] - a[0], b[1] - a[1]);
+                    if (len <= 0)
+                        continue;
+                    const P2 ow{(b[1] - a[1]) / len, -(b[0] - a[0]) / len};
+                    outside = ow[0] * f.out[0] + ow[1] * f.out[1] > 0.99 &&
+                              std::abs((a[0] - f.start[0]) * f.out[0] + (a[1] - f.start[1]) * f.out[1]) < 1e-4;
+                }
+                if (!outside)
                     continue;
-                const P2 a = r[i], b = r[(i + 1) % r.size()];
-                const bool alongX = std::abs(a[1] - b[1]) < 1e-9, alongY = std::abs(a[0] - b[0]) < 1e-9;
-                if (alongX && b[0] > a[0] && std::abs(a[1] - wg[1]) < 1e-6)
-                    out[1] = wg[1] - D;  // its front (out -Y)
-                else if (alongX && b[0] < a[0] && std::abs(a[1] - wg[3]) < 1e-6)
-                    out[3] = wg[3] + D;  // its back
-                else if (alongY && b[1] > a[1] && std::abs(a[0] - wg[2]) < 1e-6)
-                    out[2] = wg[2] + D;  // its right
-                else if (alongY && b[1] < a[1] && std::abs(a[0] - wg[0]) < 1e-6)
-                    out[0] = wg[0] - D;  // its left
+                const double peak = top + Yf * t, eave = top + o * t;
+                cut.push_back(faceShape(f, {{-o - 0.01, top - 0.5}, {L + o + 0.01, top - 0.5}, {L + o + 0.01, top}, {L / 2, peak}, {-o - 0.01, top}},
+                                        0.0, o + 1.0));
+                const std::vector<std::array<double, 2>> gable{{0, top - 0.01}, {L, top - 0.01}, {L, eave}, {L / 2, peak}, {0, eave}};
+                gableWalls.push_back(faceShape(f, gable, -T, 0.0));
+                // Its timbers: posts on from the storey's, a collar, along its slopes.
+                std::vector<MeshSolid> tim;
+                const int m = std::max(1, int(std::lround(L / (s.timberSpacing * k))));
+                const int per = s.timberPattern == TimberPattern::Close ? std::max(1, int(std::floor(L / m / (2 * tw)))) : 1;
+                for (int j = 1; j < m * per; ++j) {
+                    const double u = j * L / (m * per);
+                    tim.push_back(wallBox(f, u - tw / 2, u + tw / 2, top - 0.01, peak, -0.05, tpr));
+                }
+                const double collar = top + 0.45 * (peak - top);
+                tim.push_back(wallBox(f, 0, L, collar - pt / 2, collar + pt / 2, -0.05, tpr));
+                for (const int side : {0, 1}) {
+                    const P2 a{side ? L : 0.0, eave}, b{L / 2, peak};
+                    const double l = std::hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
+                    const double sgn = side ? -1.0 : 1.0;  // (inward: down, under the slope)
+                    std::vector<std::array<double, 2>> strip{{a[0], a[1]}, {b[0], b[1]}, {b[0] - sgn * nx * pt * 1.4, b[1] - sgn * nz * pt * 1.4},
+                                                             {a[0] - sgn * nx * pt * 1.4, a[1] - sgn * nz * pt * 1.4}};
+                    double area = 0;
+                    for (std::size_t q = 0; q < 4; ++q)
+                        area += strip[q][0] * strip[(q + 1) % 4][1] - strip[(q + 1) % 4][0] * strip[q][1];
+                    if (area < 0)
+                        std::reverse(strip.begin(), strip.end());
+                    tim.push_back(faceShape(f, strip, -0.05, tpr));
+                }
+                gableWalls.push_back(meshkernel::intersected({meshkernel::merged(tim), faceShape(f, gable, -0.1, tpr + 0.1)}));
             }
-            return out;
+            return cut;
         };
         for (const auto& wgReal : s.shape == BuildingShape::Drawn ? std::vector<std::array<double, 4>>{} : wings(s)) {
             const std::array<double, 4> wg = jettiedWing(wgReal);  // (model mm)
@@ -3423,13 +3666,68 @@ Made make(const BuildingSpec& s, bool quick)
                 const Mesh th = thatch::roof(cx, cy, X, Y, top, t, X >= Y, s.roof == RoofKind::Hip, k, sm,
                                              s.seed, quick);
                 roofs.push_back(meshkernel::fromTriangles(th.positions, th.indices));
-            } else if (s.roof == RoofKind::Gable)
-                roofs.push_back(X >= Y ? gableX() : gableY());  // the ridge along the longer side
-            else
+            } else if (s.roof == RoofKind::Gable) {
+                MeshSolid g = X >= Y ? gableX() : gableY();  // the ridge along the longer side
+                if (s.material == WallMaterial::Timbered && !rings.empty())
+                    if (const std::vector<MeshSolid> cut = framedGables(wg, X >= Y); !cut.empty())
+                        g = meshkernel::subtracted(g, cut);
+                roofs.push_back(g);
+            } else
                 roofs.push_back(meshkernel::intersected({gableX(), gableY()}));
         }
-        if (!roofs.empty())
-            roofParts.push_back(roofs.size() == 1 ? roofs[0] : meshkernel::merged(roofs));
+        // Dormers (slice 153): each a box out of the slope, its own gable roof running back into
+        // the roof, a window in its front.
+        std::vector<MeshSolid> recesses, dormerBits;
+        for (std::size_t oi = 0; oi < s.openings.size(); ++oi) {
+            const BuildingOpening& raw = s.openings[oi];
+            if (raw.kind != OpeningKind::Dormer)
+                continue;
+            const DormerPlan p = dormerPlan(s, raw);
+            if (!p.why.empty()) {
+                made.notes.push_back("The dormer on wall " + std::to_string(raw.wall + 1) + " " + p.why);
+                continue;
+            }
+            const BuildingOpening o = keptIn(s, raw);
+            const Face& f = p.f;
+            const V3 along{f.along[0], f.along[1], 0}, out{f.out[0], f.out[1], 0}, start{f.start[0], f.start[1], f.start[2]};
+            const double c = p.c, W = p.W, ov = p.over;
+            roofs.push_back(wallBox(f, c - W / 2, c + W / 2, top - 0.01, p.eaves + 0.01, -p.u1, -p.u0));
+            roofs.push_back(solidPrism({{c - W / 2 - ov, p.eaves}, {c + W / 2 + ov, p.eaves}, {c + W / 2 + ov, p.eaves + e},
+                                        {c, p.ridge}, {c - W / 2 - ov, p.eaves + e}},
+                                       add(start, mul(out, ov - p.u0)), mul(out, -(p.u1 - p.u0 + ov)), along, {0, 0, 1}));
+            const double ww = o.width * k, dr = std::min(0.5 * (p.u1 - p.u0), std::max(T, 1.0));
+            const double bw = std::max(40.0 * k, 0.8 * sm), fwd = std::max(70.0 * k, 1.5 * sm);
+            recesses.push_back(wallBox(f, c - ww / 2, c + ww / 2, p.sill, p.head, -p.u0 - dr, -p.u0 + 0.1));
+            // Its glazing bars (a cross), set in a little; a sill under it.
+            dormerBits.push_back(wallBox(f, c - bw / 2, c + bw / 2, p.sill, p.head, -p.u0 - dr, -p.u0 - 0.3));
+            const double zt = p.sill + 0.6 * (p.head - p.sill);
+            dormerBits.push_back(wallBox(f, c - ww / 2, c + ww / 2, zt - bw / 2, zt + bw / 2, -p.u0 - dr, -p.u0 - 0.3));
+            dormerBits.push_back(wallBox(f, c - ww / 2 - fwd, c + ww / 2 + fwd, p.sill - 0.7 * fwd, p.sill, -p.u0 - 0.1,
+                                         -p.u0 + std::max(60.0 * k, 0.5)));
+            if (s.material == WallMaterial::Timbered) {
+                // Timbered: its corner posts and a head rail, proud of its front.
+                const double tw = std::min(std::max(s.unitHeight * k, 2.5 * sm), std::max(250.0 * k, 2.5 * sm));
+                const double tpr = std::max({50.0 * k, 0.75 * sm, 0.3}), foot = p.sill - std::max(150.0 * k, 2 * sm);
+                for (const double a : {c - W / 2, c + W / 2 - tw})
+                    dormerBits.push_back(wallBox(f, a, a + tw, foot, p.eaves, -p.u0 - 0.05, -p.u0 + tpr));
+                dormerBits.push_back(wallBox(f, c - W / 2, c + W / 2, p.head, std::min(p.head + 0.8 * tw, p.eaves), -p.u0 - 0.05, -p.u0 + tpr));
+            }
+        }
+        if (!roofs.empty()) {
+            MeshSolid r = roofs.size() == 1 ? roofs[0] : meshkernel::merged(roofs);
+            if (!recesses.empty())
+                r = meshkernel::subtracted(r, {meshkernel::merged(recesses)});
+            if (!dormerBits.empty())
+                r = meshkernel::merged({r, meshkernel::merged(dormerBits)});
+            roofParts.push_back(r);
+        }
+        if (!gableWalls.empty()) {
+            // The framed gables are the walls'; the roof (if it lifts off) fits over them.
+            const MeshSolid gw = meshkernel::merged(gableWalls);
+            walls = meshkernel::merged({walls, gw});
+            if (!roofParts.empty())
+                roofParts[0] = meshkernel::subtracted(roofParts[0], {gw});
+        }
     }
     // The towers through the building's roof; their own roofs (a cone, a pyramid) on top.
     if (!roofParts.empty() && !towerGeo.empty()) {

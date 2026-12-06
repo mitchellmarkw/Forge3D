@@ -291,7 +291,10 @@ BuildingOpening openingFromJson(const json& oj)
                              : kind == "arrowSlit" ? OpeningKind::ArrowSlit
                              : kind == "crossSlit" ? OpeningKind::CrossSlit
                              : kind == "gateway"   ? OpeningKind::Gateway
+                             : kind == "dormer"    ? OpeningKind::Dormer
                                                    : OpeningKind::Window;
+                    const std::string porch = oj.value("porch", std::string("none"));  // slice 153
+                    o.porch = porch == "hood" ? PorchKind::Hood : porch == "gabled" ? PorchKind::Gabled : PorchKind::None;
                     const std::string arch = oj.value("arch", std::string("flat"));
                     o.arch = arch == "round"       ? ArchShape::Round
                              : arch == "pointed"   ? ArchShape::Pointed
@@ -325,9 +328,9 @@ BuildingOpening openingFromJson(const json& oj)
 
 json openingToJson(const BuildingOpening& o)
 {
-            static const char* kinds[] = {"door", "window", "arrowSlit", "crossSlit", "gateway"};
+            static const char* kinds[] = {"door", "window", "arrowSlit", "crossSlit", "gateway", "dormer"};
             static const char* arches[] = {"flat", "round", "pointed", "segmental"};
-            json oj{{"kind", kinds[std::clamp(int(o.kind), 0, 4)]},
+            json oj{{"kind", kinds[std::clamp(int(o.kind), 0, 5)]},
                     {"along", o.along},
                     {"bottom", o.bottom},
                     {"width", o.width},
@@ -340,6 +343,8 @@ json openingToJson(const BuildingOpening& o)
                 oj["fit"] = o.fit == WindowFit::FrameOnly ? "frameOnly" : "opening";
             if (o.passage)
                 oj["passage"] = true;
+            if (o.porch != PorchKind::None)
+                oj["porch"] = o.porch == PorchKind::Hood ? "hood" : "gabled";  // slice 153
             if (o.portcullis != Portcullis::None) {
                 static const char* gates[] = {"none", "raised", "lowered", "separate"};
                 oj["portcullis"] = gates[std::clamp(int(o.portcullis), 0, 3)];
