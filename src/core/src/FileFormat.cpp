@@ -380,7 +380,7 @@ json bodyToJson(const Body& b)
         j["jointFor"] = b.jointFor;
     if (b.building) {
         const BuildingSpec& s = *b.building;
-        static const char* materials[] = {"brick", "stone", "logs", "planks", "rough", "fieldstone"};
+        static const char* materials[] = {"brick", "stone", "logs", "planks", "rough", "fieldstone", "timbered"};
         static const char* roofs[] = {"none", "flat", "gable", "hip"};
         json openings = json::array();
         for (const auto& o : s.openings)
@@ -444,6 +444,15 @@ json bodyToJson(const Body& b)
         if (s.playset) {
             j["building"]["playset"] = true;
             j["building"]["storey"] = s.storey;
+        }
+        if (s.material == WallMaterial::Timbered) {  // slice 152
+            static const char* patterns[] = {"square", "close", "braced", "crossed"};
+            static const char* sides[] = {"front", "frontBack", "allRound"};
+            j["building"]["storey"] = s.storey;
+            j["building"]["timber"] = json{{"pattern", patterns[std::clamp(int(s.timberPattern), 0, 3)]},
+                                           {"spacing", s.timberSpacing},
+                                           {"jetty", s.jetty},
+                                           {"jettySides", sides[std::clamp(int(s.jettySides), 0, 2)]}};
         }
     }
     if (b.roofOf != kInvalidId)
@@ -541,7 +550,7 @@ json bodyToJson(const Body& b)
     if (b.boundary) {
         const BoundarySpec& t = *b.boundary;
         static const char* kinds[] = {"wall", "picket", "postrail", "wattle", "chainlink", "barbed", "hedge"};
-        static const char* mats[] = {"brick", "stone", "logs", "planks", "rough", "fieldstone"};
+        static const char* mats[] = {"brick", "stone", "logs", "planks", "rough", "fieldstone", "timbered"};
         json pts = json::array();
         for (const auto& p : t.points)
             pts.push_back({p[0], p[1]});
@@ -1036,6 +1045,7 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                          : m == "fieldstone" ? WallMaterial::Fieldstone
                          : m == "logs"       ? WallMaterial::Logs
                          : m == "planks" ? WallMaterial::Planks
+                         : m == "timbered" ? WallMaterial::Timbered
                                          : WallMaterial::Brick;
             if (const auto u = bj->find("unit"); u != bj->end() && u->is_array() && u->size() == 3) {
                 s.unitLength = (*u)[0].get<double>();
@@ -1055,6 +1065,16 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     s.openings.push_back(openingFromJson(oj));
             s.battlements = bj->value("battlements", s.battlements);
             s.gallery = galleryOf(bj->value("gallery", std::string("none")));
+            if (const auto tj = bj->find("timber"); tj != bj->end() && tj->is_object()) {  // slice 152
+                const std::string pat = tj->value("pattern", std::string("braced"));
+                s.timberPattern = pat == "square" ? TimberPattern::Square : pat == "close" ? TimberPattern::Close
+                                  : pat == "crossed" ? TimberPattern::Crossed : TimberPattern::Braced;
+                s.timberSpacing = tj->value("spacing", s.timberSpacing);
+                s.jetty = tj->value("jetty", s.jetty);
+                const std::string js = tj->value("jettySides", std::string("front"));
+                s.jettySides = js == "allRound" ? JettySides::AllRound : js == "frontBack" ? JettySides::FrontAndBack : JettySides::Front;
+                s.storey = bj->value("storey", s.storey);
+            }
             if (const auto pj = bj->find("parapet"); pj != bj->end() && pj->is_array() && pj->size() == 3) {
                 s.parapetHeight = (*pj)[0].get<double>();
                 s.merlonWidth = (*pj)[1].get<double>();

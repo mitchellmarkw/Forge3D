@@ -72,6 +72,8 @@ std::string panelProblem(const BuildingSpec& s)
                 return "Curved walls can't be laid flat as panels (only straight ones).";
     if (outlines(s).empty())
         return "It has no walls.";
+    if (jettied(s))
+        return "A jettied building's storeys stand out over each other, so its walls can't be laid flat as panels.";
     return "";
 }
 

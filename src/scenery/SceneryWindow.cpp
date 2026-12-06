@@ -731,6 +731,11 @@ QWidget* SceneryWindow::buildRibbon()
                              "machicolated, turrets at its corners, slits up its walls, a door at its foot"));
     sciFi->addWidget(m_newKeep);
     connect(m_newKeep, &QPushButton::clicked, this, [this] { startBuilding(kInvalidId, true); });
+    m_newTimber = new QPushButton(tr("New Timber House"));
+    m_newTimber->setToolTip(tr("A timber-framed house in the building designer: two storeys, the upper jettied out over "
+                               "the front, braced oak framing on a plinth, a steep gable roof"));
+    sciFi->addWidget(m_newTimber);
+    connect(m_newTimber, &QPushButton::clicked, this, [this] { startBuilding(kInvalidId, false, true); });
     sciFi->addStretch(1);
     row->addLayout(sciFi);
     // Printing (slice 141).
@@ -1416,6 +1421,7 @@ void SceneryWindow::refreshCommands()
     m_newBase->setEnabled(!designing());
     m_newTech->setEnabled(!designing());
     m_newKeep->setEnabled(!designing());
+    m_newTimber->setEnabled(!designing());
     m_newTree->setEnabled(!designing());
     m_newBoundary->setEnabled(!designing());
     m_newFairy->setEnabled(!designing());
@@ -1456,7 +1462,7 @@ void SceneryWindow::changeSelected()
         startBuilding(m_selected);
 }
 
-void SceneryWindow::startBuilding(ObjectId editing, bool keep)
+void SceneryWindow::startBuilding(ObjectId editing, bool keep, bool timber)
 {
     if (designing())
         return;
@@ -1478,7 +1484,9 @@ void SceneryWindow::startBuilding(ObjectId editing, bool keep)
             if (const Body* r = m_doc.find(id); r && r->roofOf == b->id)
                 mode.roof = id;
     } else {
-        spec = keep ? building::keep(m_scale.ratio) : building::defaults(WallMaterial::Brick);
+        spec = keep     ? building::keep(m_scale.ratio)
+               : timber ? building::timberHouse(m_scale.ratio)
+                        : building::defaults(WallMaterial::Brick);
         spec.scale = m_scale.ratio;
         // On the plate's middle, or beside what's there.
         if (!m_doc.empty()) {

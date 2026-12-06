@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.159.0 Beta — Slice 152: opens Scenery's timber-framed buildings (2026-12-05)
+
+- Forge3D opens Scenery 0.41's timber-framed buildings (their framing pattern, posts' spacing, storeys and
+  jetties).
+- File format 88 (a building's material "timbered", its "timber" and "storey").
+
 ## 0.158.0 Beta — Slice 151: (Scenery's hoarding and arrow-slit fixes) (2026-12-05)
 
 - Laid brick and stone walls (and towers) with openings cut in them no longer come out with parts of their face

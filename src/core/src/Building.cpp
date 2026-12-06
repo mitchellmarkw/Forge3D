@@ -445,6 +445,29 @@ Ring offsetRing(const Ring& r, double d)
     return out;
 }
 
+// A ring with each side i (from point i to i+1) moved in towards its material by d[i] (out, if
+// negative), the corners where the moved sides meet (slice 152: a jettied storey's).
+Ring offsetEach(const Ring& r, const std::vector<double>& d)
+{
+    const std::size_t n = r.size();
+    Ring out(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const P2 prev = r[(i + n - 1) % n], cur = r[i], next = r[(i + 1) % n];
+        const auto unit2 = [](P2 v) {
+            const double l = std::hypot(v[0], v[1]);
+            return l > 1e-12 ? P2{v[0] / l, v[1] / l} : P2{1, 0};
+        };
+        const double d1 = d[(i + n - 1) % n], d2 = d[i];
+        const P2 e1 = unit2({cur[0] - prev[0], cur[1] - prev[1]}), e2 = unit2({next[0] - cur[0], next[1] - cur[1]});
+        const P2 n1{-e1[1], e1[0]}, n2{-e2[1], e2[0]};
+        const double c1 = n1[0] * prev[0] + n1[1] * prev[1] + d1, c2 = n2[0] * cur[0] + n2[1] * cur[1] + d2;
+        const double det = n1[0] * n2[1] - n1[1] * n2[0];
+        out[i] = std::abs(det) < 1e-12 ? P2{cur[0] + n2[0] * d2, cur[1] + n2[1] * d2}
+                                       : P2{(c1 * n2[1] - c2 * n1[1]) / det, (n1[0] * c2 - n2[0] * c1) / det};
+    }
+    return out;
+}
+
 // What's inside the rings (even-odd; their sides along X or Y) as rectangles: x0, y0, x1, y1.
 std::vector<std::array<double, 4>> rectsOf(const std::vector<Ring>& rings)
 {
@@ -516,20 +539,71 @@ std::vector<Ring> modelRings(const BuildingSpec& s)
     return rings;
 }
 
+std::vector<Wall> wallsOf(const BuildingSpec& s, const std::vector<Ring>& rings);
 std::vector<Wall> wallsOf(const BuildingSpec& s)
+{
+    return wallsOf(s, modelRings(s));
+}
+
+// Which of the outline's outside walls jetty (1) or not (0), by their way out (slice 152).
+std::vector<double> jettyWalls(const BuildingSpec& s, const Ring& r)
+{
+    std::vector<double> d(r.size(), 0.0);
+    for (std::size_t i = 0; i < r.size(); ++i) {
+        const P2 a = r[i], b = r[(i + 1) % r.size()];
+        const double len = std::hypot(b[0] - a[0], b[1] - a[1]);
+        if (len <= 0)
+            continue;
+        const double outY = -(b[0] - a[0]) / len;  // (out: along turned right)
+        d[i] = s.jettySides == JettySides::AllRound                                   ? 1.0
+               : s.jettySides == JettySides::FrontAndBack ? (std::abs(outY) > 0.7 ? 1.0 : 0.0)
+                                                          : (outY < -0.7 ? 1.0 : 0.0);
+    }
+    return d;
+}
+
+// The footprint's rings (model mm) at storey n: a jettied building's outside ring moved out
+// n jetties on its jettied walls.
+std::vector<Ring> ringsAt(const BuildingSpec& s, int n)
+{
+    std::vector<Ring> rings = modelRings(s);
+    if (n <= 0 || rings.empty() || !jettied(s))
+        return rings;
+    std::vector<double> d = jettyWalls(s, rings[0]);
+    for (double& v : d)
+        v *= -n * s.jetty / s.scale;
+    rings[0] = offsetEach(rings[0], d);
+    return rings;
+}
+
+// How far out (model mm) a wall's face is at height z (model mm): its storey's jetties.
+double jettyAt(const BuildingSpec& s, int wall, double z)
+{
+    if (!jettied(s) || wall < 0 || wall >= kTowerWall)
+        return 0.0;
+    const std::vector<Ring> rings = modelRings(s);
+    if (rings.empty() || wall >= int(rings[0].size()))
+        return 0.0;
+    const int n = storeys(s);
+    const double st = s.height / s.scale / n;
+    const int at = std::clamp(int(std::floor(z / st + 1e-9)), 0, n - 1);
+    return jettyWalls(s, rings[0])[std::size_t(wall)] * at * s.jetty / s.scale;
+}
+
+std::vector<Wall> wallsOf(const BuildingSpec& s, const std::vector<Ring>& rings)
 {
     std::vector<Wall> out;
     // A drawn outline's walls are along or across its first wall (for bonding), not X and Y.
     V3 ref{1, 0, 0};
-    if (s.shape == BuildingShape::Drawn && !modelRings(s).empty() && modelRings(s)[0].size() >= 2) {
-        const Ring r0 = modelRings(s)[0];
+    if (s.shape == BuildingShape::Drawn && !rings.empty() && rings[0].size() >= 2) {
+        const Ring r0 = rings[0];
         const double l = std::hypot(r0[1][0] - r0[0][0], r0[1][1] - r0[0][1]);
         if (l > 0)
             ref = {(r0[1][0] - r0[0][0]) / l, (r0[1][1] - r0[0][1]) / l, 0};
     }
     // Battlements: the walls carried up past the roof's level as a parapet.
     const double H = (s.height + (s.battlements ? s.parapetHeight : 0.0)) / s.scale;
-    for (const Ring& r : modelRings(s)) {
+    for (const Ring& r : rings) {
         const std::size_t n = r.size();
         for (std::size_t i = 0; i < n; ++i) {
             const P2 prev = r[(i + n - 1) % n], a = r[i], b = r[(i + 1) % n], next = r[(i + 2) % n];
@@ -955,6 +1029,44 @@ std::array<double, 2> snapTower(const BuildingSpec& s, double size, double x, do
     return at;
 }
 
+BuildingSpec timberHouse(double scale)
+{
+    // Two storeys of 2.7 m, the upper jettied 450 mm over the front; braced framing on a plinth;
+    // a steep gable roof; a door and two windows below, three windows above, one in each end.
+    BuildingSpec s = defaults(WallMaterial::Timbered);
+    s.scale = scale;
+    s.width = 7000;
+    s.depth = 5000;
+    s.height = 5400;
+    s.storey = 2700;
+    s.timberPattern = TimberPattern::Braced;
+    s.timberSpacing = 1200;
+    s.jetty = 450;
+    s.jettySides = JettySides::Front;
+    s.roof = RoofKind::Gable;
+    s.pitch = 50;
+    s.overhang = 350;
+    s.openings.clear();
+    const auto add = [&](OpeningKind kind, int wall, double along, double bottom, double width, double height) {
+        BuildingOpening o;
+        o.kind = kind;
+        o.wall = wall;
+        o.along = along;
+        o.bottom = bottom;
+        o.width = width;
+        o.height = height;
+        s.openings.push_back(keptIn(s, o));
+    };
+    add(OpeningKind::Door, 0, 3500, 0, 1000, 2100);
+    add(OpeningKind::Window, 0, 1500, 900, 1000, 1100);
+    add(OpeningKind::Window, 0, 5500, 900, 1000, 1100);
+    for (const double a : {1500.0, 3500.0, 5500.0})
+        add(OpeningKind::Window, 0, a, 3550, 900, 1000);
+    add(OpeningKind::Window, 1, 2500, 3550, 900, 1000);
+    add(OpeningKind::Window, 3, 2500, 3550, 900, 1000);
+    return s;
+}
+
 BuildingSpec keep(double scale)
 {
     // A great tower (slice 150): square, three storeys of stone, battlemented, square turrets at
@@ -1310,8 +1422,42 @@ const char* title(WallMaterial m)
     case WallMaterial::Planks: return "Wood planks";
     case WallMaterial::RoughStone: return "Rough-hewn stone";
     case WallMaterial::Fieldstone: return "Fieldstone (irregular)";
+    case WallMaterial::Timbered: return "Timber framed";
     }
     return "";
+}
+
+const char* title(TimberPattern p)
+{
+    switch (p) {
+    case TimberPattern::Square: return "Square panels";
+    case TimberPattern::Close: return "Close studding";
+    case TimberPattern::Braced: return "Braced";
+    case TimberPattern::Crossed: return "Crossed (St Andrew's)";
+    }
+    return "";
+}
+
+const char* title(JettySides j)
+{
+    switch (j) {
+    case JettySides::Front: return "Front";
+    case JettySides::FrontAndBack: return "Front and back";
+    case JettySides::AllRound: return "All round";
+    }
+    return "";
+}
+
+int storeys(const BuildingSpec& s)
+{
+    if (s.material != WallMaterial::Timbered || !(s.storey > 0))
+        return 1;
+    return std::clamp(int(std::lround(s.height / s.storey)), 1, 20);
+}
+
+bool jettied(const BuildingSpec& s)
+{
+    return s.material == WallMaterial::Timbered && s.jetty > 0 && storeys(s) > 1 && !s.battlements && !s.playset && !s.solid;
 }
 
 const char* title(RoofKind r)
@@ -1348,6 +1494,11 @@ BuildingSpec defaults(WallMaterial m, const BuildingSpec& from)
     case WallMaterial::Fieldstone:  // rounded stones of every shape, wide mortar: a "giraffe" stone house
         s.unitLength = 400, s.unitHeight = 400, s.unitDepth = 300, s.joint = 40, s.wallThickness = 450, s.mortar = true;
         break;
+    case WallMaterial::Timbered:  // 200 mm oak timbers on a 200 mm wall, plastered between
+        s.unitLength = 0, s.unitHeight = 200, s.unitDepth = 40, s.joint = 0, s.wallThickness = 200, s.mortar = false;
+        if (s.storey > s.height)
+            s.storey = std::max(1500.0, s.height);
+        break;
     }
     return s;
 }
@@ -1378,6 +1529,14 @@ void check(const BuildingSpec& s)
         throw std::invalid_argument("The roof's pitch must be from 5 to 75 degrees.");
     if (!(s.overhang >= 0 && s.overhang <= 3000))
         throw std::invalid_argument("The roof's overhang must be from 0 to 3 m.");
+    if (s.material == WallMaterial::Timbered) {
+        if (!(s.timberSpacing >= 300 && s.timberSpacing <= 6000))
+            throw std::invalid_argument("The posts must be from 0.3 to 6 m apart.");
+        if (!(s.jetty >= 0 && s.jetty <= 1500))
+            throw std::invalid_argument("A jetty must be from 0 to 1.5 m.");
+        if (!(s.storey >= 1500 && s.storey <= 20000))
+            throw std::invalid_argument("A storey must be from 1.5 to 20 m high.");
+    }
     if (!(s.smallest >= 0.02 && s.smallest <= 2))
         throw std::invalid_argument("The smallest detail must be from 0.02 to 2 mm.");
     if (s.shape == BuildingShape::Drawn) {
@@ -1478,15 +1637,25 @@ std::optional<Spot> spotAt(const BuildingSpec& s, const std::array<double, 3>& o
         const bool fromInside = s.playset && !s.solid && facing > 1e-9;
         if (facing >= -1e-9 && !fromInside)
             continue;  // from inside, or along it
-        const double back = fromInside ? T : 0.0;
-        const V3 rel{f.start[0] - f.out[0] * back - origin[0], f.start[1] - f.out[1] * back - origin[1], f.start[2] - origin[2]};
-        const double t = dot(rel, f.out) / facing;
+        double back = fromInside ? T : 0.0;
+        const auto meet = [&] {
+            const V3 rel{f.start[0] - f.out[0] * back - origin[0], f.start[1] - f.out[1] * back - origin[1], f.start[2] - origin[2]};
+            return dot(rel, f.out) / facing;
+        };
+        double t = meet();
+        if (jettied(s)) {
+            // A jettied storey's face stands out: met there (from outside, slice 152), its jetty's
+            // by the height it's met at (twice, settling on the storey).
+            for (int pass = 0; pass < 2; ++pass)
+                back = -jettyAt(s, w, origin[2] + direction[2] * t), t = meet();
+        }
         if (t < 0 || t >= bestT)
             continue;
         const V3 p = add(origin, mul(direction, t));
         const V3 q{p[0] - f.start[0], p[1] - f.start[1], p[2] - f.start[2]};
         const double a = dot(q, f.along), up = p[2];
-        if (a < 0 || a > f.length || up < 0 || up > f.height)
+        const double reach = jettied(s) ? std::abs(back) * 2 + 1e-6 : 0.0;  // (a side wall runs on under a jetty either side)
+        if (a < -reach || a > f.length + reach || up < 0 || up > f.height)
             continue;
         bestT = t;
         best = Spot{w, a * s.scale, up * s.scale};
@@ -1616,9 +1785,13 @@ Mesh openingMarker(const BuildingSpec& s, const BuildingOpening& raw)
         c = ts.c;
     } else {
         f = face(s, o.wall);
+        const double j = jettyAt(s, o.wall, (o.bottom + o.height / 2) * k);  // (on a jettied storey: out with it)
+        for (int i = 0; i < 3; ++i)
+            f.start[std::size_t(i)] += f.out[std::size_t(i)] * j;
     }
     const double w = o.width * k, b = o.bottom * k, h = o.height * k, m = 70.0 * k;
-    const double out = std::max(60.0 * k, 0.6) + (s.material == WallMaterial::Planks ? 25.0 * k : 0.0);
+    const double out = std::max(60.0 * k, 0.6) + (s.material == WallMaterial::Planks ? 25.0 * k : 0.0) +
+                       (s.material == WallMaterial::Timbered ? std::max({50.0 * k, 0.75 * s.smallest, 0.3}) : 0.0);
     return meshOf(wallBox(f, c - w / 2 - m, c + w / 2 + m, std::max(0.0, b - m), b + h + m, out, out + 0.3));
 }
 
@@ -1690,7 +1863,30 @@ Made make(const BuildingSpec& s, bool quick)
     const auto opened = [&](std::size_t i) { return playset && i < outerWalls && openWall(s, int(i)); };
     const double bft = std::max({150.0 * k, 2 * sm, 1.2}), blw = std::max({100.0 * k, 2 * sm, 1.5}), bcl = 0.3;
     // The walls' plain shell: the footprint less the inside, each face set in by `inset`.
+    // Timber framed (slice 152): in storeys, each (jettied) out past the one below, a floor
+    // under each jetty joining it to the storey below.
+    const int nStoreys = storeys(s);
+    const bool jetty = jettied(s);
+    const double storeyH = roofLevel / nStoreys, jettyFloor = std::max({220.0 * k, 2 * sm, 1.0});
     const auto shells = [&](double inset) {
+        if (jetty) {
+            std::vector<MeshSolid> out;
+            std::vector<Ring> innerBelow;
+            for (int n = 0; n < nStoreys; ++n) {
+                std::vector<Ring> outer, inner;
+                for (const Ring& r : ringsAt(s, n)) {
+                    outer.push_back(offsetRing(r, inset));
+                    inner.push_back(offsetRing(r, T - inset));
+                }
+                const double z0 = n * storeyH, z1 = n + 1 == nStoreys ? top : (n + 1) * storeyH;
+                out.push_back(meshkernel::subtracted(regionOf(outer, z0, z1), {regionOf(inner, z0 - 1.0, z1 + 1.0)}));
+                if (n > 0)
+                    out.push_back(meshkernel::subtracted(regionOf(outer, z0 - jettyFloor, z0 + 0.01),
+                                                         {regionOf(innerBelow, z0 - jettyFloor - 1.0, z0 + 1.0)}));
+                innerBelow = inner;
+            }
+            return std::vector<MeshSolid>{meshkernel::merged(out)};
+        }
         std::vector<Ring> outer, inner;
         for (const Ring& r : rings) {
             outer.push_back(offsetRing(r, inset));
@@ -2099,6 +2295,143 @@ Made make(const BuildingSpec& s, bool quick)
         top = logTop;
         break;
     }
+    case WallMaterial::Timbered: {
+        // Timber framed (slice 152): smooth plaster, oak timbers standing proud of it: each
+        // storey's sole plate and wall plate, posts, a middle rail; braces or crosses; jambs, a
+        // head and a sill round each opening; on a low plinth. Under a jetty, a bressumer and the
+        // joists' ends.
+        for (auto& p : shells(0))
+            parts.push_back(std::move(p));
+        const double tw = std::max(s.unitHeight * k, 2.5 * sm), tp = std::max({50.0 * k, 0.75 * sm, 0.3});
+        if (!pattern)
+            break;
+        faceOut = tp;
+        const double pt = 0.8 * tw, plinth = std::min(450.0 * k, 0.2 * storeyH);
+        std::vector<MeshSolid> timbers;
+        const auto bar = [&](const Face& f, double u0, double u1, double z0, double z1) {
+            if (u1 - u0 > 1e-6 && z1 - z0 > 1e-6)
+                timbers.push_back(wallBox(f, u0, u1, z0, z1, -0.05, tp));
+        };
+        // A straight timber from p to q (along, up) on the face, trimmed to the panel.
+        const auto brace = [&](const Face& f, P2 p, P2 q, std::array<double, 4> panel) {
+            const double l = std::hypot(q[0] - p[0], q[1] - p[1]);
+            if (l < 2 * tw)
+                return;
+            const double h = 0.4 * tw, nx = -(q[1] - p[1]) / l * h, nz = (q[0] - p[0]) / l * h;
+            std::vector<P2> quad{{p[0] - nx, p[1] - nz}, {q[0] - nx, q[1] - nz}, {q[0] + nx, q[1] + nz}, {p[0] + nx, p[1] + nz}};
+            double area = 0;
+            for (std::size_t i = 0; i < 4; ++i)
+                area += quad[i][0] * quad[(i + 1) % 4][1] - quad[(i + 1) % 4][0] * quad[i][1];
+            if (area < 0)
+                std::reverse(quad.begin(), quad.end());
+            timbers.push_back(meshkernel::intersected(
+                {faceShape(f, quad, -0.05, tp), wallBox(f, panel[0], panel[1], panel[2], panel[3], -0.1, tp + 0.1)}));
+        };
+        const std::size_t outerN = rings.empty() ? 0 : rings[0].size();
+        const std::vector<double> jets = rings.empty() ? std::vector<double>{} : jettyWalls(s, rings[0]);
+        std::vector<Wall> below;
+        for (int n = 0; n < nStoreys; ++n) {
+            const std::vector<Wall> ws = wallsOf(s, jetty ? ringsAt(s, n) : rings);
+            const double z0 = n * storeyH + (n == 0 ? plinth : 0.0), z1 = (n + 1) * storeyH;
+            for (std::size_t i = 0; i < ws.size(); ++i) {
+                const Wall& wl = ws[i];
+                const Face& f = wl.f;
+                const double L = f.length, e0 = wl.convexStart ? tp : 0.0, e1 = wl.convexEnd ? tp : 0.0;
+                // Its openings in this storey: their spans along it (frame and all) and up it.
+                // (A side wall's start moves with a jetty on the walls either side: along from
+                // the storey's own start.)
+                const double shift = (jetty && n > 0) ? dot(V3{wallList[i].f.start[0] - f.start[0], wallList[i].f.start[1] - f.start[1], 0}, f.along) : 0.0;
+                std::vector<std::array<double, 4>> holesHere;  // u0, u1, b, top
+                for (const BuildingOpening& raw : s.openings) {
+                    if (raw.wall != int(i))
+                        continue;
+                    const BuildingOpening o = keptIn(s, raw);
+                    const double c = o.along * k + shift, w = o.width * k, b = o.bottom * k, h = o.height * k;
+                    if (b + h <= z0 || b >= z1)
+                        continue;
+                    holesHere.push_back({c - w / 2, c + w / 2, b, b + h});
+                }
+                const auto clear = [&](double u0, double u1, double za, double zb) {
+                    for (const auto& o : holesHere)
+                        if (u1 > o[0] - tw && u0 < o[1] + tw && zb > o[2] - pt && za < o[3] + pt)
+                            return false;
+                    return true;
+                };
+                if (n == 0)
+                    timbers.push_back(wallBox(f, -e0, L + e1, 0, plinth, -0.05, tp));  // the plinth
+                bar(f, -e0, L + e1, z0, z0 + pt);  // sole plate
+                bar(f, -e0, L + e1, z1 - pt, z1);  // wall plate
+                // Posts, evenly; corner posts at its ends.
+                const int m = std::max(1, int(std::lround(L / (s.timberSpacing * k))));
+                std::vector<double> posts;
+                for (int j = 0; j <= m; ++j)
+                    posts.push_back(j * L / m);
+                for (int j = 0; j <= m; ++j) {
+                    const double u = posts[std::size_t(j)];
+                    const double u0 = j == 0 ? -e0 : j == m ? L - tw : u - tw / 2, u1 = j == 0 ? tw : j == m ? L + e1 : u + tw / 2;
+                    if (j == 0 || j == m || clear(u0, u1, z0, z1))
+                        bar(f, u0, u1, z0, z1);
+                }
+                const double zm = z0 + 0.5 * (z1 - z0);
+                bar(f, tw, L - tw, zm - pt / 2, zm + pt / 2);  // middle rail
+                if (s.timberPattern == TimberPattern::Close) {
+                    // Studs between the posts, as far apart as they're wide.
+                    for (int j = 0; j < m; ++j) {
+                        const double a = posts[std::size_t(j)] + tw / 2, b = posts[std::size_t(j + 1)] - tw / 2;
+                        const int studs = int(std::floor((b - a) / (2 * tw)));
+                        for (int q = 1; q < studs; ++q) {
+                            const double u = a + (b - a) * q / studs;
+                            if (clear(u - tw / 2, u + tw / 2, z0, z1))
+                                bar(f, u - tw / 2, u + tw / 2, z0 + pt, z1 - pt);
+                        }
+                    }
+                }
+                for (int j = 0; j < m; ++j) {
+                    const double a = posts[std::size_t(j)] + (j == 0 ? tw : tw / 2), b = posts[std::size_t(j + 1)] - (j + 1 == m ? tw : tw / 2);
+                    if (b - a < 2 * tw)
+                        continue;
+                    if (s.timberPattern == TimberPattern::Braced && (j == 0 || j + 1 == m)) {
+                        // From the corner post's head down to the middle rail at the next post.
+                        const std::array<double, 4> panel{a, b, zm + pt / 2, z1 - pt};
+                        if (clear(a, b, panel[2], panel[3]))
+                            brace(f, j == 0 ? P2{a, z1 - pt} : P2{b, z1 - pt}, j == 0 ? P2{b, zm + pt / 2} : P2{a, zm + pt / 2}, panel);
+                        if (j == 0 && m == 1 && clear(a, b, panel[2], panel[3]))
+                            brace(f, P2{b, z1 - pt}, P2{a, zm + pt / 2}, panel);  // (one panel: both ends')
+                    } else if (s.timberPattern == TimberPattern::Crossed) {
+                        const std::array<double, 4> panel{a, b, z0 + pt, zm - pt / 2};
+                        if (clear(a, b, panel[2], panel[3])) {
+                            brace(f, P2{a, panel[2]}, P2{b, panel[3]}, panel);
+                            brace(f, P2{a, panel[3]}, P2{b, panel[2]}, panel);
+                        }
+                    }
+                }
+                // Round each opening: jambs, a head; a window's sill.
+                for (const auto& o : holesHere) {
+                    bar(f, o[0] - tw, o[0], z0, z1);
+                    bar(f, o[1], o[1] + tw, z0, z1);
+                    if (o[3] + pt < z1 - pt + 1e-6)
+                        bar(f, o[0] - tw, o[1] + tw, o[3], o[3] + pt);
+                    if (o[2] - pt > z0 + pt - 1e-6)
+                        bar(f, o[0] - tw, o[1] + tw, o[2] - pt, o[2]);
+                }
+                // Under a jetty: the bressumer along the floor's face, the joists' ends below it.
+                if (jetty && n > 0 && i < outerN && jets[i] > 0.5 && i < below.size()) {
+                    bar(f, -e0, L + e1, z0 - jettyFloor, z0);
+                    const Face& fb = below[i].f;
+                    const double jw = std::max(120.0 * k, 1.5 * sm), J = s.jetty * k;
+                    const int nj = std::max(1, int(std::floor((fb.length - jw) / std::max(3 * jw, 450.0 * k))));
+                    for (int q = 0; q <= nj; ++q) {
+                        const double u = jw / 2 + (fb.length - jw) * q / nj;
+                        timbers.push_back(wallBox(fb, u - jw / 2, u + jw / 2, z0 - jettyFloor - jw, z0 - jettyFloor + 0.01, -0.05, J));
+                    }
+                }
+            }
+            below = ws;
+        }
+        if (!timbers.empty())
+            parts.push_back(meshkernel::merged(timbers));
+        break;
+    }
     case WallMaterial::Planks: {
         for (auto& p : shells(0))
             parts.push_back(std::move(p));
@@ -2274,6 +2607,9 @@ Made make(const BuildingSpec& s, bool quick)
         } else {
             f = face(s, o.wall);
             c = o.along * k;
+            const double j = jettyAt(s, o.wall, b + h / 2);  // (on a jettied storey: out with it, slice 152)
+            for (int i = 0; i < 3; ++i)
+                f.start[std::size_t(i)] += f.out[std::size_t(i)] * j;
         }
         const double fi = 0.5 * in, fp2 = fp + ext;
         const double a0 = c - w / 2, a1 = c + w / 2;
@@ -3019,7 +3355,7 @@ Made make(const BuildingSpec& s, bool quick)
         if (s.shape == BuildingShape::Drawn) {
             // A drawn outline (slice 137): flat, or hipped all round, its faces meeting in hips
             // and valleys wherever its walls turn.
-            const std::vector<P2> eaves = outline::offset(modelRings(s).front(), o);
+            const std::vector<P2> eaves = outline::offset(ringsAt(s, nStoreys - 1).front(), o);  // (the top storey's)
             if (s.roof == RoofKind::Flat)
                 roofs.push_back(meshkernel::extruded({eaves}, top, top + e));
             else if (s.roofCovering == RoofCovering::Thatch) {
@@ -3035,9 +3371,37 @@ Made make(const BuildingSpec& s, bool quick)
             if (s.roof == RoofKind::Gable)
                 made.notes.push_back("A drawn outline's roof is hipped all round (it has no gable ends).");
         }
-        for (const auto& wg : s.shape == BuildingShape::Drawn ? std::vector<std::array<double, 4>>{} : wings(s)) {
-            const double cx = (wg[0] + wg[2]) / 2 * k, cy = (wg[1] + wg[3]) / 2 * k;
-            const double X = (wg[2] - wg[0]) / 2 * k + o, Y = (wg[3] - wg[1]) / 2 * k + o;
+        // A jettied building's top storey stands out on its jettied walls: a wing's sides on
+        // their lines out with them (slice 152).
+        const auto jettiedWing = [&](std::array<double, 4> wg) {
+            for (double& v : wg)
+                v *= k;
+            if (!jetty || rings.empty())
+                return wg;
+            const Ring& r = rings[0];
+            const std::vector<double> jets = jettyWalls(s, r);
+            const double D = (nStoreys - 1) * s.jetty * k;
+            std::array<double, 4> out = wg;
+            for (std::size_t i = 0; i < r.size(); ++i) {
+                if (jets[i] < 0.5)
+                    continue;
+                const P2 a = r[i], b = r[(i + 1) % r.size()];
+                const bool alongX = std::abs(a[1] - b[1]) < 1e-9, alongY = std::abs(a[0] - b[0]) < 1e-9;
+                if (alongX && b[0] > a[0] && std::abs(a[1] - wg[1]) < 1e-6)
+                    out[1] = wg[1] - D;  // its front (out -Y)
+                else if (alongX && b[0] < a[0] && std::abs(a[1] - wg[3]) < 1e-6)
+                    out[3] = wg[3] + D;  // its back
+                else if (alongY && b[1] > a[1] && std::abs(a[0] - wg[2]) < 1e-6)
+                    out[2] = wg[2] + D;  // its right
+                else if (alongY && b[1] < a[1] && std::abs(a[0] - wg[0]) < 1e-6)
+                    out[0] = wg[0] - D;  // its left
+            }
+            return out;
+        };
+        for (const auto& wgReal : s.shape == BuildingShape::Drawn ? std::vector<std::array<double, 4>>{} : wings(s)) {
+            const std::array<double, 4> wg = jettiedWing(wgReal);  // (model mm)
+            const double cx = (wg[0] + wg[2]) / 2, cy = (wg[1] + wg[3]) / 2;
+            const double X = (wg[2] - wg[0]) / 2 + o, Y = (wg[3] - wg[1]) / 2 + o;
             if (X <= 0 || Y <= 0)
                 continue;
             if (s.roof == RoofKind::Flat) {
@@ -3157,8 +3521,8 @@ std::vector<Body> bodies(const BuildingSpec& spec, const Made& made, const std::
     Body walls = hinge::pieceBody(made.walls, name);
     s.offset = {walls.placement.x, walls.placement.y, walls.placement.z};
     walls.building = s;
-    // The material's own colour (bricks red, stone grey, logs and planks wood).
-    static const std::uint32_t colours[] = {0xB5563A, 0x9C978F, 0x8B5A2B, 0xC9B48C, 0x8F8579, 0x86735F};
+    // The material's own colour (bricks red, stone grey, logs and planks wood, timber framing's plaster).
+    static const std::uint32_t colours[] = {0xB5563A, 0x9C978F, 0x8B5A2B, 0xC9B48C, 0x8F8579, 0x86735F, 0xE6DCC6};  // (timbered: plaster)
     walls.colour = colours[int(s.material)];
     walls.placement.x += x;
     walls.placement.y += y;

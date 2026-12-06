@@ -1,5 +1,23 @@
 # Forge3D Scenery changelog
 
+## 0.41.0 Beta — Timber framing and jettied storeys (2026-12-05)
+
+- **Timber framed**, a new wall material: smooth plaster with oak timbers standing proud of it. Each storey has a
+  sole plate and a wall plate, posts (corner posts at the ends), a middle rail, and jambs, a head and a sill round
+  each door and window, all on a low plinth. Its **Timber frame** settings:
+  - **Pattern**: square panels; close studding (upright studs close together); braced (a brace in each end
+    panel); crossed (a St Andrew's cross in each lower panel).
+  - **Posts apart** (evened out along each wall); the **timber width** is under Timbers.
+  - **Storey height**: the walls are framed in storeys as near this high as fit them.
+  - **Jetty**: each storey above the first stands out this far past the one below, on the **front**, the
+    **front and back**, or **all round**, with a bressumer along the floor and the joists' ends showing under
+    it. The roof sits over the top storey, and doors and windows go on the storey they're in (click on the
+    jettied face to place them there).
+- **New Timber House** (on the ribbon): two storeys, the upper jettied over the front, braced, on a plinth, under
+  a steep gable roof, with a door and windows on both storeys.
+- A jettied building can't be split into Wall Panels (its storeys stand out over each other).
+- Saved in file format 88 (Forge3D 0.159 or later opens it).
+
 ## 0.40.0 Beta — Hoarding and arrow-slit fixes (2026-12-05)
 
 - **Hoardings' corners**: round a tower (or a building), the gallery's floor, front and roof now go right round
