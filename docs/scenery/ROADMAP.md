@@ -46,7 +46,9 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S37 (Forge3D 148) | Tech tiles: deck plates, tread plate and grating; crates, vents, hatches, consoles, pylons and pipes, placed or scattered | Done |
 | S38 (Forge3D 149) | Curtain walls: towers at their corners and ends, stairs up the inside, buttresses on the outside | Done |
 | S39 (Forge3D 150) | Keeps (New Keep); machicolations and hoardings over battlements, on buildings, towers and curtain walls | Done |
-| S40 (Forge3D 151) | Fixes: hoardings mitred round corners and their roofs on posts; slits in laid stone no longer covered over | **Delivered for testing** |
+| S40 (Forge3D 151) | Fixes: hoardings mitred round corners and their roofs on posts; slits in laid stone no longer covered over | Done |
+| S41 (Forge3D 152) | Half-timbered houses, part 1: timber framing (four patterns) and jettied storeys; New Timber House | **Delivered for testing** |
+| S42 (Forge3D 153) | Half-timbered houses, part 2: dormers and porches | Next |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

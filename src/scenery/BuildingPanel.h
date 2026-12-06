@@ -110,6 +110,15 @@ private:
     QDoubleSpinBox* m_thickness = nullptr;
     QLabel* m_thicknessLabel = nullptr;
     QGroupBox* m_unitsBox = nullptr;
+    // Slice 152: a timber frame's pattern, posts apart, jetty and where.
+    QGroupBox* m_timberBox = nullptr;
+    QComboBox* m_timberPattern = nullptr;
+    QDoubleSpinBox* m_timberSpacing = nullptr;
+    QDoubleSpinBox* m_jetty = nullptr;
+    QComboBox* m_jettySides = nullptr;
+    QWidget* m_jettySidesRow = nullptr;
+    QLabel* m_storeysNote = nullptr;
+    QLabel* m_playStoreyLabel = nullptr;
     QLabel* m_unitLengthLabel = nullptr;
     QDoubleSpinBox* m_unitLength = nullptr;
     QLabel* m_unitHeightLabel = nullptr;

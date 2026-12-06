@@ -740,3 +740,102 @@ TEST_CASE("Hoardings meet at their corners and their roof is carried; slits stay
     CHECK(slits == 2);
     CHECK(open == slits);
 }
+
+// Slice 152: timber framing and jettied storeys.
+TEST_CASE("Timber framing: storeys, jetties, the roof and openings with them; saved", "[scenery][timber]")
+{
+    BuildingSpec s = building::timberHouse(56);
+    CHECK_NOTHROW(building::check(s));
+    CHECK(building::storeys(s) == 2);
+    CHECK(building::jettied(s));
+    CHECK(building::storeys(building::defaults(WallMaterial::Brick)) == 1);
+    BuildingSpec bat = s;
+    bat.battlements = true;
+    CHECK_FALSE(building::jettied(bat));
+    BuildingSpec bad = s;
+    bad.jetty = 2000;
+    CHECK_THROWS(building::check(bad));
+
+    const double k = 1.0 / s.scale, tp = std::max({50.0 * k, 0.75 * s.smallest, 0.3});
+    const building::Made m = building::make(s, false);
+    const MeshSolid walls = meshkernel::fromTriangles(m.walls.positions, m.walls.indices);
+    const Bounds wb = meshkernel::bounds(walls);
+    // The upper storey jettied out over the front only, its timbers proud of it.
+    // (windows' sills stand a little further out)
+    const auto outBy = [&](double got, double want) { return got >= want - 0.01 && got <= want + 2.0; };
+    CHECK(outBy(-wb.min[1], (s.depth / 2 + s.jetty) * k + tp));
+    CHECK(wb.max[1] == Catch::Approx(s.depth / 2 * k + tp).margin(0.05));
+    CHECK(outBy(wb.max[0], s.width / 2 * k + tp));  // (not jettied at the sides)
+    // The roof over the top storey: out past it by its overhang at the front.
+    const Bounds rb = meshkernel::bounds(meshkernel::fromTriangles(m.roof.positions, m.roof.indices));
+    CHECK(rb.min[1] == Catch::Approx(-(s.depth / 2 + s.jetty + s.overhang) * k).margin(0.05));
+    CHECK(rb.max[1] == Catch::Approx((s.depth / 2 + s.overhang) * k).margin(0.05));
+    // Proud timbers: more than the plain walls.
+    const double plain = meshkernel::volume(meshkernel::fromTriangles(building::make(s, true).walls.positions,
+                                                                      building::make(s, true).walls.indices));
+    CHECK(meshkernel::volume(walls) > plain + 1.0);
+
+    // An upper window, on the jettied storey: cut through there (nothing across its middle).
+    const BuildingOpening* up = nullptr;
+    for (const BuildingOpening& o : s.openings)
+        if (o.wall == 0 && o.bottom > s.storey)
+            up = &o;
+    REQUIRE(up);
+    const building::Face f = building::face(s, 0);
+    // (a quarter in from its middle: clear of its glazing bars)
+    const double c = (up->along + up->width / 4) * k, zc = (up->bottom + up->height * 0.7) * k;
+    const std::array<double, 3> mid{f.start[0] + f.along[0] * c, f.start[1] + f.along[1] * c, zc};
+    bool covered = false;
+    for (std::size_t t = 0; t + 2 < m.walls.indices.size() && !covered; t += 3) {
+        const float* a = &m.walls.positions[3 * m.walls.indices[t]];
+        const float* b = &m.walls.positions[3 * m.walls.indices[t + 1]];
+        const float* d = &m.walls.positions[3 * m.walls.indices[t + 2]];
+        const double y0 = std::min({a[1], b[1], d[1]}), y1 = std::max({a[1], b[1], d[1]});
+        if (y1 - y0 > 1e-3 || y0 > mid[1] + 1)
+            continue;  // faces across its mouth, facing front, out to the jetty
+        const auto side = [&](const float* p, const float* q) { return (q[0] - p[0]) * (zc - p[2]) - (q[2] - p[2]) * (mid[0] - p[0]); };
+        const double s0 = side(a, b), s1 = side(b, d), s2 = side(d, a);
+        covered = (s0 > 0 && s1 > 0 && s2 > 0) || (s0 < 0 && s1 < 0 && s2 < 0);
+    }
+    CHECK_FALSE(covered);
+    // Picked on the jettied face: the front wall, where it is.
+    const auto spot = building::spotAt(s, {mid[0], mid[1] - 50, zc}, {0, 1, 0});
+    REQUIRE(spot);
+    CHECK(spot->wall == 0);
+    CHECK(spot->along == Catch::Approx(up->along + up->width / 4).margin(1));
+    CHECK(spot->up == Catch::Approx(up->bottom + up->height * 0.7).margin(1));
+
+    // Every pattern, jettied all round on three storeys.
+    for (TimberPattern p : {TimberPattern::Square, TimberPattern::Close, TimberPattern::Braced, TimberPattern::Crossed}) {
+        BuildingSpec b = s;
+        b.timberPattern = p;
+        b.jettySides = JettySides::AllRound;
+        b.height = 8100;
+        const Bounds bb = meshkernel::bounds(meshkernel::fromTriangles(building::make(b, false).walls.positions,
+                                                                       building::make(b, false).walls.indices));
+        CHECK(outBy(bb.max[0], (b.width / 2 + 2 * b.jetty) * k + tp));
+    }
+    // Not laid flat as panels.
+    CHECK_FALSE(building::panelProblem(s).empty());
+
+    // Saved.
+    Document doc;
+    CommandStack stack(doc);
+    s.timberPattern = TimberPattern::Crossed;
+    s.timberSpacing = 900;
+    s.jettySides = JettySides::FrontAndBack;
+    building::add(stack, doc, s, "House", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_timber.f3d";
+    file::save(doc, path, "test");
+    const auto bodies = file::load(path);
+    std::filesystem::remove(path);
+    REQUIRE_FALSE(bodies.empty());
+    REQUIRE(bodies[0].building);
+    const BuildingSpec& r = *bodies[0].building;
+    CHECK(r.material == WallMaterial::Timbered);
+    CHECK(r.timberPattern == TimberPattern::Crossed);
+    CHECK(r.timberSpacing == 900);
+    CHECK(r.jetty == s.jetty);
+    CHECK(r.jettySides == JettySides::FrontAndBack);
+    CHECK(r.storey == s.storey);
+}

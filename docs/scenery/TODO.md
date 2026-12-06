@@ -14,9 +14,9 @@ section; move an item to the roadmap when it's picked up.
 5a. (S37) **Tech tiles** (asked for, 2026-12-04): sci-fi terrain tiles instead of natural ground — deck plating,
     panels and grilles — with sci-fi parts added on as craters and crags are (vents, hatches, pipes, consoles,
     crates, pylons...), joining like the other tiles.
-6. Castle parts: curtain walls joined between towers, buttresses, wall walks and stairs (S38); a keep, machicolations and hoardings (S39).
-   machicolations and hoardings.
-7. Half-timbered houses: timber framing, jettied storeys, dormers, porches.
+6. Castle parts: curtain walls joined between towers, buttresses, wall walks and stairs (S38); a keep,
+   machicolations and hoardings (S39; fixes S40).
+7. Half-timbered houses: timber framing, jettied storeys (S41); dormers, porches (S42).
 8. Roofs: tiles, slates, corrugated metal; sawtooth, lean-to and dome roofs.
 9. Ruins: broken wall tops, missing bricks, battle damage.
 10. Trees: oak, pine, bamboo, cactus, crystal and coral alien trees; trunk and foliage as two shapes.

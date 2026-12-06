@@ -15,7 +15,15 @@ namespace forge {
 
 // RoughStone: roughly squared, rock-faced stones in courses of varying height. Fieldstone:
 // rounded stones of every shape set in wide mortar (a "giraffe" stone house). (Slice 116.)
-enum class WallMaterial { Brick, Stone, Logs, Planks, RoughStone, Fieldstone };
+// Timbered (slice 152): timber framed, oak timbers standing proud of smooth plaster infill.
+enum class WallMaterial { Brick, Stone, Logs, Planks, RoughStone, Fieldstone, Timbered };
+// A timber frame's pattern (slice 152): square panels (posts and a middle rail); close studding
+// (upright studs close together); braced (square panels, a brace in each end panel); crossed
+// (square panels, a St Andrew's cross in each lower one).
+enum class TimberPattern { Square, Close, Braced, Crossed };
+// Which outside walls' storeys jetty out over the one below: the front's, the front's and
+// back's, or all round.
+enum class JettySides { Front, FrontAndBack, AllRound };
 enum class RoofKind { None, Flat, Gable, Hip };
 // What a sloping roof (and a tower's cone) is covered in (slice 131).
 enum class RoofCovering { Plain, Thatch };
@@ -137,6 +145,14 @@ struct BuildingSpec {
     bool battlements = false;
     double parapetHeight = 1000.0, merlonWidth = 700.0, crenelWidth = 500.0;
     Gallery gallery = Gallery::None;  // slice 150
+    // A timber-framed building's (slice 152): its walls in storeys `storey` high (as near as
+    // fits its height), each framed in `timberPattern`, the posts about `timberSpacing` apart
+    // (a timber `unitHeight` wide); each storey above the first out `jetty` past the one below
+    // on `jettySides` (0: none).
+    TimberPattern timberPattern = TimberPattern::Braced;
+    double timberSpacing = 1200.0;
+    double jetty = 0.0;
+    JettySides jettySides = JettySides::Front;
     std::vector<BuildingTower> towers;
     // Internal (not saved): a solid block, faced on every side, no inside (a stretch of free-
     // standing wall or a pier, slice 119); the wall's thickness is then half its depth.

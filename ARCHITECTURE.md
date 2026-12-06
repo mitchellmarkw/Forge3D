@@ -2217,6 +2217,28 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Timber framing, jettied storeys (slice 152, Forge3D 0.159.0, Scenery 0.41.0, file format 88)
+
+- `WallMaterial::Timbered` (last in the enum: combo indexes and file names stay as they were). `BuildingSpec`
+  gains `timberPattern`, `timberSpacing`, `jetty`, `jettySides`; storeys use the existing `storey`
+  (`building::storeys(s)`: round(height / storey) for timbered, else 1). `unitHeight` is the timber's width.
+- `building::jettied(s)`: timbered, jetty > 0, 2+ storeys, not battlements, playset or solid. Then
+  `ringsAt(s, n)` moves the outside ring's jettied sides (`jettyWalls`: by their way out) out n jetties with
+  `offsetEach` (per-side offsets, corners where the moved sides meet; sides stay along X/Y, so `regionOf`
+  still works). `shells()` builds each storey's shell from its rings plus a floor under each jetty (the storey's
+  outer region less the inside of the storey below). `jettyAt(s, wall, z)` is how far a wall's face is out at a
+  height: openings (cutting, markers) and `spotAt` (twice, settling on the storey) use it. `wallsOf(s, rings)`
+  gives a storey's own faces; an opening's `along` stays measured from the ground storey's wall start (moved
+  onto a storey's face by the starts' difference along it).
+- The timbers (`case WallMaterial::Timbered` in `make`): per storey and wall, boxes `tp` proud (plates, posts
+  evened at `timberSpacing`, middle rail, close studs, braces/crosses as strips trimmed to their panel); jambs,
+  head and sill round each opening there, posts and diagonals kept clear of them; a plinth; under a jetty a
+  bressumer on the floor's face and joists from the storey below's face. Merged with the walls (one piece).
+- The roof: a drawn outline's eaves from `ringsAt(top storey)`; wings' rectangles grown on their sides that
+  lie on a jettied wall's line (`jettiedWing`). `panelProblem` refuses jettied buildings.
+- `building::timberHouse(scale)`: the New Timber House preset (ribbon).
+- Test: "Timber framing: storeys, jetties, the roof and openings with them; saved".
+
 ## Hoarding corners; faceted laid shells (slice 151, Forge3D 0.158.0, Scenery 0.40.0)
 
 - `CastleTrim.cpp`: `ringSwept(edges, profile)` sweeps a (w out, z up) profile right round a closed ring, each

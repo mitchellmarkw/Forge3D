@@ -62,6 +62,13 @@ const char* title(WindowFit f);    // "Frame and bars", "Frame, no bars", "Just 
 const char* title(Chains c);       // "None", "Holes for real chain or thread", "Modelled links"
 const char* title(TowerFloors f);  // "Open to the top", "Drop-in floors on ledges"
 const char* title(TowerStairs s);  // "Spiral stair", "Ladders through hatches", "Hatches only"
+const char* title(TimberPattern p);  // "Square panels", "Close studding", "Braced", "Crossed (St Andrew's)"
+const char* title(JettySides j);     // "Front", "Front and back", "All round"
+// A timber-framed building's storeys (as near `storey` high as fit its walls); others: 1.
+int storeys(const BuildingSpec& s);
+// Whether its storeys jetty out (timber framed, a jetty, two storeys or more; not battlemented, a
+// playset or a solid block).
+bool jettied(const BuildingSpec& s);
 // Doors and gateways stand on the floor; the rest have a bottom of their own.
 inline bool fromFloor(OpeningKind k) { return k == OpeningKind::Door || k == OpeningKind::Gateway; }
 // A gatehouse (slice 124), at this one's scale and material: a 6 x 5 m block 4.5 m high, a gateway
@@ -74,6 +81,9 @@ BuildingTower tower(const BuildingSpec& s, TowerShape shape, double x, double y)
 // A castle's keep (slice 150): a square stone great tower, battlemented, machicolated, square
 // turrets at its corners, slits up its walls, a round-arched door at its foot.
 BuildingSpec keep(double scale);
+// A timber-framed house (slice 152): two storeys, the upper jettied out over the front, braced,
+// on a low plinth, under a steep gable roof; a door and windows on both storeys.
+BuildingSpec timberHouse(double scale);
 // (x, y) snapped: onto a corner of the footprint if near one, else onto a wall's middle line if
 // near one (a tower astride the wall), else where it is.
 std::array<double, 2> snapTower(const BuildingSpec& s, double size, double x, double y);

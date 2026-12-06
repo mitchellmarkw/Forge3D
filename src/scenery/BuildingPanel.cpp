@@ -108,7 +108,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     walls->addWidget(m_drawFields);
     m_material = new QComboBox;
     for (WallMaterial m : {WallMaterial::Brick, WallMaterial::Stone, WallMaterial::Logs, WallMaterial::Planks,
-                           WallMaterial::RoughStone, WallMaterial::Fieldstone})
+                           WallMaterial::RoughStone, WallMaterial::Fieldstone, WallMaterial::Timbered})
         m_material->addItem(tr(building::title(m)));
     m_material->setToolTip(tr("What the walls are built of. Choosing one sets its usual sizes (a standard brick is "
                               "194 x 92 x 57 mm)"));
@@ -146,7 +146,8 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     playForm->setContentsMargins(0, 0, 0, 0);
     m_playStorey = spin(1500, 20000, 0, 100, real, tr("Floor to floor. A floor needs the walls at least one and a half "
                                                        "storeys high"));
-    playForm->addRow(tr("Storey height:"), m_playStorey);
+    m_playStoreyLabel = new QLabel(tr("Storey height:"));
+    playForm->addRow(m_playStoreyLabel, m_playStorey);
     walls->addWidget(m_playFields);
     m_floor = new QCheckBox(tr("Floor"));
     m_floor->setToolTip(tr("A floor inside at the foot, part of the walls (out to the open back, on a playset)"));
@@ -183,6 +184,40 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     m_jointLabel = new QLabel(tr("Joint:"));
     unitForm->addRow(m_jointLabel, m_joint);
     layout->addWidget(m_unitsBox);
+
+    // A timber frame (slice 152).
+    m_timberBox = new QGroupBox(tr("Timber frame"));
+    auto* timber = new QVBoxLayout(m_timberBox);
+    m_timberPattern = new QComboBox;
+    for (TimberPattern t : {TimberPattern::Square, TimberPattern::Close, TimberPattern::Braced, TimberPattern::Crossed})
+        m_timberPattern->addItem(tr(building::title(t)));
+    m_timberPattern->setToolTip(tr("Square panels: posts and a middle rail. Close studding: upright studs close together. "
+                                   "Braced: a brace in each end panel. Crossed: a St Andrew's cross in each lower panel"));
+    timber->addWidget(labelled(tr("Pattern:"), m_timberPattern));
+    auto* timberForm = new QFormLayout;
+    timberForm->setContentsMargins(0, 0, 0, 0);
+    m_timberSpacing = spin(300, 6000, 0, 100, real, tr("How far apart the posts are (evened out along each wall)"));
+    timberForm->addRow(tr("Posts apart:"), m_timberSpacing);
+    m_jetty = spin(0, 1500, 0, 50, real, tr("How far each storey above the first stands out past the one below (0: none)"));
+    timberForm->addRow(tr("Jetty (each storey out):"), m_jetty);
+    timber->addLayout(timberForm);
+    m_jettySides = new QComboBox;
+    for (JettySides j : {JettySides::Front, JettySides::FrontAndBack, JettySides::AllRound})
+        m_jettySides->addItem(tr(building::title(j)));
+    m_jettySides->setToolTip(tr("Which outside walls' upper storeys jetty out"));
+    m_jettySidesRow = labelled(tr("Jettied on:"), m_jettySides);
+    timber->addWidget(m_jettySidesRow);
+    m_storeysNote = wrapped({});
+    timber->addWidget(m_storeysNote);
+    for (QComboBox* c : {m_timberPattern, m_jettySides})
+        connect(c, &QComboBox::currentIndexChanged, this, [this] {
+            if (m_loading)
+                return;
+            readFields();
+            showMaterial();
+            emit changed();
+        });
+    layout->addWidget(m_timberBox);
 
     // The roof.
     auto* roofBox = new QGroupBox(tr("Roof"));
@@ -447,12 +482,17 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     // Any field: the description again.
     for (QDoubleSpinBox* b : {m_width, m_depth, m_height, m_thickness, m_unitLength, m_unitHeight, m_joint, m_pitch,
                               m_overhang, m_smallest, m_wingDepth, m_wingWidth, m_parapet, m_merlon, m_crenel,
-                              m_playStorey})
+                              m_playStorey, m_timberSpacing, m_jetty})
         connect(b, &QDoubleSpinBox::valueChanged, this, [this] {
             if (m_loading)
                 return;
             readFields();
             emit changed();
+        });
+    for (QDoubleSpinBox* b : {m_jetty, m_playStorey, m_height})  // (the storeys and jetty note)
+        connect(b, &QDoubleSpinBox::valueChanged, this, [this] {
+            if (!m_loading)
+                showMaterial();
         });
     for (QCheckBox* c : {m_mortar, m_roofSeparate, m_playset, m_floor})
         connect(c, &QCheckBox::toggled, this, [this] {
@@ -827,6 +867,10 @@ void BuildingPanel::load()
     m_crenel->setValue(m_spec.crenelWidth);
     m_playset->setChecked(m_spec.playset);
     m_playStorey->setValue(m_spec.storey);
+    m_timberPattern->setCurrentIndex(int(m_spec.timberPattern));
+    m_timberSpacing->setValue(m_spec.timberSpacing);
+    m_jetty->setValue(m_spec.jetty);
+    m_jettySides->setCurrentIndex(int(m_spec.jettySides));
     m_floor->setChecked(m_spec.floor);
     m_floorMaterial->setCurrentIndex(int(m_spec.floorMaterial));
     m_loading = false;
@@ -880,6 +924,10 @@ void BuildingPanel::readFields()
     m_spec.crenelWidth = m_crenel->value();
     m_spec.playset = m_playset->isChecked();
     m_spec.storey = m_playStorey->value();
+    m_spec.timberPattern = TimberPattern(m_timberPattern->currentIndex());
+    m_spec.timberSpacing = m_timberSpacing->value();
+    m_spec.jetty = m_jetty->value();
+    m_spec.jettySides = JettySides(m_jettySides->currentIndex());
     m_spec.floor = m_floor->isChecked();
     m_spec.floorMaterial = FloorMaterial(m_floorMaterial->currentIndex());
     preferences().setValue(QStringLiteral("building/smallest"), m_spec.smallest);
@@ -896,14 +944,26 @@ void BuildingPanel::readFields()
 
 void BuildingPanel::showMaterial()
 {
-    m_playFields->setVisible(m_spec.playset);
+    const bool timbered = m_spec.material == WallMaterial::Timbered;
+    m_playFields->setVisible(m_spec.playset || timbered);  // (a timber frame's storeys, slice 152)
+    m_timberBox->setVisible(timbered);
+    m_jettySidesRow->setVisible(m_spec.jetty > 0);
+    if (timbered) {
+        const int n = building::storeys(m_spec);
+        QString note = n == 1 ? tr("One storey (the walls are under two storeys high).") : tr("%1 storeys.").arg(n);
+        if (m_spec.jetty > 0 && !building::jettied(m_spec))
+            note += QLatin1Char(' ') + (n < 2 ? tr("A jetty needs two storeys or more.")
+                                              : tr("No jetty with battlements or an open back."));
+        m_storeysNote->setText(note);
+    }
     showParapet();
     m_floorRow->setVisible(m_spec.floor);
     m_floor->setEnabled(!m_spec.solid);
     const WallMaterial m = m_spec.material;
     const bool field = m == WallMaterial::Fieldstone;
     const bool laid = m == WallMaterial::Brick || m == WallMaterial::Stone || m == WallMaterial::RoughStone || field;
-    m_unitsBox->setTitle(m == WallMaterial::Brick        ? tr("Bricks")
+    m_unitsBox->setTitle(m == WallMaterial::Timbered ? tr("Timbers")
+                         : m == WallMaterial::Brick        ? tr("Bricks")
                          : m == WallMaterial::Stone      ? tr("Stone blocks")
                          : m == WallMaterial::RoughStone ? tr("Rough-hewn stones")
                          : field                         ? tr("Fieldstones")
@@ -916,9 +976,11 @@ void BuildingPanel::showMaterial()
     m_unitHeightLabel->setText(m == WallMaterial::Brick   ? tr("Brick height:")
                                : m == WallMaterial::Stone || m == WallMaterial::RoughStone ? tr("Course height (average):")
                                : m == WallMaterial::Logs  ? tr("Log diameter:")
+                               : m == WallMaterial::Timbered ? tr("Timber width:")
                                                           : tr("Plank width (showing):"));
-    m_unitHeight->setToolTip(m == WallMaterial::Logs ? tr("The logs' thickness: the walls are this thick")
-                                                     : tr("How tall each course is"));
+    m_unitHeight->setToolTip(m == WallMaterial::Logs       ? tr("The logs' thickness: the walls are this thick")
+                             : m == WallMaterial::Timbered ? tr("How wide the posts, rails and braces are")
+                                                           : tr("How tall each course is"));
     m_unitHeightLabel->setVisible(!field);
     m_unitHeight->setVisible(!field);
     m_unitLengthLabel->setVisible(laid);

@@ -157,7 +157,9 @@ namespace forge::file {
 //  86  Curtain walls: a boundary's "outsideLeft", "towers", "tower" {shape, size, rise, top},
 //      "stairs", "buttresses", "buttressSpacing"
 //  87  A building's and a boundary's "gallery" ("none", "machicolations", "hoardings")
-inline constexpr int kFormatVersion = 87;
+//  88  A building's material "timbered", its "timber" {pattern (square, close, braced, crossed),
+//      spacing, jetty, jettySides (front, frontBack, allRound)} and "storey"
+inline constexpr int kFormatVersion = 88;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";
