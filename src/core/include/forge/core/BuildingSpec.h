@@ -31,7 +31,11 @@ enum class RoofCovering { Plain, Thatch };
 // splayed wide inside.
 // A gateway (slice 124): a big passage from the ground, no frame or door; maybe tunnelled
 // right through to the far wall, maybe with a portcullis.
-enum class OpeningKind { Door, Window, ArrowSlit, CrossSlit, Gateway };
+// Dormer (slice 153): a gabled dormer with a window, standing out of the roof's slope above an
+// eaves wall; its `bottom` is how far back from the wall's face it stands.
+enum class OpeningKind { Door, Window, ArrowSlit, CrossSlit, Gateway, Dormer };
+// A door's porch (slice 153): none; a hood on brackets; a gabled porch on two posts.
+enum class PorchKind { None, Hood, Gabled };
 // A gateway's portcullis: none; fixed raised (its spiked bottom showing) or lowered; or its
 // own piece, sliding in a slot up through the wall's top.
 enum class Portcullis { None, Raised, Lowered, Separate };
@@ -111,6 +115,7 @@ struct BuildingOpening {
     Hinge hinge = Hinge::FilamentPin;
     Chains chains = Chains::Holes;
     WindowFit fit = WindowFit::FrameAndBars;  // windows
+    PorchKind porch = PorchKind::None;        // doors (slice 153)
     bool operator==(const BuildingOpening&) const = default;
 };
 

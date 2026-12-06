@@ -64,6 +64,7 @@ const char* title(TowerFloors f);  // "Open to the top", "Drop-in floors on ledg
 const char* title(TowerStairs s);  // "Spiral stair", "Ladders through hatches", "Hatches only"
 const char* title(TimberPattern p);  // "Square panels", "Close studding", "Braced", "Crossed (St Andrew's)"
 const char* title(JettySides j);     // "Front", "Front and back", "All round"
+const char* title(PorchKind p);      // "None", "Hood on brackets", "Gabled porch on posts"
 // A timber-framed building's storeys (as near `storey` high as fit its walls); others: 1.
 int storeys(const BuildingSpec& s);
 // Whether its storeys jetty out (timber framed, a jetty, two storeys or more; not battlemented, a

@@ -181,6 +181,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 150 | Scenery's keeps, machicolations and hoardings (Scenery 0.39.0, file format 87) | Done (unreleased) |
 | 151 | Scenery's hoarding corners and roof posts; laid walls' openings no longer covered over (Scenery 0.40.0) | Done (unreleased) |
 | 152 | Scenery's timber-framed buildings and jettied storeys (Scenery 0.41.0, file format 88) | Done (unreleased) |
+| 153 | Scenery's dormers, porches and framed gables (Scenery 0.42.0, file format 89) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

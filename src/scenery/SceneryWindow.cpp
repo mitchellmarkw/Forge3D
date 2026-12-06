@@ -2074,7 +2074,7 @@ void SceneryWindow::onViewDragged(const QVector3D& origin, const QVector3D& dire
     BuildingOpening& o = spec.openings[std::size_t(m_build.dragging)];
     o.wall = spot->wall;  // onto another wall, if it's dragged round a corner
     o.along = spot->along - m_build.grabAlong;
-    if (!building::fromFloor(o.kind))
+    if (!building::fromFloor(o.kind) && o.kind != OpeningKind::Dormer)
         o.bottom = spot->up - m_build.grabUp;
     o = building::keptIn(spec, o);
     if (building::clashes(spec, o, std::size_t(m_build.dragging)))

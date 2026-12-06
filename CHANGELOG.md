@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.160.0 Beta — Slice 153: opens Scenery's dormers and porches (2026-12-06)
+
+- Forge3D opens Scenery 0.42's buildings with dormers, porches and framed gables.
+- File format 89 (an opening's kind "dormer"; a door's "porch").
+
 ## 0.159.0 Beta — Slice 152: opens Scenery's timber-framed buildings (2026-12-05)
 
 - Forge3D opens Scenery 0.41's timber-framed buildings (their framing pattern, posts' spacing, storeys and

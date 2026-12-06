@@ -1,5 +1,18 @@
 # Forge3D Scenery changelog
 
+## 0.42.0 Beta — Dormers, porches and framed gables (2026-12-06)
+
+- **Add Dormer**: click on a wall the roof slopes up from (a gable or hip roof). A gabled dormer stands out of the
+  roof's slope there, its own roof running back into the roof, a window (with glazing bars and a sill) in its
+  front. Its width and height are its window's; **Back from the wall** is how far back from the wall's face its
+  front stands (0: on the wall's line). On a timber-framed house it has corner posts and a head rail. If it
+  can't stand there (on a gable end, in thatch, too tall for the roof), it's left off and a note says why.
+- **Porch**, for a door: a lean-to **hood on brackets**, or a **gabled porch on posts** (its roof kept under
+  the eaves: no steeper than 35°, shallower if it must be).
+- **Framed gables**: a timber-framed house's gable ends are framed walls (posts, a collar, timbers along the
+  slopes), the roof running out over them as a thin verge.
+- Saved in file format 89 (Forge3D 0.160 or later opens it).
+
 ## 0.41.0 Beta — Timber framing and jettied storeys (2026-12-05)
 
 - **Timber framed**, a new wall material: smooth plaster with oak timbers standing proud of it. Each storey has a

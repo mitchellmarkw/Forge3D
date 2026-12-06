@@ -839,3 +839,84 @@ TEST_CASE("Timber framing: storeys, jetties, the roof and openings with them; sa
     CHECK(r.jettySides == JettySides::FrontAndBack);
     CHECK(r.storey == s.storey);
 }
+
+// Slice 153: framed gables, dormers, porches.
+TEST_CASE("Framed gables, dormers and porches", "[scenery][timber][dormer]")
+{
+    BuildingSpec s = building::timberHouse(56);
+    const double k = 1.0 / s.scale;
+    const auto boundsOf = [](const Mesh& m) { return meshkernel::bounds(meshkernel::fromTriangles(m.positions, m.indices)); };
+    const auto volumeOf = [](const Mesh& m) { return meshkernel::volume(meshkernel::fromTriangles(m.positions, m.indices)); };
+    const building::Made plain = building::make(s, false);
+    // The gable ends are framed walls: the walls go up into them.
+    CHECK(boundsOf(plain.walls).max[2] > s.height * k + 10);
+    CHECK(plain.notes.empty());
+
+    // A dormer on the back slope (set back), one on the jettied front (on its line).
+    BuildingSpec d = s;
+    BuildingOpening back = building::openingAt(d, OpeningKind::Dormer, {2, 3500, 4000});
+    CHECK(back.bottom == 300);
+    d.openings.push_back(back);
+    BuildingOpening front = back;
+    front.wall = 0;
+    front.along = 1500;
+    front.bottom = 0;
+    CHECK_FALSE(building::clashes(d, front));
+    d.openings.push_back(building::keptIn(d, front));
+    BuildingOpening near = back;
+    near.along += 300;
+    CHECK(building::clashes(d, near));  // (on another dormer)
+    const building::Made dm = building::make(d, false);
+    CHECK(dm.notes.empty());
+    const Bounds pr = boundsOf(plain.roof), dr = boundsOf(dm.roof);
+    CHECK(dr.max[2] == Catch::Approx(pr.max[2]).margin(0.01));  // under the ridge
+    CHECK(volumeOf(dm.roof) > volumeOf(plain.roof) + 50);
+    CHECK_FALSE(building::openingMarker(d, back).indices.empty());
+    // Not on a gable end; too tall for a shallow roof: noted, left off.
+    BuildingSpec bad = s;
+    bad.openings.push_back(building::keptIn(bad, building::openingAt(bad, OpeningKind::Dormer, {1, 2500, 4000})));
+    BuildingSpec flat = s;
+    flat.pitch = 15;
+    flat.openings.push_back(back);
+    for (const BuildingSpec& b : {bad, flat}) {
+        const building::Made m = building::make(b, false);
+        REQUIRE(m.notes.size() == 1);
+        CHECK(m.notes[0].find("dormer") != std::string::npos);
+        BuildingSpec without = b;
+        without.openings.pop_back();
+        CHECK(volumeOf(m.roof) == Catch::Approx(volumeOf(building::make(without, false).roof)).epsilon(1e-6));
+    }
+
+    // Porches over a brick cottage's doors: gabled on posts out front; a hood.
+    BuildingSpec c = building::defaults(WallMaterial::Brick);
+    c.scale = 56;
+    c.openings.clear();
+    BuildingOpening door = building::openingAt(c, OpeningKind::Door, {0, 3000, 1000});
+    const building::Made none = building::make(c, true);
+    c.openings.push_back(door);
+    c.openings[0].porch = PorchKind::Gabled;
+    const Bounds gb = boundsOf(building::make(c, true).walls);
+    CHECK(-gb.min[1] > c.depth / 2 * k + 1400 * k - 0.01);
+    CHECK(gb.max[2] <= c.height * k + 1e-3);  // (under the eaves)
+    c.openings[0].porch = PorchKind::Hood;
+    const Bounds hb = boundsOf(building::make(c, true).walls);
+    CHECK(-hb.min[1] > c.depth / 2 * k + 700 * k - 0.01);
+    CHECK(-hb.min[1] < -gb.min[1]);
+    (void)none;
+
+    // Saved.
+    Document doc;
+    CommandStack stack(doc);
+    d.openings[0].porch = PorchKind::None;
+    for (BuildingOpening& o : d.openings)
+        if (o.kind == OpeningKind::Door)
+            o.porch = PorchKind::Hood;
+    building::add(stack, doc, d, "House", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_dormer.f3d";
+    file::save(doc, path, "test");
+    const auto bodies = file::load(path);
+    std::filesystem::remove(path);
+    REQUIRE_FALSE(bodies.empty());
+    REQUIRE(bodies[0].building);
+    CHECK(bodies[0].building->openings == d.openings);
+}
