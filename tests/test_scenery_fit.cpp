@@ -666,3 +666,77 @@ TEST_CASE("Machicolations and hoardings stand out round battlements; a keep", "[
     CHECK(doors == 1);
     CHECK(!building::make(k, true).walls.indices.empty());
 }
+
+// Slice 151: hoardings' corners and roof posts; a keep's slits left open.
+TEST_CASE("Hoardings meet at their corners and their roof is carried; slits stay open", "[scenery][castle]")
+{
+    castle::Sizes z;
+    z.out = 10;
+    z.walk = 50;
+    z.parapet = 10;
+    z.spacing = 15;
+    z.smallest = 0.4;
+    const MeshSolid h = castle::hoardings(castle::ringEdges({{0, 0}, {60, 0}, {60, 60}, {0, 60}}), z);
+    std::vector<float> pos;
+    std::vector<std::uint32_t> idx;
+    meshkernel::triangles(h, pos, idx);
+    // The highest point over (x, y): straight down onto the triangles.
+    const auto topAt = [&](double x, double y) {
+        double best = -1e9;
+        for (std::size_t t = 0; t + 2 < idx.size(); t += 3) {
+            const float* a = &pos[3 * idx[t]];
+            const float* b = &pos[3 * idx[t + 1]];
+            const float* c = &pos[3 * idx[t + 2]];
+            const double d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+            if (std::abs(d) < 1e-12)
+                continue;
+            const double u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d;
+            const double v = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / d;
+            if (u < 0 || v < 0 || u + v > 1)
+                continue;
+            best = std::max(best, a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]));
+        }
+        return best;
+    };
+    // Hipped at its corners: 8 out from one side and 2 from the other, the roof's as low as 8
+    // out (the old crossing slabs stood there as high as 2 out, along the other side).
+    const double p = 10, over = 1.5, back = 5, top = z.walk + z.parapet + 1.2, rise = 0.55 * (p + over + back);
+    const auto roofAt = [&](double w) { return top + rise * (p + over - w) / (p + over + back); };
+    CHECK(topAt(-8, -2) == Catch::Approx(roofAt(8)).margin(0.05));
+    CHECK(topAt(30, -2) == Catch::Approx(roofAt(2)).margin(0.05));  // (mid-side: as before)
+    // Posts on the walk inside the parapet, up to the roof's high edge.
+    bool post = false;
+    for (std::size_t i = 0; i + 2 < pos.size(); i += 3)
+        if (pos[i] > 2 && pos[i] < 58 && pos[i + 1] > 2 && pos[i + 1] < 58 && pos[i + 2] < z.walk + 0.1)
+            post = true;
+    CHECK(post);
+
+    // A keep's slits, laid in stone between its square towers: open right through their mouths
+    // (the wall's face was triangulated wrongly over them).
+    const BuildingSpec k = building::keep(56);
+    const Mesh w = building::make(k, false).walls;
+    const double face = -k.depth / 2 / k.scale;
+    int open = 0, slits = 0;
+    for (const BuildingOpening& o : k.openings) {
+        if (o.wall != 0 || o.kind != OpeningKind::ArrowSlit)
+            continue;
+        ++slits;
+        const double zc = (o.bottom + o.height / 2) / k.scale, xc = 0;
+        // Any triangle crossing the slit's middle within the wall's outer half?
+        bool covered = false;
+        for (std::size_t t = 0; t + 2 < w.indices.size() && !covered; t += 3) {
+            const float* a = &w.positions[3 * w.indices[t]];
+            const float* b = &w.positions[3 * w.indices[t + 1]];
+            const float* c = &w.positions[3 * w.indices[t + 2]];
+            const double y0 = std::min({a[1], b[1], c[1]}), y1 = std::max({a[1], b[1], c[1]});
+            if (y1 < face - 1 || y0 > face + 4 || y1 - y0 > 1e-3)
+                continue;  // only faces across the slit's mouth, upright facing out
+            const auto side = [&](const float* p, const float* q) { return (q[0] - p[0]) * (zc - p[2]) - (q[2] - p[2]) * (xc - p[0]); };
+            const double s0 = side(a, b), s1 = side(b, c), s2 = side(c, a);
+            covered = (s0 > 0 && s1 > 0 && s2 > 0) || (s0 < 0 && s1 < 0 && s2 < 0);
+        }
+        open += !covered;
+    }
+    CHECK(slits == 2);
+    CHECK(open == slits);
+}

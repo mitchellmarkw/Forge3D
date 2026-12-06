@@ -2217,6 +2217,21 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Hoarding corners; faceted laid shells (slice 151, Forge3D 0.158.0, Scenery 0.40.0)
+
+- `CastleTrim.cpp`: `ringSwept(edges, profile)` sweeps a (w out, z up) profile right round a closed ring, each
+  corner's point out along the mitre `(outPrev + out) / (1 + outPrev·out)` so every side stays w from its own
+  face; a torus-like closed tube. Closed rings (buildings, towers) build the machicolation ledge and the
+  hoarding's floor, front, roof and roof plate this way; open runs (a curtain wall between towers) keep per-edge
+  boxes, plus end walls. Posts (one per beam spot, from the walk to the roof's underside at `-back`) carry the
+  lean-to roof's high edge.
+- `meshkernel::faceted(solid, length)`: `RefineToLength`, then every triangle its own `faceID`. Manifold
+  retriangulates each input face as one polygon after a boolean; a laid wall's recessed shell face became one
+  polygon with thousands of brick-shaped holes and, with square towers at the corners, its triangulation failed
+  and overlapped (covering slits). `Building.cpp` facets the recessed shells (and laid towers' cores) under
+  Brick and Stone courses, at `max(25, 12 · unit length)` mm.
+- Test: "Hoardings meet at their corners and their roof is carried; slits stay open" (test_scenery_fit.cpp).
+
 ## Keeps, machicolations, hoardings (slice 150, Forge3D 0.157.0, Scenery 0.39.0, file format 87)
 
 - `castle::` (CastleTrim.h): `Edge` (a, b, out), `ringEdges` (anticlockwise: out to the right), `Sizes`.

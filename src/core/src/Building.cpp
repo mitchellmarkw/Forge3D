@@ -2016,7 +2016,7 @@ Made make(const BuildingSpec& s, bool quick)
             break;
         }
         for (auto& p : shells(l.recess))
-            parts.push_back(std::move(p));
+            parts.push_back(meshkernel::faceted(p, std::max(25.0, 12 * ul)));
         layCourses(wallList, s.material == WallMaterial::Stone, ul, uh, l.jw, s.seed);
         if (s.shape == BuildingShape::Drawn && !units.empty()) {
             // Corners at any angle: the bricks run on past them, cut back to the walls.
@@ -2193,7 +2193,7 @@ Made make(const BuildingSpec& s, bool quick)
         const std::uint32_t seed = s.seed * 131u + std::uint32_t(ti) * 7907u;
         const bool laidUp = l.pattern && (m.material == WallMaterial::Brick || m.material == WallMaterial::Stone);
         const bool skinned = l.pattern && (m.material == WallMaterial::RoughStone || m.material == WallMaterial::Fieldstone);
-        parts.push_back(towerCore(g, laidUp || skinned ? l.recess : 0.0));
+        parts.push_back(laidUp ? meshkernel::faceted(towerCore(g, l.recess), std::max(25.0, 12 * mul)) : towerCore(g, skinned ? l.recess : 0.0));
         if (laidUp) {
             if (g.round)
                 roundCourses(g, m.material == WallMaterial::Stone, mul, muh, l.jw, seed);

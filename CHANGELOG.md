@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.158.0 Beta — Slice 151: (Scenery's hoarding and arrow-slit fixes) (2026-12-05)
+
+- Laid brick and stone walls (and towers) with openings cut in them no longer come out with parts of their face
+  wrongly covering an opening: the face behind the bricks is cut into small faces first, so the mesh engine
+  never has to triangulate one huge face full of holes (which could fail, laying triangles over a slit).
+- No change to the file format.
+
 ## 0.157.0 Beta — Slice 150: opens Scenery's keeps, machicolations and hoardings (2026-12-04)
 
 - Forge3D opens Scenery 0.39's buildings and walls with machicolations or hoardings.
