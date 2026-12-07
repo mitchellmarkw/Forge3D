@@ -70,6 +70,8 @@ int storeys(const BuildingSpec& s);
 // Whether its storeys jetty out (timber framed, a jetty, two storeys or more; not battlemented, a
 // playset or a solid block).
 bool jettied(const BuildingSpec& s);
+// Whether it's a ruin (broken down, bricks missing or shell holes; slice 156).
+bool ruined(const BuildingSpec& s);
 // Doors and gateways stand on the floor; the rest have a bottom of their own.
 inline bool fromFloor(OpeningKind k) { return k == OpeningKind::Door || k == OpeningKind::Gateway; }
 // A gatehouse (slice 124), at this one's scale and material: a 6 x 5 m block 4.5 m high, a gateway

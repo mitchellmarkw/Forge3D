@@ -1,5 +1,18 @@
 # Forge3D Scenery changelog
 
+## 0.45.0 Beta — Ruins (2026-12-06)
+
+- **Ruin**, in the building designer (tick it to start at 50% broken down, 10% missing, 2 shell holes):
+  - **Broken down**: the walls' tops (towers' too) broken down by up to this much of their height, jagged
+    course by course, deeper in some places than others. A broken-down ruin has no roof.
+  - **Bricks missing**: this share of the bricks or stones gone (more of them higher up), a pocket left where
+    each was (laid brick or stone walls).
+  - **Shell holes**: rough holes blasted into the walls, some partway in, some right through.
+  - **Rubble at the foot of the walls**: low heaps of fallen blocks against the walls, outside and in, and one
+    under each shell hole.
+- Every ruin comes out the same each time; anything left hanging after the damage is dropped.
+- Saved in file format 92 (Forge3D 0.163 or later opens it).
+
 ## 0.44.0 Beta — Lean-to, sawtooth and dome roofs (2026-12-06)
 
 - Three new **roof** shapes:

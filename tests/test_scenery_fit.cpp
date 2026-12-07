@@ -1070,3 +1070,76 @@ TEST_CASE("Lean-to, sawtooth and dome roofs", "[scenery][roof]")
     REQUIRE(bodies[0].building);
     CHECK(bodies[0].building->roof == RoofKind::Sawtooth);
 }
+
+// Slice 156: ruins.
+TEST_CASE("Ruins: broken tops, missing bricks, shell holes, rubble", "[scenery][ruin]")
+{
+    BuildingSpec b = building::defaults(WallMaterial::Brick);
+    b.scale = 56;
+    b.width = 6000;
+    b.depth = 4000;
+    b.height = 3000;
+    b.rubble = false;
+    const double k = 1.0 / b.scale;
+    const auto wallsOf = [](const BuildingSpec& s) {
+        const building::Made m = building::make(s, false);
+        return std::pair{meshkernel::fromTriangles(m.walls.positions, m.walls.indices), m};
+    };
+    const auto [whole, wm] = wallsOf(b);
+    CHECK_FALSE(building::ruined(b));
+    // Broken down: lower in places (never under its foot's courses), less of it; no roof.
+    BuildingSpec r = b;
+    r.ruin = 70;
+    CHECK(building::ruined(r));
+    const auto [broken, bm] = wallsOf(r);
+    CHECK(bm.roof.indices.empty());
+    CHECK(meshkernel::volume(broken) < 0.95 * meshkernel::volume(whole));
+    CHECK(meshkernel::bounds(broken).max[2] <= meshkernel::bounds(whole).max[2] + 1e-3);
+    CHECK(meshkernel::bounds(broken).min[2] > -1e-3);
+    // Every piece of it stands on the ground.
+    for (const MeshSolid& p : meshkernel::pieces(broken))
+        CHECK(meshkernel::bounds(p).min[2] < 0.05);
+    // Bricks missing: less wall, the same height.
+    BuildingSpec m = b;
+    m.missing = 40;
+    const auto [holey, hm] = wallsOf(m);
+    CHECK(meshkernel::volume(holey) < meshkernel::volume(whole) - 1);
+    CHECK(meshkernel::bounds(holey).max[2] == Catch::Approx(meshkernel::bounds(whole).max[2]).margin(1e-3));
+    CHECK_FALSE(hm.roof.indices.empty());  // (not broken down: its roof's still on)
+    // Shell holes: less wall again.
+    BuildingSpec sh = b;
+    sh.shellHoles = 4;
+    CHECK(meshkernel::volume(wallsOf(sh).first) < meshkernel::volume(whole) - 10);
+    // Rubble: heaps on the ground round it (out past the walls).
+    BuildingSpec rb = r;
+    rb.rubble = true;
+    const auto [rubbled, rm] = wallsOf(rb);
+    CHECK(meshkernel::volume(rubbled) > meshkernel::volume(broken));
+    const Bounds a = meshkernel::bounds(rubbled), w = meshkernel::bounds(broken);
+    CHECK((a.min[0] < w.min[0] - 0.5 || a.min[1] < w.min[1] - 0.5 || a.max[0] > w.max[0] + 0.5 || a.max[1] > w.max[1] + 0.5));
+    CHECK(a.min[2] > -1e-3);
+    // The same ruin each time (from its seed).
+    CHECK(meshkernel::volume(wallsOf(r).first) == Catch::Approx(meshkernel::volume(broken)));
+    BuildingSpec bad = r;
+    bad.shellHoles = 40;
+    CHECK_THROWS(building::check(bad));
+
+    // Saved.
+    Document doc;
+    CommandStack stack(doc);
+    BuildingSpec saved = r;
+    saved.missing = 15;
+    saved.shellHoles = 3;
+    building::add(stack, doc, saved, "Ruin", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_ruin.f3d";
+    file::save(doc, path, "test");
+    const auto bodies = file::load(path);
+    std::filesystem::remove(path);
+    REQUIRE_FALSE(bodies.empty());
+    REQUIRE(bodies[0].building);
+    CHECK(bodies[0].building->ruin == 70);
+    CHECK(bodies[0].building->missing == 15);
+    CHECK(bodies[0].building->shellHoles == 3);
+    CHECK_FALSE(bodies[0].building->rubble);
+    (void)k;
+}

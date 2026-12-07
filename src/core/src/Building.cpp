@@ -11,6 +11,8 @@
 #include "forge/core/RoofCover.h"
 #include "forge/core/Thatch.h"
 
+#include "LatheMesh.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -1490,6 +1492,11 @@ int storeys(const BuildingSpec& s)
     return std::clamp(int(std::lround(s.height / s.storey)), 1, 20);
 }
 
+bool ruined(const BuildingSpec& s)
+{
+    return s.ruin > 0 || s.missing > 0 || s.shellHoles > 0;
+}
+
 bool jettied(const BuildingSpec& s)
 {
     return s.material == WallMaterial::Timbered && s.jetty > 0 && storeys(s) > 1 && !s.battlements && !s.playset && !s.solid;
@@ -1567,6 +1574,10 @@ void check(const BuildingSpec& s)
         throw std::invalid_argument("The roof's pitch must be from 5 to 75 degrees.");
     if (!(s.overhang >= 0 && s.overhang <= 3000))
         throw std::invalid_argument("The roof's overhang must be from 0 to 3 m.");
+    if (!(s.ruin >= 0 && s.ruin <= 100) || !(s.missing >= 0 && s.missing <= 100))
+        throw std::invalid_argument("A ruin's broken-down and missing amounts must be from 0 to 100%.");
+    if (s.shellHoles < 0 || s.shellHoles > 30)
+        throw std::invalid_argument("A ruin can have from 0 to 30 shell holes.");
     if (s.material == WallMaterial::Timbered) {
         if (!(s.timberSpacing >= 300 && s.timberSpacing <= 6000))
             throw std::invalid_argument("The posts must be from 0.3 to 6 m apart.");
@@ -2143,6 +2154,18 @@ Made make(const BuildingSpec& s, bool quick)
         return faces;
     };
     // Bricks or blocks laid course by course along walls, bonded at outside corners.
+    // A ruin's missing bricks or stones (slice 156): left out, a pocket cut where each was; more
+    // of them higher up.
+    std::vector<MeshSolid> pockets;
+    std::uint32_t laidCount = 0;
+    const auto missingHere = [&](double z, double tallest) {
+        if (s.missing <= 0)
+            return false;
+        std::uint32_t h = (laidCount++ + 0x9E3779B9u) ^ (s.seed * 0x85EBCA6Bu);
+        h ^= h >> 16, h *= 0x7FEB352Du, h ^= h >> 15, h *= 0x846CA68Bu, h ^= h >> 16;
+        const double chance = 0.35 * s.missing / 100.0 * (0.25 + 0.75 * std::clamp(z / std::max(tallest, 1e-6), 0.0, 1.0));
+        return (h & 0xFFFFFF) / double(0x1000000) < chance;
+    };
     const auto layCourses = [&](const std::vector<Wall>& walls, bool vary, double ul, double uh, double jw,
                                 std::uint32_t seed) {
         std::mt19937 rng(seed);
@@ -2169,8 +2192,12 @@ Made make(const BuildingSpec& s, bool quick)
                 while (a < a1) {
                     const double len = vary ? ul * lengths(rng) : ul;
                     const double b0 = std::max(a, a0), b1 = std::min(a + len, a1);
-                    if (b1 - b0 >= sm)
-                        units.push_back(wallBox(f, b0, b1, z0, z1, -T, 0));
+                    if (b1 - b0 >= sm) {
+                        if (missingHere(z0, tallest))
+                            pockets.push_back(wallBox(f, b0 + 0.01, b1 - 0.01, z0 + 0.01, z1 - 0.01, -0.4 * T, 1.0));
+                        else
+                            units.push_back(wallBox(f, b0, b1, z0, z1, -T, 0));
+                    }
                     a += len + jw;
                 }
             }
@@ -2194,8 +2221,12 @@ Made make(const BuildingSpec& s, bool quick)
                 if (half * 2 >= sm) {
                     const double mid = a + step / 2;
                     const V3 r{std::cos(mid), std::sin(mid), 0}, tg{-std::sin(mid), std::cos(mid), 0};
-                    units.push_back(prism({{g.R - T, -half}, {g.R, -half}, {g.R, half}, {g.R - T, half}},
-                                          {g.cx, g.cy, z0}, {0, 0, z1 - z0}, r, tg));
+                    if (missingHere(z0, g.topZ))
+                        pockets.push_back(prism({{g.R - 0.4 * T, -half}, {g.R + 1, -half}, {g.R + 1, half}, {g.R - 0.4 * T, half}},
+                                                {g.cx, g.cy, z0 + 0.01}, {0, 0, z1 - z0 - 0.02}, r, tg));
+                    else
+                        units.push_back(prism({{g.R - T, -half}, {g.R, -half}, {g.R, half}, {g.R - T, half}},
+                                              {g.cx, g.cy, z0}, {0, 0, z1 - z0}, r, tg));
                 }
                 a += step;
             }
@@ -3217,6 +3248,38 @@ Made make(const BuildingSpec& s, bool quick)
                                           add(start, mul(out, pd + ov)), mul(out, -(pd + ov + 0.1)), along, {0, 0, 1}));
         }
     }
+    // A ruin's shell holes (slice 156): a rough ball blasted into a wall, some right through;
+    // its missing bricks' pockets.
+    struct Blast {
+        V3 at;
+        double r;
+    };
+    std::vector<Blast> blasts;
+    if (s.shellHoles > 0 && !wallList.empty()) {
+        std::mt19937 rng(s.seed * 2654435761u + 17u);
+        std::uniform_real_distribution<double> u01(0.0, 1.0);
+        for (int i = 0; i < s.shellHoles; ++i) {
+            const Wall& wl = wallList[std::size_t(rng() % wallList.size())];
+            const Face& f = wl.f;
+            const double r = std::max(350.0 * k + 450.0 * k * u01(rng), 3 * sm);
+            const bool through = u01(rng) < 0.5 && r > 0.7 * T;
+            const double a = std::clamp(f.length * u01(rng), r, std::max(r, f.length - r));
+            const double z = std::clamp(roofLevel * (0.2 + 0.65 * u01(rng)), r, std::max(r, roofLevel - 0.5 * r));
+            const double depth = through ? -T / 2 : 0.45 * r;  // (its middle: in the wall, or out of its face)
+            const V3 at{f.start[0] + f.along[0] * a + f.out[0] * depth, f.start[1] + f.along[1] * a + f.out[1] * depth, z};
+            const std::uint32_t seed = std::uint32_t(rng());
+            const Mesh ball = lathe::turned(14, 28, [&](int ring, double ang) -> std::array<double, 2> {
+                const double lat = -0.5 * kPi + kPi * ring / 13.0;
+                const double rough = 0.75 + 0.5 * lathe::hash01(std::uint32_t(ring * 131 + int(ang * 40)), seed);
+                const double rr = r * (through ? 1.0 : 1.0) * rough;
+                return {std::max(1e-3, rr * std::cos(lat)), at[2] + rr * 0.85 * std::sin(lat)};
+            }, at[0], at[1], false);
+            holes.push_back(meshkernel::fromTriangles(ball.positions, ball.indices));
+            blasts.push_back({at, r});
+        }
+    }
+    if (!pockets.empty())
+        holes.push_back(meshkernel::together(pockets));
     if (!holes.empty())
         walls = meshkernel::subtracted(walls, {meshkernel::merged(holes)});
     if (!fittings.empty()) {
@@ -3575,9 +3638,100 @@ Made make(const BuildingSpec& s, bool quick)
     if (!pins.empty())
         made.pieces.push_back({"pin", meshOf(meshkernel::merged(pins))});
 
+    // A ruin (slice 156): its walls' tops broken down, jagged course by course (deeper in some
+    // places than others); fallen blocks heaped at their foot; no roof.
+    if (s.ruin > 0 && !quick) {
+        const Bounds wb = meshkernel::bounds(walls);
+        const double ztop = wb.max[2];
+        const double ulr = ul > 0 ? ul : 400.0 * k, course = (uh > 0 ? uh : 200.0 * k) + std::max(0.0, layingOf(s, nullptr).jw);
+        const double big = std::max(0.22 * std::max(wb.max[0] - wb.min[0], wb.max[1] - wb.min[1]), 4 * ulr), small = 3 * ulr;
+        const auto lattice = [&](int i, int j, std::uint32_t salt) { return lathe::hash01(std::uint32_t(i * 73856093) ^ std::uint32_t(j * 19349663) ^ salt, s.seed); };
+        const auto noise = [&](double x, double y, double cell, std::uint32_t salt) {
+            const double fx = x / cell, fy = y / cell;
+            const int i = int(std::floor(fx)), j = int(std::floor(fy));
+            const double tx = fx - i, ty = fy - j, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+            const double a = lattice(i, j, salt), b = lattice(i + 1, j, salt), c = lattice(i, j + 1, salt), d = lattice(i + 1, j + 1, salt);
+            return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
+        };
+        const double drop = 0.85 * s.ruin / 100.0, floorZ = std::max(2 * course, 0.12 * ztop);
+        const auto keep = [&](double x, double y) {
+            // (stepped by the bricks: along by half a brick, up by a course)
+            const double q = ulr / 2, xq = (std::floor(x / q) + 0.5) * q, yq = (std::floor(y / q) + 0.5) * q;
+            const double n = std::clamp(1.7 * (0.7 * noise(xq, yq, big, 11u) + 0.3 * noise(xq, yq, small, 23u)) - 0.35, 0.0, 1.0);
+            const double h = std::max(floorZ, ztop * (1 - drop * n));
+            return std::floor(h / course) * course + 0.01;
+        };
+        const double cell = std::clamp(std::min(course, ulr / 2) / 2, 0.3, 1.0), m = 2.0;
+        const int nx = std::clamp(int((wb.max[0] - wb.min[0] + 2 * m) / cell), 8, 900);
+        const int ny = std::clamp(int((wb.max[1] - wb.min[1] + 2 * m) / cell), 8, 900);
+        const Mesh kept = lathe::heightField(wb.min[0] - m, wb.min[1] - m, wb.max[0] + m, wb.max[1] + m, nx, ny, wb.min[2] - 1.0, keep);
+        walls = meshkernel::intersected({walls, meshkernel::fromTriangles(kept.positions, kept.indices)});
+        if (s.roof != RoofKind::None)
+            made.notes.push_back("A ruin has no roof: it's fallen in.");
+    }
+    if (ruined(s) && s.rubble && !quick && !wallList.empty()) {
+        // Heaps of fallen blocks: low mounds against the walls (outside and in), bricks or stones
+        // tumbled on them; one under each shell hole.
+        std::mt19937 rng(s.seed * 40503u + 91u);
+        std::uniform_real_distribution<double> u01(0.0, 1.0);
+        const double bl = ul > 0 ? ul : 400.0 * k, bh = uh > 0 ? uh : 200.0 * k;
+        struct Heap {
+            P2 at;
+        };
+        std::vector<Heap> heaps;
+        const int many = int(std::lround(s.ruin / 100.0 * 1.5 * wallList.size() + s.missing / 100.0 * wallList.size()));
+        for (int i = 0; i < many; ++i) {
+            const Wall& wl = wallList[std::size_t(rng() % wallList.size())];
+            const double a = wl.f.length * (0.1 + 0.8 * u01(rng)), side = u01(rng) < 0.6 ? 1.0 : -1.0;
+            const double out = side > 0 ? 0.0 : -T;
+            heaps.push_back({{wl.f.start[0] + wl.f.along[0] * a + wl.f.out[0] * out, wl.f.start[1] + wl.f.along[1] * a + wl.f.out[1] * out}});
+            heaps.back().at[0] += wl.f.out[0] * side * 0.1, heaps.back().at[1] += wl.f.out[1] * side * 0.1;
+        }
+        for (const Blast& b : blasts)
+            heaps.push_back({{b.at[0], b.at[1]}});
+        std::vector<MeshSolid> rubble;
+        for (const Heap& h : heaps) {
+            // A low, lumpy mound, and blocks tumbled all over it.
+            const double R = std::max((450.0 + 500.0 * u01(rng)) * k, 4 * bl), H = R * (0.18 + 0.12 * u01(rng));
+            const std::uint32_t lump = std::uint32_t(rng());
+            const Mesh mound = lathe::turned(8, 24, [&](int ring, double ang) -> std::array<double, 2> {
+                const double a = 0.5 * kPi * ring / 7.0, w = 0.7 + 0.5 * lathe::hash01(std::uint32_t(ring * 977 + int(ang * 3.82)), lump);
+                return {std::max(1e-3, R * w * std::cos(a)), H * w * std::sin(a)};
+            }, h.at[0], h.at[1], false);
+            rubble.push_back(meshkernel::fromTriangles(mound.positions, mound.indices));
+            const int blocks = std::clamp(int(1.1 * R * R / (bl * bl)), 8, 60);
+            for (int q = 0; q < blocks; ++q) {
+                const double ang = 2 * kPi * u01(rng), rr = 0.75 * R * std::sqrt(u01(rng));
+                const double x = h.at[0] + rr * std::cos(ang), y = h.at[1] + rr * std::sin(ang);
+                const double z = H * std::sqrt(std::max(0.0, 1 - (rr / R) * (rr / R)));
+                const double sx = bl * (0.6 + 0.5 * u01(rng)), sy = std::max(bh, 0.5 * bl) * (0.7 + 0.4 * u01(rng)), sz = bh;
+                const MeshSolid b = box({-sx / 2, -sy / 2, -sz / 2}, {sx / 2, sy / 2, sz / 2});
+                const Transform t = Transform::translation({x, y, z}) *
+                                    Transform::rotationXYZ(50 * (u01(rng) - 0.5), 50 * (u01(rng) - 0.5), 360 * u01(rng));
+                rubble.push_back(meshkernel::transformed(b, t));
+            }
+        }
+        if (!rubble.empty()) {
+            // (nothing under the ground)
+            const Bounds wb = meshkernel::bounds(walls);
+            const MeshSolid above = box({wb.min[0] - 50, wb.min[1] - 50, 0.0}, {wb.max[0] + 50, wb.max[1] + 50, wb.max[2] + 50});
+            walls = meshkernel::merged({walls, meshkernel::intersected({meshkernel::merged(rubble), above})});
+        }
+    }
+    if (ruined(s) && !quick) {
+        // Nothing left hanging: drop any piece no longer standing on the ground.
+        std::vector<MeshSolid> standing;
+        const auto parts = meshkernel::pieces(walls);
+        for (const MeshSolid& p : parts)
+            if (meshkernel::bounds(p).min[2] < 0.05)
+                standing.push_back(p);
+        if (!standing.empty() && standing.size() < parts.size())
+            walls = meshkernel::together(standing);
+    }
+
     // The roof, on the walls' top (inside the parapet, with battlements).
     std::vector<MeshSolid> roofParts;
-    if (s.roof != RoofKind::None) {
+    if (s.roof != RoofKind::None && !(s.ruin > 0)) {
         const double o = s.battlements ? -T : s.overhang * k, e = std::max(150.0 * k, 2 * sm);
         if (s.battlements)
             top = roofLevel;
@@ -3861,7 +4015,7 @@ Made make(const BuildingSpec& s, bool quick)
         roofParts[0] = meshkernel::subtracted(roofParts[0], {meshkernel::merged(cuts)});
     }
     for (const TowerGeo& g : towerGeo) {
-        if (g.t->top != TowerTop::Roof)
+        if (g.t->top != TowerTop::Roof || s.ruin > 0)  // (a ruin's towers have lost theirs)
             continue;
         const double over = std::max(0.12 * g.R, sm), rise = g.round ? 1.8 * g.R : 1.4 * g.R;
         const auto base = ringOf(0, 0, g.R + over, g.round);

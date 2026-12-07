@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.163.0 Beta — Slice 156: opens Scenery's ruins (2026-12-06)
+
+- Forge3D opens Scenery 0.45's ruined buildings.
+- File format 92 (a building's "ruin").
+
 ## 0.162.0 Beta — Slice 155: opens Scenery's lean-to, sawtooth and dome roofs (2026-12-06)
 
 - Forge3D opens Scenery 0.44's lean-to, sawtooth and dome roofs.
