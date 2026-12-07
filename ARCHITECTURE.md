@@ -2217,6 +2217,21 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Ruins (slice 156, Forge3D 0.163.0, Scenery 0.45.0, file format 92)
+
+- `BuildingSpec::ruin` (% broken down), `missing` (%), `shellHoles`, `rubble`; `building::ruined(s)`.
+- Missing bricks: `layCourses` and `roundCourses` ask `missingHere(z, tallest)` (a hash of a running count and
+  the seed; chance 0.35·missing·(0.25 + 0.75·z/top)) and leave the unit out, a pocket (0.4·T deep) going into
+  `holes`.
+- Shell holes: rough turned balls (radius 350–800 mm, rough by hash) centred out of a wall's face or (half)
+  in its middle (right through), added to `holes`; remembered as `blasts` for rubble.
+- Broken tops: after the fittings and towers, the walls are intersected with a height field over their bounds:
+  value noise (a big and a small cell), quantized along by half a unit and up by a course, the drop up to
+  0.85·ruin of the top, never under 0.12 of it. No roof, no tower cones (a note).
+- Rubble: low lumpy turned mounds against random walls (outside and in) and under each blast, unit-sized boxes
+  tumbled on them (`Transform`); clipped to z ≥ 0. Then any piece of the walls not on the ground is dropped.
+- Test: "Ruins: broken tops, missing bricks, shell holes, rubble".
+
 ## Lean-to, sawtooth and dome roofs (slice 155, Forge3D 0.162.0, Scenery 0.44.0, file format 91)
 
 - `RoofKind` gains `LeanTo`, `Sawtooth`, `Dome` (saved by name). In `make`'s wing loop: a lean-to is one

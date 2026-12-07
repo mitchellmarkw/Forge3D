@@ -452,6 +452,8 @@ json bodyToJson(const Body& b)
             j["building"]["playset"] = true;
             j["building"]["storey"] = s.storey;
         }
+        if (building::ruined(s))  // slice 156
+            j["building"]["ruin"] = json{{"broken", s.ruin}, {"missing", s.missing}, {"shellHoles", s.shellHoles}, {"rubble", s.rubble}};
         if (s.material == WallMaterial::Timbered) {  // slice 152
             static const char* patterns[] = {"square", "close", "braced", "crossed"};
             static const char* sides[] = {"front", "frontBack", "allRound"};
@@ -1078,6 +1080,12 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     s.openings.push_back(openingFromJson(oj));
             s.battlements = bj->value("battlements", s.battlements);
             s.gallery = galleryOf(bj->value("gallery", std::string("none")));
+            if (const auto rj = bj->find("ruin"); rj != bj->end() && rj->is_object()) {  // slice 156
+                s.ruin = rj->value("broken", 0.0);
+                s.missing = rj->value("missing", 0.0);
+                s.shellHoles = rj->value("shellHoles", 0);
+                s.rubble = rj->value("rubble", true);
+            }
             if (const auto tj = bj->find("timber"); tj != bj->end() && tj->is_object()) {  // slice 152
                 const std::string pat = tj->value("pattern", std::string("braced"));
                 s.timberPattern = pat == "square" ? TimberPattern::Square : pat == "close" ? TimberPattern::Close

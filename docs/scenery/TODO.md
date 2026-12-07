@@ -18,7 +18,7 @@ section; move an item to the roadmap when it's picked up.
    machicolations and hoardings (S39; fixes S40).
 7. Half-timbered houses: timber framing, jettied storeys (S41); dormers, porches, framed gables (S42). Done.
 8. Roofs: tiles, slates, corrugated metal (S43); sawtooth, lean-to and dome roofs (S44). Done.
-9. Ruins: broken wall tops, missing bricks, battle damage.
+9. Ruins: broken wall tops, missing bricks, battle damage (S45). Done.
 10. Trees: oak, pine, bamboo, cactus, crystal and coral alien trees; trunk and foliage as two shapes.
 11. Forge3D: Brick Figure's pieces placed on the plate; drag the head's cut disc in the view.
 

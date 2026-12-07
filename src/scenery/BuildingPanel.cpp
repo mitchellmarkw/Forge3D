@@ -219,6 +219,44 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
         });
     layout->addWidget(m_timberBox);
 
+    // A ruin (slice 156).
+    m_ruinBox = new QGroupBox(tr("Ruin"));
+    m_ruinBox->setCheckable(true);
+    m_ruinBox->setChecked(false);
+    m_ruinBox->setToolTip(tr("Make it a ruin: its walls broken down, bricks or stones missing, shell holes, rubble at its foot"));
+    auto* ruinForm = new QFormLayout(m_ruinBox);
+    m_ruin = spin(0, 100, 0, 5, tr(" %"), tr("How far the walls' tops are broken down, at the most (jagged, deeper in some places "
+                                            "than others); a broken-down ruin has no roof"));
+    ruinForm->addRow(tr("Broken down:"), m_ruin);
+    m_missing = spin(0, 100, 0, 5, tr(" %"), tr("How many bricks or stones are missing (more of them higher up): laid brick or "
+                                               "stone walls"));
+    ruinForm->addRow(tr("Bricks missing:"), m_missing);
+    m_shellHoles = spin(0, 30, 0, 1, QString(), tr("Holes blasted in the walls: some partway in, some right through"));
+    ruinForm->addRow(tr("Shell holes:"), m_shellHoles);
+    m_rubble = new QCheckBox(tr("Rubble at the foot of the walls"));
+    m_rubble->setToolTip(tr("Low heaps of fallen bricks or stones against the walls, outside and in"));
+    ruinForm->addRow(m_rubble);
+    layout->addWidget(m_ruinBox);
+    connect(m_ruinBox, &QGroupBox::toggled, this, [this](bool on) {
+        if (m_loading)
+            return;
+        if (on && m_ruin->value() <= 0 && m_missing->value() <= 0 && m_shellHoles->value() <= 0) {
+            const QSignalBlocker a(m_ruin), b(m_missing), c(m_shellHoles);
+            m_ruin->setValue(50);
+            m_missing->setValue(10);
+            m_shellHoles->setValue(2);
+        }
+        readFields();
+        showMaterial();
+        emit changed();
+    });
+    connect(m_rubble, &QCheckBox::toggled, this, [this] {
+        if (m_loading)
+            return;
+        readFields();
+        emit changed();
+    });
+
     // The roof.
     auto* roofBox = new QGroupBox(tr("Roof"));
     auto* roofLayout = new QVBoxLayout(roofBox);
@@ -501,7 +539,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     // Any field: the description again.
     for (QDoubleSpinBox* b : {m_width, m_depth, m_height, m_thickness, m_unitLength, m_unitHeight, m_joint, m_pitch,
                               m_overhang, m_smallest, m_wingDepth, m_wingWidth, m_parapet, m_merlon, m_crenel,
-                              m_playStorey, m_timberSpacing, m_jetty})
+                              m_playStorey, m_timberSpacing, m_jetty, m_ruin, m_missing, m_shellHoles})
         connect(b, &QDoubleSpinBox::valueChanged, this, [this] {
             if (m_loading)
                 return;
@@ -908,6 +946,11 @@ void BuildingPanel::load()
     m_timberSpacing->setValue(m_spec.timberSpacing);
     m_jetty->setValue(m_spec.jetty);
     m_jettySides->setCurrentIndex(int(m_spec.jettySides));
+    m_ruinBox->setChecked(building::ruined(m_spec));
+    m_ruin->setValue(m_spec.ruin);
+    m_missing->setValue(m_spec.missing);
+    m_shellHoles->setValue(m_spec.shellHoles);
+    m_rubble->setChecked(m_spec.rubble);
     m_floor->setChecked(m_spec.floor);
     m_floorMaterial->setCurrentIndex(int(m_spec.floorMaterial));
     m_loading = false;
@@ -965,6 +1008,11 @@ void BuildingPanel::readFields()
     m_spec.timberSpacing = m_timberSpacing->value();
     m_spec.jetty = m_jetty->value();
     m_spec.jettySides = JettySides(m_jettySides->currentIndex());
+    const bool ruin = m_ruinBox->isChecked();
+    m_spec.ruin = ruin ? m_ruin->value() : 0.0;
+    m_spec.missing = ruin ? m_missing->value() : 0.0;
+    m_spec.shellHoles = ruin ? int(std::lround(m_shellHoles->value())) : 0;
+    m_spec.rubble = m_rubble->isChecked();
     m_spec.floor = m_floor->isChecked();
     m_spec.floorMaterial = FloorMaterial(m_floorMaterial->currentIndex());
     preferences().setValue(QStringLiteral("building/smallest"), m_spec.smallest);
@@ -984,6 +1032,8 @@ void BuildingPanel::showMaterial()
     const bool timbered = m_spec.material == WallMaterial::Timbered;
     m_playFields->setVisible(m_spec.playset || timbered);  // (a timber frame's storeys, slice 152)
     m_timberBox->setVisible(timbered);
+    m_missing->setEnabled(m_ruinBox->isChecked() &&
+                          (m_spec.material == WallMaterial::Brick || m_spec.material == WallMaterial::Stone));  // (laid ones)
     m_jettySidesRow->setVisible(m_spec.jetty > 0);
     if (timbered) {
         const int n = building::storeys(m_spec);

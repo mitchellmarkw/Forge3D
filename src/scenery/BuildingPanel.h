@@ -112,6 +112,12 @@ private:
     QGroupBox* m_unitsBox = nullptr;
     // Slice 152: a timber frame's pattern, posts apart, jetty and where.
     QGroupBox* m_timberBox = nullptr;
+    // Slice 156: a ruin.
+    QGroupBox* m_ruinBox = nullptr;
+    QDoubleSpinBox* m_ruin = nullptr;
+    QDoubleSpinBox* m_missing = nullptr;
+    QDoubleSpinBox* m_shellHoles = nullptr;
+    QCheckBox* m_rubble = nullptr;
     QComboBox* m_timberPattern = nullptr;
     QDoubleSpinBox* m_timberSpacing = nullptr;
     QDoubleSpinBox* m_jetty = nullptr;

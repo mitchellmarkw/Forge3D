@@ -161,6 +161,13 @@ struct BuildingSpec {
     double timberSpacing = 1200.0;
     double jetty = 0.0;
     JettySides jettySides = JettySides::Front;
+    // A ruin (slice 156): its walls' tops broken down by up to `ruin` % of their height (jagged,
+    // course by course; no roof); `missing` % of its bricks or stones gone (more higher up);
+    // `shellHoles` holes blasted in it (some right through); rubble heaped at its foot.
+    double ruin = 0.0;
+    double missing = 0.0;
+    int shellHoles = 0;
+    bool rubble = true;
     std::vector<BuildingTower> towers;
     // Internal (not saved): a solid block, faced on every side, no inside (a stretch of free-
     // standing wall or a pier, slice 119); the wall's thickness is then half its depth.
