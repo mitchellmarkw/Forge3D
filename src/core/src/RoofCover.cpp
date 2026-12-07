@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "forge/core/RoofCover.h"
 
+#include "forge/core/Thatch.h"
+
 #include "LatheMesh.h"
 
 #include <algorithm>
@@ -151,6 +153,74 @@ Mesh cone(RoofCovering c, double cx, double cy, double baseZ, double R, double e
         const double d = relief(c, q.s, ang * R, k, sm, seed, quick);
         return {q.r + d * nr, q.z + d * nz};
     }, cx, cy, !round);
+}
+
+double surface(RoofCovering c, double s, double along, double e, double t, double k, double sm, std::uint32_t seed, bool quick)
+{
+    s = std::max(0.0, s);
+    if (c == RoofCovering::Thatch)
+        return thatch::surface(s, along, t, k, sm, seed, quick);
+    return e + s * t + relief(c, s, along, k, sm, seed, quick);
+}
+
+double grid(RoofCovering c, double k, double sm, bool quick)
+{
+    if (c == RoofCovering::Thatch)
+        return thatch::cell(k, sm, quick);
+    if (laid(c))
+        return cell(c, k, sm, quick);
+    return std::max(quick ? 2.0 : 0.5, sm);
+}
+
+Mesh field(double x0, double y0, double x1, double y1, double top, double cell, const std::function<double(double, double)>& h)
+{
+    const int nx = std::clamp(int((x1 - x0) / cell), 4, 900), ny = std::clamp(int((y1 - y0) / cell), 4, 900);
+    return lathe::heightField(x0, y0, x1, y1, nx, ny, top, [&](double x, double y) { return top + h(x, y); });
+}
+
+Mesh dome(RoofCovering c, double cx, double cy, double baseZ, double R, double e, double rise, double k, double sm,
+          std::uint32_t seed, bool quick)
+{
+    // Its profile: under its foot, up its foot's edge, then a quarter ellipse to the top, the
+    // covering pushed out square to it; the courses counted up the curve.
+    const double g = laid(c) ? cell(c, k, sm, quick) : std::max(quick ? 2.0 : 0.6, sm);
+    const int steps = std::clamp(int(1.6 * std::max(R, rise) / g), 16, 360);
+    struct P {
+        double r, z, nr, nz, s;
+    };
+    std::vector<P> prof{{0.2 * R, baseZ, 0, -1, -1}, {R, baseZ, 1, 0, -1}};
+    double arc = 0, pr = R, pz = baseZ + e;
+    for (int i = 0; i <= steps; ++i) {
+        const double a = 0.5 * kPi * i / steps;
+        const double r = std::max(1e-3, R * std::cos(a)), z = baseZ + e + rise * std::sin(a);
+        arc += std::hypot(r - pr, z - pz);
+        pr = r, pz = z;
+        const double nr = std::cos(a) / R, nz = std::sin(a) / std::max(rise, 1e-6), l = std::hypot(nr, nz);
+        prof.push_back({r, z, nr / l, nz / l, arc});
+    }
+    const double girth = 2 * kPi * R;
+    const int around = quick ? std::clamp(int(girth / 2.0), 24, 96) : std::clamp(int(girth / g), 64, 900);
+    Mesh m = lathe::turned(int(prof.size()), around, [&](int i, double ang) -> std::array<double, 2> {
+        const P& q = prof[std::size_t(i)];
+        if (q.s < 0 || !laid(c))
+            return {q.r, q.z};
+        const double d = relief(c, q.s, ang * R, k, sm, seed, quick) * std::min(1.0, 4 * q.r / R);  // (fading at the top)
+        return {q.r + d * q.nr, q.z + d * q.nz};
+    }, cx, cy, false);
+    return m;
+}
+
+Mesh finial(double cx, double cy, double top, double R, double sm)
+{
+    // A stem and a ball, sunk into the top.
+    const double stem = std::max(0.05 * R, 1.5 * sm), ball = std::max(0.09 * R, 2 * sm);
+    std::vector<std::array<double, 2>> fin{{stem, top - 0.5 * stem}};
+    fin.push_back({stem, top + 0.15 * R});
+    for (int i = 0; i <= 12; ++i) {
+        const double a = -0.5 * kPi + kPi * i / 12;
+        fin.push_back({std::max(1e-3, ball * std::cos(a)), top + 0.15 * R + ball + ball * std::sin(a)});
+    }
+    return lathe::turned(int(fin.size()), 32, [&](int i, double) { return fin[std::size_t(i)]; }, cx, cy, false);
 }
 
 }  // namespace forge::cover

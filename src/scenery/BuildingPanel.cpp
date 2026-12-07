@@ -223,9 +223,12 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     auto* roofBox = new QGroupBox(tr("Roof"));
     auto* roofLayout = new QVBoxLayout(roofBox);
     m_roof = new QComboBox;
-    for (RoofKind r : {RoofKind::None, RoofKind::Flat, RoofKind::Gable, RoofKind::Hip})
+    for (RoofKind r : {RoofKind::None, RoofKind::Flat, RoofKind::Gable, RoofKind::Hip, RoofKind::LeanTo, RoofKind::Sawtooth,
+                       RoofKind::Dome})
         m_roof->addItem(tr(building::title(r)));
-    m_roof->setToolTip(tr("Gable: two slopes, the ridge along the longer side. Hip: four slopes"));
+    m_roof->setToolTip(tr("Gable: two slopes, the ridge along the longer side. Hip: four slopes. Lean-to: one slope, "
+                          "falling to the front. Sawtooth: a row of lean-tos across the depth, each glazed in its upright "
+                          "back. Dome: on a flat roof, its shape set by the pitch (45°: a half sphere)"));
     roofLayout->addWidget(labelled(tr("Roof:"), m_roof));
     m_covering = new QComboBox;
     for (RoofCovering c : {RoofCovering::Plain, RoofCovering::Thatch, RoofCovering::Tiles, RoofCovering::Slates, RoofCovering::Metal})
@@ -521,6 +524,16 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     connect(m_roof, &QComboBox::currentIndexChanged, this, [this] {
         if (m_loading)
             return;
+        // (slice 155) A pitch that suits the new shape: lean-tos and sawtooths shallow; a dome a
+        // half sphere.
+        const auto kind = RoofKind(m_roof->currentIndex());
+        const QSignalBlocker quiet(m_pitch);
+        if (kind == RoofKind::LeanTo && m_pitch->value() > 30)
+            m_pitch->setValue(20);
+        else if (kind == RoofKind::Sawtooth && m_pitch->value() > 35)
+            m_pitch->setValue(25);
+        else if (kind == RoofKind::Dome && m_spec.roof != RoofKind::Dome)
+            m_pitch->setValue(45);
         readFields();
         showMaterial();
         emit changed();
@@ -844,7 +857,7 @@ void BuildingPanel::showParapet()
     m_parapetFields->setVisible(any);
     m_galleryRow->setVisible(any);
     // Thatch: for sloping roofs and the towers' cones.
-    bool slopes = m_spec.roof == RoofKind::Gable || m_spec.roof == RoofKind::Hip;
+    bool slopes = m_spec.roof != RoofKind::None && m_spec.roof != RoofKind::Flat;
     for (const auto& t : m_spec.towers)
         slopes = slopes || t.top == TowerTop::Roof;
     m_coveringRow->setVisible(slopes);

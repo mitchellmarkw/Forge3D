@@ -49,8 +49,8 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S40 (Forge3D 151) | Fixes: hoardings mitred round corners and their roofs on posts; slits in laid stone no longer covered over | Done |
 | S41 (Forge3D 152) | Half-timbered houses, part 1: timber framing (four patterns) and jettied storeys; New Timber House | Done |
 | S42 (Forge3D 153) | Half-timbered houses, part 2: dormers, porches, framed gables | Done |
-| S43 (Forge3D 154) | Roofs, part 1: clay tiles, slates, corrugated metal | **Delivered for testing** |
-| S44 (Forge3D 155) | Roofs, part 2: sawtooth, lean-to and dome roofs | Next |
+| S43 (Forge3D 154) | Roofs, part 1: clay tiles, slates, corrugated metal | Done |
+| S44 (Forge3D 155) | Roofs, part 2: lean-to, sawtooth and dome roofs | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

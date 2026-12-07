@@ -386,7 +386,7 @@ json bodyToJson(const Body& b)
     if (b.building) {
         const BuildingSpec& s = *b.building;
         static const char* materials[] = {"brick", "stone", "logs", "planks", "rough", "fieldstone", "timbered"};
-        static const char* roofs[] = {"none", "flat", "gable", "hip"};
+        static const char* roofs[] = {"none", "flat", "gable", "hip", "leanTo", "sawtooth", "dome"};  // (lean-to on: slice 155)
         json openings = json::array();
         for (const auto& o : s.openings)
             openings.push_back(openingToJson(o));
@@ -1063,7 +1063,13 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             s.joint = bj->value("joint", s.joint);
             s.wallThickness = bj->value("thickness", s.wallThickness);
             const std::string r = bj->value("roof", std::string("gable"));
-            s.roof = r == "none" ? RoofKind::None : r == "flat" ? RoofKind::Flat : r == "hip" ? RoofKind::Hip : RoofKind::Gable;
+            s.roof = r == "none"       ? RoofKind::None
+                     : r == "flat"     ? RoofKind::Flat
+                     : r == "hip"      ? RoofKind::Hip
+                     : r == "leanTo"   ? RoofKind::LeanTo
+                     : r == "sawtooth" ? RoofKind::Sawtooth
+                     : r == "dome"     ? RoofKind::Dome
+                                       : RoofKind::Gable;
             s.pitch = bj->value("pitch", s.pitch);
             s.overhang = bj->value("overhang", s.overhang);
             s.roofSeparate = bj->value("roofSeparate", s.roofSeparate);
