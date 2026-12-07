@@ -228,10 +228,12 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     m_roof->setToolTip(tr("Gable: two slopes, the ridge along the longer side. Hip: four slopes"));
     roofLayout->addWidget(labelled(tr("Roof:"), m_roof));
     m_covering = new QComboBox;
-    for (RoofCovering c : {RoofCovering::Plain, RoofCovering::Thatch})
+    for (RoofCovering c : {RoofCovering::Plain, RoofCovering::Thatch, RoofCovering::Tiles, RoofCovering::Slates, RoofCovering::Metal})
         m_covering->addItem(tr(building::title(c)));
     m_covering->setToolTip(tr("What the sloping roof, and the towers' cones, are covered in. Thatch: thick, laid in "
-                              "courses, rounded at the eaves and ridge, the straw running down the slope"));
+                              "courses, rounded at the eaves and ridge, the straw running down the slope. Clay tiles "
+                              "and slates: in courses, each lapping the one below, the joints staggered, a capping along "
+                              "the ridge. Corrugated metal: sheets of waves running down the slope"));
     m_coveringRow = labelled(tr("Covering:"), m_covering);
     roofLayout->addWidget(m_coveringRow);
     connect(m_covering, &QComboBox::currentIndexChanged, this, [this] {

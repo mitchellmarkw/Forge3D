@@ -81,6 +81,7 @@ add_library(forge_core STATIC
     src/Terrain.cpp
     src/Tree.cpp
     src/Thatch.cpp
+    src/RoofCover.cpp
     src/Outline.cpp
     src/FairyHouse.cpp
     src/Boundary.cpp

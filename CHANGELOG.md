@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.161.0 Beta — Slice 154: opens Scenery's tiled, slated and metal roofs (2026-12-06)
+
+- Forge3D opens Scenery 0.43's roofs in clay tiles, slates and corrugated metal.
+- File format 90 (a building's "roofCovering" may be "tiles", "slates" or "metal").
+
 ## 0.160.0 Beta — Slice 153: opens Scenery's dormers and porches (2026-12-06)
 
 - Forge3D opens Scenery 0.42's buildings with dormers, porches and framed gables.

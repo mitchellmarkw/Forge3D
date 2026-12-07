@@ -8,6 +8,7 @@
 #include "forge/core/Hinge.h"
 #include "forge/core/MeshKernel.h"
 #include "forge/core/Outline.h"
+#include "forge/core/RoofCover.h"
 #include "forge/core/Thatch.h"
 
 #include <algorithm>
@@ -903,7 +904,14 @@ const char* title(Hinge h)
 
 const char* title(RoofCovering c)
 {
-    return c == RoofCovering::Thatch ? "Thatch" : "Plain (tiles or slates)";
+    switch (c) {
+    case RoofCovering::Plain: return "Plain (smooth)";
+    case RoofCovering::Thatch: return "Thatch";
+    case RoofCovering::Tiles: return "Clay tiles";
+    case RoofCovering::Slates: return "Slates";
+    case RoofCovering::Metal: return "Corrugated metal";
+    }
+    return "";
 }
 
 const char* title(FloorMaterial m)
@@ -3571,6 +3579,13 @@ Made make(const BuildingSpec& s, bool quick)
                                                     [&](std::size_t, double d, double along, double) {
                                                         return thatch::surface(d, along, t, k, sm, s.seed, quick);
                                                     }));
+            } else if (cover::laid(s.roofCovering)) {
+                // Tiles, slates or corrugated metal all round (slice 154).
+                const double ceiling = top + e + t * (outline::inradius(eaves) + 1) + 4;
+                roofs.push_back(outline::styledRoof(eaves, top, ceiling, cover::cell(s.roofCovering, k, sm, quick),
+                                                    [&](std::size_t, double d, double along, double) {
+                                                        return e + d * t + cover::relief(s.roofCovering, d, along, k, sm, s.seed, quick);
+                                                    }));
             } else
                 roofs.push_back(outline::hipRoof(eaves, top, e, t));
             if (s.roof == RoofKind::Gable)
@@ -3666,6 +3681,14 @@ Made make(const BuildingSpec& s, bool quick)
                 const Mesh th = thatch::roof(cx, cy, X, Y, top, t, X >= Y, s.roof == RoofKind::Hip, k, sm,
                                              s.seed, quick);
                 roofs.push_back(meshkernel::fromTriangles(th.positions, th.indices));
+            } else if (cover::laid(s.roofCovering)) {
+                // Tiles, slates or corrugated metal (slice 154), capped along the ridge.
+                const Mesh m = cover::roof(s.roofCovering, cx, cy, X, Y, top, e, t, X >= Y, s.roof == RoofKind::Hip, k, sm, s.seed, quick);
+                MeshSolid g = meshkernel::fromTriangles(m.positions, m.indices);
+                if (s.roof == RoofKind::Gable && s.material == WallMaterial::Timbered && !rings.empty())
+                    if (const std::vector<MeshSolid> cut = framedGables(wg, X >= Y); !cut.empty())
+                        g = meshkernel::subtracted(g, cut);
+                roofs.push_back(g);
             } else if (s.roof == RoofKind::Gable) {
                 MeshSolid g = X >= Y ? gableX() : gableY();  // the ridge along the longer side
                 if (s.material == WallMaterial::Timbered && !rings.empty())
@@ -3746,6 +3769,10 @@ Made make(const BuildingSpec& s, bool quick)
             const double te = thatch::thickness(k, sm);
             cone = thatch::cone(g.cx, g.cy, g.walk, g.R + over, std::max(0.5 * rise, rise - te), g.round, k, sm,
                                 s.seed + std::uint32_t(&g - towerGeo.data()), quick);
+        } else if (cover::laid(s.roofCovering)) {
+            const double ce = std::max(120.0 * k, 1.5 * sm);
+            cone = cover::cone(s.roofCovering, g.cx, g.cy, g.walk, g.R + over, ce, std::max(0.5 * rise, rise - ce), g.round, k, sm,
+                               s.seed + std::uint32_t(&g - towerGeo.data()), quick);
         }
         for (const auto& p : cone.indices.empty() ? base : decltype(base){})
             for (double c : {g.cx + p[0], g.cy + p[1], g.walk})
@@ -3827,7 +3854,11 @@ std::vector<Body> bodies(const BuildingSpec& spec, const Made& made, const std::
     out.push_back(std::move(walls));
     if (!made.roof.indices.empty()) {
         Body roof = hinge::pieceBody(made.roof, name + " roof");
-        roof.colour = s.roofCovering == RoofCovering::Thatch ? 0xC9A45C : 0x6E5A52;
+        roof.colour = s.roofCovering == RoofCovering::Thatch   ? 0xC9A45C
+                      : s.roofCovering == RoofCovering::Tiles  ? 0xA4553A  // (terracotta)
+                      : s.roofCovering == RoofCovering::Slates ? 0x4F5660  // (blue-grey)
+                      : s.roofCovering == RoofCovering::Metal  ? 0x8E979C  // (galvanised)
+                                                               : 0x6E5A52;
         roof.placement.x += x;
         roof.placement.y += y;
         out.push_back(std::move(roof));

@@ -440,8 +440,10 @@ json bodyToJson(const Body& b)
                 pts.push_back(json::array({p.x, p.y, p.bulge}));
             j["building"]["outline"] = pts;
         }
-        if (s.roofCovering == RoofCovering::Thatch)
-            j["building"]["roofCovering"] = "thatch";
+        if (s.roofCovering != RoofCovering::Plain) {
+            static const char* covers[] = {"plain", "thatch", "tiles", "slates", "metal"};  // (tiles on: slice 154)
+            j["building"]["roofCovering"] = covers[std::clamp(int(s.roofCovering), 0, 4)];
+        }
         if (s.floor) {
             static const char* floors[] = {"planks", "stone", "rough", "fieldstone", "brick", "smooth"};
             j["building"]["floor"] = floors[std::clamp(int(s.floorMaterial), 0, 5)];
@@ -1113,7 +1115,12 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     s.towers.push_back(t);
                 }
             s.playset = bj->value("playset", false);
-            s.roofCovering = bj->value("roofCovering", std::string("plain")) == "thatch" ? RoofCovering::Thatch : RoofCovering::Plain;
+            const std::string cover = bj->value("roofCovering", std::string("plain"));
+            s.roofCovering = cover == "thatch"   ? RoofCovering::Thatch
+                             : cover == "tiles"  ? RoofCovering::Tiles
+                             : cover == "slates" ? RoofCovering::Slates
+                             : cover == "metal"  ? RoofCovering::Metal
+                                                 : RoofCovering::Plain;
             if (const auto fj = bj->find("floor"); fj != bj->end() && fj->is_string()) {
                 const std::string f = fj->get<std::string>();
                 s.floor = true;
