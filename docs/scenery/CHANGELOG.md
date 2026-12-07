@@ -1,5 +1,20 @@
 # Forge3D Scenery changelog
 
+## 0.44.0 Beta — Lean-to, sawtooth and dome roofs (2026-12-06)
+
+- Three new **roof** shapes:
+  - **Lean-to (one slope)**: falling to the front, its back standing up over the back wall.
+  - **Sawtooth (north lights)**: teeth about 4.5 m across the depth, each a slope rising to the back and dropping
+    upright there, the upright glazed (set-in glass with bars), the glass facing the back.
+  - **Dome**: on a flat roof, round the middle of the biggest wing (or of a drawn outline), a finial on top. The
+    pitch sets its shape: 45° a half sphere, steeper taller, shallower flatter.
+- Choosing one sets a pitch that suits it (20° for a lean-to, 25° for a sawtooth, 45° for a dome); change it as
+  you like.
+- Coverings: plain, clay tiles, slates or corrugated metal on all three; thatch on a lean-to only (a sawtooth
+  or dome in thatch is plain, with a note).
+- A drawn outline's lean-to or sawtooth is hipped all round, with a note.
+- Saved in file format 91 (Forge3D 0.162 or later opens it).
+
 ## 0.43.0 Beta — Tiles, slates and corrugated metal (2026-12-06)
 
 - Three new roof **coverings**, for gable and hip roofs, a drawn outline's roof and the towers' cones:

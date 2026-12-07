@@ -995,3 +995,78 @@ TEST_CASE("Roof coverings: tiles, slates, corrugated metal", "[scenery][roof]")
     REQUIRE(bodies[0].building);
     CHECK(bodies[0].building->roofCovering == RoofCovering::Metal);
 }
+
+// Slice 155: lean-to, sawtooth and dome roofs.
+TEST_CASE("Lean-to, sawtooth and dome roofs", "[scenery][roof]")
+{
+    BuildingSpec b = building::defaults(WallMaterial::Brick);
+    b.scale = 56;
+    b.width = 8000;
+    b.depth = 10000;
+    b.height = 3500;
+    const double k = 1.0 / b.scale, o = b.overhang * k, e = std::max(150.0 * k, 2 * b.smallest);
+    const double top = b.height * k;
+    const auto roofOf = [](const BuildingSpec& s, bool quick) {
+        const Mesh m = building::make(s, quick).roof;
+        return meshkernel::fromTriangles(m.positions, m.indices);
+    };
+    // A lean-to: low at the front, high at the back.
+    BuildingSpec lean = b;
+    lean.roof = RoofKind::LeanTo;
+    lean.pitch = 20;
+    const double t20 = std::tan(20 * 3.14159265358979 / 180);
+    const Bounds lb = meshkernel::bounds(roofOf(lean, true));
+    CHECK(lb.max[2] == Catch::Approx(top + e + (b.depth * k + 2 * o) * t20).margin(0.05));
+    CHECK(lb.min[1] == Catch::Approx(-b.depth / 2 * k - o).margin(0.05));
+    // A sawtooth: its teeth no higher than one tooth's rise; glazed in its uprights (the roof
+    // less than the solid teeth).
+    BuildingSpec saw = b;
+    saw.roof = RoofKind::Sawtooth;
+    saw.pitch = 25;
+    const int n = std::max(2, int(std::lround(b.depth / 4500.0)));
+    const double W = (b.depth * k + 2 * o) / n, t25 = std::tan(25 * 3.14159265358979 / 180);
+    const MeshSolid sr = roofOf(saw, true);
+    CHECK(meshkernel::bounds(sr).max[2] == Catch::Approx(top + e + W * t25).margin(0.05));
+    const double solidTeeth = n * (2 * (b.width / 2 * k + o)) * (W * e + 0.5 * W * W * t25);
+    CHECK(meshkernel::volume(sr) < solidTeeth - 1);
+    CHECK(meshkernel::volume(sr) > 0.8 * solidTeeth);
+    // A dome: half a sphere at 45°, on a flat roof, a finial on top.
+    BuildingSpec dome = b;
+    dome.roof = RoofKind::Dome;
+    dome.pitch = 45;
+    const double R = 0.92 * b.width / 2 * k;
+    const Bounds db = meshkernel::bounds(roofOf(dome, true));
+    CHECK(db.max[2] > top + e + R + 0.15 * R);
+    CHECK(db.max[2] < top + e + R + 0.15 * R + 2 * 0.09 * R + 1);
+    // Covered: each in metal, slates; thatch on a dome or sawtooth: plain, noted.
+    for (RoofKind r : {RoofKind::LeanTo, RoofKind::Sawtooth, RoofKind::Dome}) {
+        BuildingSpec c = b;
+        c.width = 5000, c.depth = 4500;
+        c.roof = r;
+        c.pitch = r == RoofKind::Dome ? 45 : 20;
+        c.roofCovering = RoofCovering::Slates;
+        CHECK(meshkernel::volume(roofOf(c, false)) > 0);
+        c.roofCovering = RoofCovering::Thatch;
+        const building::Made m = building::make(c, true);
+        const bool noted = std::any_of(m.notes.begin(), m.notes.end(), [](const std::string& t) { return t.find("Thatch") != std::string::npos; });
+        CHECK(noted == (r != RoofKind::LeanTo));
+    }
+    // A drawn outline: a dome round its middle; a lean-to hipped, noted.
+    BuildingSpec d = building::withShape(b, BuildingShape::Drawn);
+    d.roof = RoofKind::Dome;
+    CHECK(meshkernel::bounds(roofOf(d, true)).max[2] > top + e + 10);
+    d.roof = RoofKind::LeanTo;
+    CHECK_FALSE(building::make(d, true).notes.empty());
+
+    // Saved.
+    Document doc;
+    CommandStack stack(doc);
+    building::add(stack, doc, saw, "Works", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_saw.f3d";
+    file::save(doc, path, "test");
+    const auto bodies = file::load(path);
+    std::filesystem::remove(path);
+    REQUIRE_FALSE(bodies.empty());
+    REQUIRE(bodies[0].building);
+    CHECK(bodies[0].building->roof == RoofKind::Sawtooth);
+}

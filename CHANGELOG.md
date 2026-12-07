@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.162.0 Beta — Slice 155: opens Scenery's lean-to, sawtooth and dome roofs (2026-12-06)
+
+- Forge3D opens Scenery 0.44's lean-to, sawtooth and dome roofs.
+- File format 91 (a building's "roof" may be "leanTo", "sawtooth" or "dome").
+
 ## 0.161.0 Beta — Slice 154: opens Scenery's tiled, slated and metal roofs (2026-12-06)
 
 - Forge3D opens Scenery 0.43's roofs in clay tiles, slates and corrugated metal.

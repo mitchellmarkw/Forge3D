@@ -2217,6 +2217,21 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Lean-to, sawtooth and dome roofs (slice 155, Forge3D 0.162.0, Scenery 0.44.0, file format 91)
+
+- `RoofKind` gains `LeanTo`, `Sawtooth`, `Dome` (saved by name). In `make`'s wing loop: a lean-to is one
+  prism (plain) or `cover::field` with `cover::surface` (any covering, thatch's own surface too) falling to −Y;
+  a sawtooth is `sawTeeth(s, depth)` (≈ 4.5 m) convex tooth prisms (or one field, the surface repeating per
+  tooth), each upright face glazed: a recess box cut into it and bars added (`shapeCuts`/`shapeBits`, joined
+  to the dormers' recesses and bits); a dome sits on a flat slab over the biggest wing (others flat), R inside
+  its walls, rise R·tan(pitch), `cover::dome` (a turned quarter ellipse, the covering's relief along its
+  normal) and `cover::finial`. A drawn outline's dome sits at `innermostRadius`; its lean-to or sawtooth is
+  hipped, with a note. `roofTopOf` counts each one's height.
+- `cover::surface`, `cover::grid`, `cover::field`: any slope's top in any covering, and a height-field roof
+  over a rectangle.
+- The panel sets a pitch to suit when the kind changes (20°, 25°, 45°), and shows Covering for every sloped kind.
+- Test: "Lean-to, sawtooth and dome roofs".
+
 ## Roof coverings: tiles, slates, corrugated metal (slice 154, Forge3D 0.161.0, Scenery 0.43.0, file format 90)
 
 - `RoofCovering` gains `Tiles`, `Slates`, `Metal` (after `Thatch`; saved by name). `forge::cover`

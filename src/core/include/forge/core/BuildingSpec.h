@@ -24,7 +24,9 @@ enum class TimberPattern { Square, Close, Braced, Crossed };
 // Which outside walls' storeys jetty out over the one below: the front's, the front's and
 // back's, or all round.
 enum class JettySides { Front, FrontAndBack, AllRound };
-enum class RoofKind { None, Flat, Gable, Hip };
+// Slice 155: a lean-to (one slope, falling to the front); a sawtooth (lean-tos in a row, each with
+// glazing in its upright back); a dome (on a flat roof, its shape by the pitch: 45° a half sphere).
+enum class RoofKind { None, Flat, Gable, Hip, LeanTo, Sawtooth, Dome };
 // What a sloping roof (and a tower's cone) is covered in (slice 131): plain, thatch; laid in clay
 // tiles, slates or corrugated metal (slice 154).
 enum class RoofCovering { Plain, Thatch, Tiles, Slates, Metal };

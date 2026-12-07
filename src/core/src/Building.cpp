@@ -1263,6 +1263,12 @@ BuildingSpec movedCorner(const BuildingSpec& from, std::size_t i, double x, doub
 
 namespace {
 
+int sawTeeth(const BuildingSpec& s, double depth)
+{
+    (void)s;
+    return std::max(2, int(std::lround(depth / 4500.0)));  // (teeth about 4.5 m across)
+}
+
 double roofTopOf(const BuildingSpec& s)
 {
     const double k = 1.0 / s.scale;
@@ -1275,6 +1281,16 @@ double roofTopOf(const BuildingSpec& s)
             for (const auto& w : wings(s))
                 span = std::max(span, std::min(w[2] - w[0], w[3] - w[1]) / 2 + s.overhang);
         top += span * k * std::tan(s.pitch * kPi / 180.0);
+    } else if (s.roof == RoofKind::LeanTo || s.roof == RoofKind::Sawtooth || s.roof == RoofKind::Dome) {
+        // (slice 155) A lean-to's back; a sawtooth's teeth; a dome and its finial.
+        double rise = 0;
+        for (const auto& w : wings(s)) {
+            const double d = w[3] - w[1] + 2 * s.overhang, inside = std::min(w[2] - w[0], w[3] - w[1]) / 2;
+            rise = std::max(rise, s.roof == RoofKind::LeanTo   ? d
+                                  : s.roof == RoofKind::Sawtooth ? d / sawTeeth(s, w[3] - w[1])
+                                                                 : 0.92 * inside);
+        }
+        top += rise * k * std::tan(s.pitch * kPi / 180.0) + (s.roof == RoofKind::Dome ? 0.5 * rise * k : 0.0);
     }
     return top;
 }
@@ -1486,6 +1502,9 @@ const char* title(RoofKind r)
     case RoofKind::Flat: return "Flat";
     case RoofKind::Gable: return "Gable (two slopes)";
     case RoofKind::Hip: return "Hip (four slopes)";
+    case RoofKind::LeanTo: return "Lean-to (one slope)";
+    case RoofKind::Sawtooth: return "Sawtooth (north lights)";
+    case RoofKind::Dome: return "Dome";
     }
     return "";
 }
@@ -3571,7 +3590,17 @@ Made make(const BuildingSpec& s, bool quick)
             const std::vector<P2> eaves = outline::offset(ringsAt(s, nStoreys - 1).front(), o);  // (the top storey's)
             if (s.roof == RoofKind::Flat)
                 roofs.push_back(meshkernel::extruded({eaves}, top, top + e));
-            else if (s.roofCovering == RoofCovering::Thatch) {
+            else if (s.roof == RoofKind::Dome) {
+                // (slice 155) On a flat roof, round the point farthest inside.
+                roofs.push_back(meshkernel::extruded({eaves}, top, top + e));
+                P2 at{0, 0};
+                const double R = 0.92 * outline::innermostRadius(outline::offset(eaves, -o), &at);
+                const RoofCovering c = s.roofCovering == RoofCovering::Thatch ? RoofCovering::Plain : s.roofCovering;
+                const double rise = R * t;
+                const Mesh d = cover::dome(c, at[0], at[1], top, R, e, rise, k, sm, s.seed, quick);
+                const Mesh f = cover::finial(at[0], at[1], top + e + rise, R, sm);
+                roofs.push_back(meshkernel::merged({meshkernel::fromTriangles(d.positions, d.indices), meshkernel::fromTriangles(f.positions, f.indices)}));
+            } else if (s.roofCovering == RoofCovering::Thatch) {
                 // Thatch all round (slice 138): its courses and straw on every face.
                 const double k = 1.0 / s.scale, sm = s.smallest;
                 const double ceiling = top + 2 * thatch::thickness(k, sm) + t * (outline::inradius(eaves) + 1) + 2;
@@ -3590,6 +3619,8 @@ Made make(const BuildingSpec& s, bool quick)
                 roofs.push_back(outline::hipRoof(eaves, top, e, t));
             if (s.roof == RoofKind::Gable)
                 made.notes.push_back("A drawn outline's roof is hipped all round (it has no gable ends).");
+            if (s.roof == RoofKind::LeanTo || s.roof == RoofKind::Sawtooth)
+                made.notes.push_back("A drawn outline's roof is hipped all round (a lean-to or sawtooth needs a shaped building).");
         }
         // A jettied building's top storey stands out on its jettied walls: a wing's sides on
         // their lines out with them (slice 152).
@@ -3656,14 +3687,84 @@ Made make(const BuildingSpec& s, bool quick)
             }
             return cut;
         };
-        for (const auto& wgReal : s.shape == BuildingShape::Drawn ? std::vector<std::array<double, 4>>{} : wings(s)) {
+        // Slice 155: a sawtooth's glazing (cut in after) and its glazing bars; a dome on the biggest wing.
+        std::vector<MeshSolid> shapeCuts, shapeBits;
+        const std::vector<std::array<double, 4>> wingList = s.shape == BuildingShape::Drawn ? std::vector<std::array<double, 4>>{} : wings(s);
+        std::size_t biggest = 0;
+        for (std::size_t i = 0; i < wingList.size(); ++i)
+            if ((wingList[i][2] - wingList[i][0]) * (wingList[i][3] - wingList[i][1]) >
+                (wingList[biggest][2] - wingList[biggest][0]) * (wingList[biggest][3] - wingList[biggest][1]))
+                biggest = i;
+        if ((s.roof == RoofKind::Sawtooth || s.roof == RoofKind::Dome) && s.roofCovering == RoofCovering::Thatch)
+            made.notes.push_back("Thatch can't cover a sawtooth or a dome: it's plain.");
+        for (std::size_t wi = 0; wi < wingList.size(); ++wi) {
+            const std::array<double, 4>& wgReal = wingList[wi];
             const std::array<double, 4> wg = jettiedWing(wgReal);  // (model mm)
             const double cx = (wg[0] + wg[2]) / 2, cy = (wg[1] + wg[3]) / 2;
             const double X = (wg[2] - wg[0]) / 2 + o, Y = (wg[3] - wg[1]) / 2 + o;
             if (X <= 0 || Y <= 0)
                 continue;
-            if (s.roof == RoofKind::Flat) {
+            if (s.roof == RoofKind::Flat || (s.roof == RoofKind::Dome && wi != biggest)) {
                 roofs.push_back(box({cx - X, cy - Y, top}, {cx + X, cy + Y, top + e}));
+                continue;
+            }
+            const RoofCovering cov = s.roofCovering;
+            const auto covered = [&](const std::function<double(double, double)>& h) {
+                const Mesh m = cover::field(cx - X, cy - Y, cx + X, cy + Y, top, cover::grid(cov, k, sm, quick), h);
+                return meshkernel::fromTriangles(m.positions, m.indices);
+            };
+            if (s.roof == RoofKind::LeanTo) {
+                // One slope, falling to the front.
+                if (cov == RoofCovering::Plain)
+                    roofs.push_back(prism({{cy - Y, top}, {cy + Y, top}, {cy + Y, top + e + 2 * Y * t}, {cy - Y, top + e}},
+                                          {cx - X, 0, 0}, {2 * X, 0, 0}, {0, 1, 0}, {0, 0, 1}));
+                else
+                    roofs.push_back(covered([&](double x, double y) {
+                        return cover::surface(cov, y - (cy - Y), x - cx, e, t, k, sm, s.seed, quick);
+                    }));
+                continue;
+            }
+            if (s.roof == RoofKind::Sawtooth) {
+                // Teeth across the depth, each a slope rising to the back and dropping upright
+                // there, glazed (north lights: their glass facing the back).
+                const int n = sawTeeth(s, wgReal[3] - wgReal[1]);
+                const double W = 2 * Y / n, high = top + e + W * t;
+                if (cov == RoofCovering::Plain || cov == RoofCovering::Thatch)
+                    for (int i = 0; i < n; ++i) {
+                        const double a = cy - Y + i * W, b = a + W;
+                        roofs.push_back(prism({{a, top}, {b, top}, {b, high}, {a, top + e}}, {cx - X, 0, 0}, {2 * X, 0, 0}, {0, 1, 0}, {0, 0, 1}));
+                    }
+                else
+                    roofs.push_back(covered([&](double x, double y) {
+                        const double u = std::clamp(y - (cy - Y), 0.0, 2 * Y - 1e-9);
+                        return cover::surface(cov, u - W * std::floor(u / W), x - cx, e, t, k, sm, s.seed, quick);
+                    }));
+                const double fr = std::max(80.0 * k, sm), gd = std::min(0.3 * W, std::max(300.0 * k, 1.5));
+                const double bw = std::max(60.0 * k, 1.2 * sm), x0 = cx - X + o + fr, x1 = cx + X - o - fr;
+                const double z0 = top + e + fr + (cover::laid(cov) ? 0.6 : 0.0), z1 = high - fr;
+                if (z1 - z0 > 2 * sm && x1 > x0)
+                    for (int i = 1; i <= n; ++i) {  // (the last at the back, too)
+                        const double b = cy - Y + i * W;
+                        shapeCuts.push_back(box({x0, b - gd, z0}, {x1, b + 0.05, z1}));
+                        const int bars = std::max(1, int(std::lround((x1 - x0) / std::max(1200.0 * k, 6 * sm))));
+                        for (int j = 1; j < bars; ++j) {
+                            const double xm = x0 + (x1 - x0) * j / bars;
+                            shapeBits.push_back(box({xm - bw / 2, b - gd, z0}, {xm + bw / 2, b - 0.3, z1}));
+                        }
+                    }
+                continue;
+            }
+            if (s.roof == RoofKind::Dome) {
+                // On a flat roof over the wing, round its middle: its shape by the pitch (45°: a
+                // half sphere), a finial on top.
+                roofs.push_back(box({cx - X, cy - Y, top}, {cx + X, cy + Y, top + e}));
+                const double R = 0.92 * std::min(X, Y) - 0.92 * o;
+                const double rise = R * t;
+                const RoofCovering c = cov == RoofCovering::Thatch ? RoofCovering::Plain : cov;
+                const Mesh d = cover::dome(c, cx, cy, top, R, e, rise, k, sm, s.seed, quick);
+                const Mesh f = cover::finial(cx, cy, top + e + rise, R, sm);
+                roofs.push_back(meshkernel::fromTriangles(d.positions, d.indices));
+                roofs.push_back(meshkernel::fromTriangles(f.positions, f.indices));
                 continue;
             }
             // A gable along X (its slopes to the front and back), one along Y; a hip roof
@@ -3700,7 +3801,7 @@ Made make(const BuildingSpec& s, bool quick)
         }
         // Dormers (slice 153): each a box out of the slope, its own gable roof running back into
         // the roof, a window in its front.
-        std::vector<MeshSolid> recesses, dormerBits;
+        std::vector<MeshSolid> recesses = shapeCuts, dormerBits = shapeBits;
         for (std::size_t oi = 0; oi < s.openings.size(); ++oi) {
             const BuildingOpening& raw = s.openings[oi];
             if (raw.kind != OpeningKind::Dormer)
