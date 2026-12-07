@@ -185,6 +185,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 154 | Scenery's roofs in clay tiles, slates and corrugated metal (Scenery 0.43.0, file format 90) | Done (unreleased) |
 | 155 | Scenery's lean-to, sawtooth and dome roofs (Scenery 0.44.0, file format 91) | Done (unreleased) |
 | 156 | Scenery's ruins: broken tops, missing bricks, shell holes, rubble (Scenery 0.45.0, file format 92) | Done (unreleased) |
+| 157 | Scenery's ruined towers broken across; ruined walls and fences (Scenery 0.46.0, file format 93) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

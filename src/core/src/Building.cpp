@@ -3256,26 +3256,68 @@ Made make(const BuildingSpec& s, bool quick)
     };
     std::vector<Blast> blasts;
     if (s.shellHoles > 0 && !wallList.empty()) {
+        // (on the walls or the towers, by how much of each there is)
         std::mt19937 rng(s.seed * 2654435761u + 17u);
         std::uniform_real_distribution<double> u01(0.0, 1.0);
+        double wallRun = 0, towerRun = 0;
+        for (const Wall& wl : wallList)
+            wallRun += wl.f.length;
+        for (const TowerGeo& g : towerGeo)
+            towerRun += g.round ? 2 * kPi * g.R : 8 * g.R;
         for (int i = 0; i < s.shellHoles; ++i) {
-            const Wall& wl = wallList[std::size_t(rng() % wallList.size())];
-            const Face& f = wl.f;
             const double r = std::max(350.0 * k + 450.0 * k * u01(rng), 3 * sm);
-            const bool through = u01(rng) < 0.5 && r > 0.7 * T;
-            const double a = std::clamp(f.length * u01(rng), r, std::max(r, f.length - r));
-            const double z = std::clamp(roofLevel * (0.2 + 0.65 * u01(rng)), r, std::max(r, roofLevel - 0.5 * r));
-            const double depth = through ? -T / 2 : 0.45 * r;  // (its middle: in the wall, or out of its face)
-            const V3 at{f.start[0] + f.along[0] * a + f.out[0] * depth, f.start[1] + f.along[1] * a + f.out[1] * depth, z};
             const std::uint32_t seed = std::uint32_t(rng());
-            const Mesh ball = lathe::turned(14, 28, [&](int ring, double ang) -> std::array<double, 2> {
-                const double lat = -0.5 * kPi + kPi * ring / 13.0;
-                const double rough = 0.75 + 0.5 * lathe::hash01(std::uint32_t(ring * 131 + int(ang * 40)), seed);
-                const double rr = r * (through ? 1.0 : 1.0) * rough;
-                return {std::max(1e-3, rr * std::cos(lat)), at[2] + rr * 0.85 * std::sin(lat)};
-            }, at[0], at[1], false);
-            holes.push_back(meshkernel::fromTriangles(ball.positions, ball.indices));
+            V3 at{};
+            if (!towerGeo.empty() && u01(rng) * (wallRun + towerRun) >= wallRun) {
+                const TowerGeo& g = towerGeo[std::size_t(rng() % towerGeo.size())];
+                const double wall = g.wall > 0 ? g.wall : T;
+                const bool through = u01(rng) < 0.5 && r > 0.7 * wall;
+                const double ang = 2 * kPi * u01(rng), d = through ? g.R - wall / 2 : g.R + 0.45 * r;
+                const double z = std::clamp(g.topZ * (0.2 + 0.65 * u01(rng)), r, std::max(r, g.topZ - 0.5 * r));
+                if (g.round)
+                    at = {g.cx + d * std::cos(ang), g.cy + d * std::sin(ang), z};
+                else {
+                    const int side = int(rng() % 4);
+                    const double nx = side == 0 ? 1 : side == 1 ? -1 : 0, ny = side == 2 ? 1 : side == 3 ? -1 : 0;
+                    const double along = (u01(rng) - 0.5) * 1.2 * std::max(0.0, g.R - r);
+                    at = {g.cx + nx * d - ny * along, g.cy + ny * d + nx * along, z};
+                }
+            } else {
+                const Wall& wl = wallList[std::size_t(rng() % wallList.size())];
+                const Face& f = wl.f;
+                const bool through = u01(rng) < 0.5 && r > 0.7 * T;
+                const double a = std::clamp(f.length * u01(rng), r, std::max(r, f.length - r));
+                const double z = std::clamp(roofLevel * (0.2 + 0.65 * u01(rng)), r, std::max(r, roofLevel - 0.5 * r));
+                const double depth = through ? -T / 2 : 0.45 * r;  // (its middle: in the wall, or out of its face)
+                at = {f.start[0] + f.along[0] * a + f.out[0] * depth, f.start[1] + f.along[1] * a + f.out[1] * depth, z};
+            }
+            holes.push_back(blastBall({at[0], at[1], at[2]}, r, seed));
             blasts.push_back({at, r});
+        }
+    }
+    if (s.missing > 0 && (s.material == WallMaterial::RoughStone || s.material == WallMaterial::Fieldstone)) {
+        // Rough or fieldstone (slice 157): stones gone, scattered over the walls and towers (more
+        // higher up), a pocket where each was.
+        std::mt19937 rng(s.seed * 97u + 5u);
+        std::uniform_real_distribution<double> u01(0.0, 1.0);
+        const double su = std::max(ul, 3 * sm), sv = std::max(uh, 3 * sm);
+        for (const Wall& wl : wallList) {
+            const int n = std::min(400, int(0.35 * s.missing / 100.0 * wl.f.length * wl.f.height / (su * sv)));
+            for (int i = 0; i < n; ++i) {
+                const double z = wl.f.height * std::sqrt(u01(rng));  // (more higher up)
+                const double a = wl.f.length * u01(rng), w = su * (0.6 + 0.5 * u01(rng)), h = sv * (0.6 + 0.5 * u01(rng));
+                pockets.push_back(wallBox(wl.f, a - w / 2, a + w / 2, z - h / 2, z + h / 2, -0.4 * T, 1.0));
+            }
+        }
+        for (const TowerGeo& g : towerGeo) {
+            const double wall = g.wall > 0 ? g.wall : T;
+            const int n = std::min(200, int(0.35 * s.missing / 100.0 * 2 * kPi * g.R * g.topZ / (su * sv)));
+            for (int i = 0; i < n; ++i) {
+                const double z = g.topZ * std::sqrt(u01(rng)), ang = 2 * kPi * u01(rng), half = su * (0.3 + 0.25 * u01(rng));
+                const V3 r{std::cos(ang), std::sin(ang), 0}, tg{-std::sin(ang), std::cos(ang), 0};
+                pockets.push_back(prism({{g.R - 0.4 * wall, -half}, {g.R + 1, -half}, {g.R + 1, half}, {g.R - 0.4 * wall, half}},
+                                        {g.cx, g.cy, z - sv / 2}, {0, 0, sv * (0.6 + 0.5 * u01(rng))}, r, tg));
+            }
         }
     }
     if (!pockets.empty())
@@ -3641,93 +3683,41 @@ Made make(const BuildingSpec& s, bool quick)
     // A ruin (slice 156): its walls' tops broken down, jagged course by course (deeper in some
     // places than others); fallen blocks heaped at their foot; no roof.
     if (s.ruin > 0 && !quick) {
-        const Bounds wb = meshkernel::bounds(walls);
-        const double ztop = wb.max[2];
-        const double ulr = ul > 0 ? ul : 400.0 * k, course = (uh > 0 ? uh : 200.0 * k) + std::max(0.0, layingOf(s, nullptr).jw);
-        const double big = std::max(0.22 * std::max(wb.max[0] - wb.min[0], wb.max[1] - wb.min[1]), 4 * ulr), small = 3 * ulr;
-        const auto lattice = [&](int i, int j, std::uint32_t salt) { return lathe::hash01(std::uint32_t(i * 73856093) ^ std::uint32_t(j * 19349663) ^ salt, s.seed); };
-        const auto noise = [&](double x, double y, double cell, std::uint32_t salt) {
-            const double fx = x / cell, fy = y / cell;
-            const int i = int(std::floor(fx)), j = int(std::floor(fy));
-            const double tx = fx - i, ty = fy - j, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-            const double a = lattice(i, j, salt), b = lattice(i + 1, j, salt), c = lattice(i, j + 1, salt), d = lattice(i + 1, j + 1, salt);
-            return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
-        };
-        const double drop = 0.85 * s.ruin / 100.0, floorZ = std::max(2 * course, 0.12 * ztop);
-        const auto keep = [&](double x, double y) {
-            // (stepped by the bricks: along by half a brick, up by a course)
-            const double q = ulr / 2, xq = (std::floor(x / q) + 0.5) * q, yq = (std::floor(y / q) + 0.5) * q;
-            const double n = std::clamp(1.7 * (0.7 * noise(xq, yq, big, 11u) + 0.3 * noise(xq, yq, small, 23u)) - 0.35, 0.0, 1.0);
-            const double h = std::max(floorZ, ztop * (1 - drop * n));
-            return std::floor(h / course) * course + 0.01;
-        };
-        const double cell = std::clamp(std::min(course, ulr / 2) / 2, 0.3, 1.0), m = 2.0;
-        const int nx = std::clamp(int((wb.max[0] - wb.min[0] + 2 * m) / cell), 8, 900);
-        const int ny = std::clamp(int((wb.max[1] - wb.min[1] + 2 * m) / cell), 8, 900);
-        const Mesh kept = lathe::heightField(wb.min[0] - m, wb.min[1] - m, wb.max[0] + m, wb.max[1] + m, nx, ny, wb.min[2] - 1.0, keep);
-        walls = meshkernel::intersected({walls, meshkernel::fromTriangles(kept.positions, kept.indices)});
+        const double unit = ul > 0 ? ul : 400.0 * k, course = (uh > 0 ? uh : 200.0 * k) + std::max(0.0, layingOf(s, nullptr).jw);
+        std::vector<RuinTower> towers;
+        for (const TowerGeo& g : towerGeo)
+            towers.push_back({g.cx, g.cy, g.R, g.topZ, g.round});
+        walls = brokenDown(walls, H, s.ruin, unit, course, s.seed, towers);
         if (s.roof != RoofKind::None)
             made.notes.push_back("A ruin has no roof: it's fallen in.");
     }
     if (ruined(s) && s.rubble && !quick && !wallList.empty()) {
-        // Heaps of fallen blocks: low mounds against the walls (outside and in), bricks or stones
-        // tumbled on them; one under each shell hole.
+        // Heaps of fallen blocks against the walls (outside and in) and towers, one under each
+        // shell hole.
         std::mt19937 rng(s.seed * 40503u + 91u);
         std::uniform_real_distribution<double> u01(0.0, 1.0);
-        const double bl = ul > 0 ? ul : 400.0 * k, bh = uh > 0 ? uh : 200.0 * k;
-        struct Heap {
-            P2 at;
-        };
-        std::vector<Heap> heaps;
+        std::vector<std::array<double, 2>> spots;
         const int many = int(std::lround(s.ruin / 100.0 * 1.5 * wallList.size() + s.missing / 100.0 * wallList.size()));
         for (int i = 0; i < many; ++i) {
             const Wall& wl = wallList[std::size_t(rng() % wallList.size())];
-            const double a = wl.f.length * (0.1 + 0.8 * u01(rng)), side = u01(rng) < 0.6 ? 1.0 : -1.0;
-            const double out = side > 0 ? 0.0 : -T;
-            heaps.push_back({{wl.f.start[0] + wl.f.along[0] * a + wl.f.out[0] * out, wl.f.start[1] + wl.f.along[1] * a + wl.f.out[1] * out}});
-            heaps.back().at[0] += wl.f.out[0] * side * 0.1, heaps.back().at[1] += wl.f.out[1] * side * 0.1;
+            const double a = wl.f.length * (0.1 + 0.8 * u01(rng)), outside = u01(rng) < 0.6;
+            const double out = outside ? 0.1 : -T - 0.1;
+            spots.push_back({wl.f.start[0] + wl.f.along[0] * a + wl.f.out[0] * out, wl.f.start[1] + wl.f.along[1] * a + wl.f.out[1] * out});
         }
-        for (const Blast& b : blasts)
-            heaps.push_back({{b.at[0], b.at[1]}});
-        std::vector<MeshSolid> rubble;
-        for (const Heap& h : heaps) {
-            // A low, lumpy mound, and blocks tumbled all over it.
-            const double R = std::max((450.0 + 500.0 * u01(rng)) * k, 4 * bl), H = R * (0.18 + 0.12 * u01(rng));
-            const std::uint32_t lump = std::uint32_t(rng());
-            const Mesh mound = lathe::turned(8, 24, [&](int ring, double ang) -> std::array<double, 2> {
-                const double a = 0.5 * kPi * ring / 7.0, w = 0.7 + 0.5 * lathe::hash01(std::uint32_t(ring * 977 + int(ang * 3.82)), lump);
-                return {std::max(1e-3, R * w * std::cos(a)), H * w * std::sin(a)};
-            }, h.at[0], h.at[1], false);
-            rubble.push_back(meshkernel::fromTriangles(mound.positions, mound.indices));
-            const int blocks = std::clamp(int(1.1 * R * R / (bl * bl)), 8, 60);
-            for (int q = 0; q < blocks; ++q) {
-                const double ang = 2 * kPi * u01(rng), rr = 0.75 * R * std::sqrt(u01(rng));
-                const double x = h.at[0] + rr * std::cos(ang), y = h.at[1] + rr * std::sin(ang);
-                const double z = H * std::sqrt(std::max(0.0, 1 - (rr / R) * (rr / R)));
-                const double sx = bl * (0.6 + 0.5 * u01(rng)), sy = std::max(bh, 0.5 * bl) * (0.7 + 0.4 * u01(rng)), sz = bh;
-                const MeshSolid b = box({-sx / 2, -sy / 2, -sz / 2}, {sx / 2, sy / 2, sz / 2});
-                const Transform t = Transform::translation({x, y, z}) *
-                                    Transform::rotationXYZ(50 * (u01(rng) - 0.5), 50 * (u01(rng) - 0.5), 360 * u01(rng));
-                rubble.push_back(meshkernel::transformed(b, t));
+        for (const TowerGeo& g : towerGeo)
+            if (s.ruin > 0) {
+                const double ang = 2 * kPi * u01(rng);
+                spots.push_back({g.cx + (g.R + 0.1) * std::cos(ang), g.cy + (g.R + 0.1) * std::sin(ang)});
             }
-        }
-        if (!rubble.empty()) {
-            // (nothing under the ground)
-            const Bounds wb = meshkernel::bounds(walls);
-            const MeshSolid above = box({wb.min[0] - 50, wb.min[1] - 50, 0.0}, {wb.max[0] + 50, wb.max[1] + 50, wb.max[2] + 50});
-            walls = meshkernel::merged({walls, meshkernel::intersected({meshkernel::merged(rubble), above})});
+        for (const Blast& b : blasts)
+            spots.push_back({b.at[0], b.at[1]});
+        if (!spots.empty()) {
+            const MeshSolid heaps = rubbleHeaps(spots, 0.4 * H, ul > 0 ? ul : 400.0 * k, uh > 0 ? uh : 200.0 * k, k, sm, s.seed);
+            walls = meshkernel::merged({walls, heaps});
         }
     }
-    if (ruined(s) && !quick) {
-        // Nothing left hanging: drop any piece no longer standing on the ground.
-        std::vector<MeshSolid> standing;
-        const auto parts = meshkernel::pieces(walls);
-        for (const MeshSolid& p : parts)
-            if (meshkernel::bounds(p).min[2] < 0.05)
-                standing.push_back(p);
-        if (!standing.empty() && standing.size() < parts.size())
-            walls = meshkernel::together(standing);
-    }
+    if (ruined(s) && !quick)
+        walls = standingOnly(walls);  // (nothing left hanging)
 
     // The roof, on the walls' top (inside the parapet, with battlements).
     std::vector<MeshSolid> roofParts;

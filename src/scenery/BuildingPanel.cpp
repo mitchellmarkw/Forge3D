@@ -228,7 +228,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     m_ruin = spin(0, 100, 0, 5, tr(" %"), tr("How far the walls' tops are broken down, at the most (jagged, deeper in some places "
                                             "than others); a broken-down ruin has no roof"));
     ruinForm->addRow(tr("Broken down:"), m_ruin);
-    m_missing = spin(0, 100, 0, 5, tr(" %"), tr("How many bricks or stones are missing (more of them higher up): laid brick or "
+    m_missing = spin(0, 100, 0, 5, tr(" %"), tr("How many bricks or stones are missing (more of them higher up): brick or "
                                                "stone walls"));
     ruinForm->addRow(tr("Bricks missing:"), m_missing);
     m_shellHoles = spin(0, 30, 0, 1, QString(), tr("Holes blasted in the walls: some partway in, some right through"));
@@ -1033,7 +1033,8 @@ void BuildingPanel::showMaterial()
     m_playFields->setVisible(m_spec.playset || timbered);  // (a timber frame's storeys, slice 152)
     m_timberBox->setVisible(timbered);
     m_missing->setEnabled(m_ruinBox->isChecked() &&
-                          (m_spec.material == WallMaterial::Brick || m_spec.material == WallMaterial::Stone));  // (laid ones)
+                          (m_spec.material == WallMaterial::Brick || m_spec.material == WallMaterial::Stone ||
+                           m_spec.material == WallMaterial::RoughStone || m_spec.material == WallMaterial::Fieldstone));  // (laid ones)
     m_jettySidesRow->setVisible(m_spec.jetty > 0);
     if (timbered) {
         const int n = building::storeys(m_spec);

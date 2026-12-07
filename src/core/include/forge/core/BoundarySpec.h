@@ -61,6 +61,12 @@ struct BoundarySpec {
     bool buttresses = false;
     double buttressSpacing = 4000.0;
     Gallery gallery = Gallery::None;  // slice 150: over its battlements' outside, and its towers'
+    // A ruin (slice 157): broken down by up to `ruin` % of its height (walls and fences), its
+    // bricks or stones `missing` %, `shellHoles` (walls), rubble at its foot (walls).
+    double ruin = 0.0;
+    double missing = 0.0;
+    int shellHoles = 0;
+    bool rubble = true;
     // A fence's.
     double postSpacing = 2000.0;
     int rails = 3;       // post-and-rail rails; barbed-wire strands

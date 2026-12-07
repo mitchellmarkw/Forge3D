@@ -1143,3 +1143,94 @@ TEST_CASE("Ruins: broken tops, missing bricks, shell holes, rubble", "[scenery][
     CHECK_FALSE(bodies[0].building->rubble);
     (void)k;
 }
+
+// Slice 157: towers broken across; walls' and fences' ruins.
+TEST_CASE("Ruined towers break across; ruined walls and fences", "[scenery][ruin]")
+{
+    // A building's round tower: broken across, lower on one side than the other.
+    BuildingSpec b = building::defaults(WallMaterial::Stone);
+    b.scale = 35;
+    b.width = 5000;
+    b.depth = 4000;
+    b.height = 3000;
+    BuildingTower t;
+    t.shape = TowerShape::Round;
+    t.size = 2400;
+    t.height = 6000;
+    t.x = b.width / 2;
+    t.y = -b.depth / 2;
+    t.top = TowerTop::Flat;
+    b.towers = {t};
+    b.ruin = 60;
+    b.rubble = false;
+    const double k = 1.0 / b.scale, R = t.size / 2 * k, cx = t.x * k, cy = t.y * k;
+    const Mesh m = building::make(b, false).walls;
+    const MeshSolid walls = meshkernel::fromTriangles(m.positions, m.indices);
+    double lo = 1e9, hi = -1e9;
+    for (int q = 0; q < 8; ++q) {
+        // (the tower's top in each of eight wedges round it, out past the walls)
+        const double a0 = q * 3.14159265358979 / 4, a1 = a0 + 3.14159265358979 / 4;
+        const std::vector<std::array<double, 2>> wedge{{cx, cy}, {cx + 2 * R * std::cos(a0), cy + 2 * R * std::sin(a0)},
+                                                       {cx + 2 * R * std::cos(a1), cy + 2 * R * std::sin(a1)}};
+        const MeshSolid part = meshkernel::intersected({walls, meshkernel::extruded({wedge}, b.height * k + 1, 1000)});
+        if (meshkernel::isEmpty(part))
+            continue;
+        const double top = meshkernel::bounds(part).max[2];
+        lo = std::min(lo, top), hi = std::max(hi, top);
+    }
+    REQUIRE(hi > lo);
+    CHECK(hi < t.height * k);       // (broken down)
+    CHECK(hi - lo > 0.1 * t.height * k);  // (across: lower one side)
+    for (const MeshSolid& p : meshkernel::pieces(walls))
+        CHECK(meshkernel::bounds(p).min[2] < 0.05);
+
+    // A curtain wall with towers: broken down, bricks missing, holed, rubble at its foot.
+    BoundarySpec w = boundary::defaults(BoundaryKind::Wall);
+    w.scale = 56;
+    w.points = {{0, 0}, {10000, 0}, {10000, 6000}};
+    w.height = 4000;
+    w.thickness = 1200;
+    w.towers = true;
+    const auto volumeOf = [](const BoundarySpec& s) {
+        const Mesh mm = boundary::make(s, false, nullptr, nullptr);
+        return meshkernel::fromTriangles(mm.positions, mm.indices);
+    };
+    const MeshSolid whole = volumeOf(w);
+    BoundarySpec r = w;
+    r.ruin = 60;
+    r.missing = 15;
+    r.shellHoles = 3;
+    r.rubble = false;
+    const MeshSolid ruin = volumeOf(r);
+    CHECK(meshkernel::volume(ruin) < 0.9 * meshkernel::volume(whole));
+    for (const MeshSolid& p : meshkernel::pieces(ruin))
+        CHECK(meshkernel::bounds(p).min[2] < 0.05);
+    r.rubble = true;
+    const Bounds rb = meshkernel::bounds(volumeOf(r)), wb = meshkernel::bounds(whole);
+    CHECK((rb.min[1] < wb.min[1] - 0.5 || rb.max[0] > wb.max[0] + 0.5 || rb.max[1] > wb.max[1] + 0.5 || rb.min[0] < wb.min[0] - 0.5));
+    BoundarySpec bad = r;
+    bad.ruin = 120;
+    CHECK_THROWS(boundary::check(bad));
+    // A picket fence: broken down too.
+    BoundarySpec f = boundary::defaults(BoundaryKind::Picket);
+    f.scale = 56;
+    f.points = {{0, 0}, {8000, 0}};
+    const double fence = meshkernel::volume(volumeOf(f));
+    f.ruin = 70;
+    CHECK(meshkernel::volume(volumeOf(f)) < 0.97 * fence);
+
+    // Saved.
+    Document doc;
+    CommandStack stack(doc);
+    boundary::add(stack, doc, r, "Ruined wall", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_ruinwall.f3d";
+    file::save(doc, path, "test");
+    const auto bodies = file::load(path);
+    std::filesystem::remove(path);
+    REQUIRE_FALSE(bodies.empty());
+    REQUIRE(bodies[0].boundary);
+    CHECK(bodies[0].boundary->ruin == 60);
+    CHECK(bodies[0].boundary->missing == 15);
+    CHECK(bodies[0].boundary->shellHoles == 3);
+    CHECK(bodies[0].boundary->rubble);
+}
