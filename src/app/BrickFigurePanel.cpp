@@ -109,7 +109,7 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     m_headSize->setRange(int(brickfig::kLeastHeadSize * 100), int(brickfig::kMostHeadSize * 100));
     m_headSize->setSingleStep(5);
     m_headSize->setSuffix(tr(" %"));
-    m_headSize->setToolTip(tr("The head's size: 100% is the usual (the top 30% of the height); more makes a bigger "
+    m_headSize->setToolTip(tr("The head's size: 100% is the usual (the top 27% of the height, as the toys); more makes a bigger "
                               "head on the same body"));
     headForm->addRow(tr("Head size:"), m_headSize);
     m_forward = spin(-40.0, 40.0, 1, 0.5, tr(" mm"),

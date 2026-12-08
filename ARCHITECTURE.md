@@ -2220,7 +2220,9 @@ and sharp across edges.
 ## Brick Figure at the toys' size; pegs on the arms (slice 162, Forge3D 0.169.0)
 
 - `brickfig::kStandardHeight` (41 mm) is `Settings::height`'s default and what the panel offers the first time
-  (and its Standard Size button); `hipW` and `torsoBottomW` are 0.37·T, `handR` 0.062·T.
+  (and its Standard Size button). `sizesFor` takes the toys' drawing at 41 mm, scaled by T/41: hips 14 wide from
+  15 to 17 up, torso 15→11 wide, 7.5→6.5 deep, its top at 30 (the head the remaining 11, `T - torsoTop`), legs
+  7.5 deep, the post 5 across; the arms' line moves up with the torso; `handR` 0.062·T.
 - `shoulderPegIn` (0.6 of the torso's half width at the shoulders): each arm's field adds its own peg from the
   shoulder's middle to that depth (less the fit); the torso's field (now given the fit) subtracts a blind hole on
   each side to that depth instead of carrying one peg through.

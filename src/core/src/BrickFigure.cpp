@@ -76,7 +76,7 @@ Mesh meshOf(const Field& f, const Vec3& lo, const Vec3& hi, double edge)
 // The body's sizes, as shares of the whole height T, in the build of the familiar brick
 // toy figures (the generic, compatible kind): a torso narrower at the shoulders than the
 // waist, hips with an axle the legs hang from, square legs with flat fronts, arms that
-// angle out and bend forward, C-shaped hands. The head, its neck included, is the top 30%.
+// angle out and bend forward, C-shaped hands. The head, its neck included, is the top 11/41 (27%), as the toys'.
 struct Sizes {
     double T;
     double legW, legD, axleZ, footH, footForward;  // each leg; the axle it turns on
@@ -95,28 +95,31 @@ Sizes sizesFor(const Settings& s)
     Sizes z{};
     z.T = T;
     z.round = 0.012 * T;
-    z.hipW = 0.37 * T;  // (15 mm at 41 mm, as the toys: slice 162; was 39%)
-    z.hipBottom = 0.30 * T;
-    z.hipTop = 0.38 * T;
+    // Proportions from the toys' own drawing at 41 mm (slice 162): legs 15 tall (feet 2.5), hips 14
+    // wide and 2 tall, a torso 13 tall, 15 wide at the waist and 11 at the shoulders, 7.5 deep, the
+    // neck post 5 across, the head 11 over the torso's top (10, and its seat on the post).
+    z.hipW = 14.0 / 41 * T;
+    z.hipBottom = 15.0 / 41 * T;
+    z.hipTop = 17.0 / 41 * T;
     z.gap = 0.03 * T;
     z.legW = (z.hipW - z.gap) / 2;
-    z.legD = 0.20 * T;
+    z.legD = 7.5 / 41 * T;
     z.axleZ = z.hipBottom - z.legD / 2;  // the leg's round top just under the hips (less the fit)
     z.footH = 0.06 * T;
     z.footForward = 0.015 * T;
-    z.torsoBottomW = 0.37 * T;
-    z.torsoTopW = 0.29 * T;
-    z.torsoBottomD = 0.20 * T;
-    z.torsoTopD = 0.18 * T;
-    z.torsoTop = 0.70 * T;
-    z.shoulderZ = 0.635 * T;
+    z.torsoBottomW = 15.0 / 41 * T;
+    z.torsoTopW = 11.0 / 41 * T;
+    z.torsoBottomD = 7.5 / 41 * T;
+    z.torsoTopD = 6.5 / 41 * T;
+    z.torsoTop = 30.0 / 41 * T;
+    z.shoulderZ = z.torsoTop - 0.065 * T;
     z.armR = 0.05 * T;
     z.foreR = 0.045 * T;
     z.handR = 0.062 * T;  // (a 3 mm handle at 41 mm: slice 162; was 5.5%)
     z.handH = 0.065 * T;
     z.pegR = std::max(0.9, 0.025 * T);
     z.pegL = 0.045 * T;
-    z.postR = std::max(1.0, 0.04 * T);
+    z.postR = std::max(1.0, 2.5 / 41 * T);  // (5 mm across at 41 mm, as the toys: slice 162)
     z.postH = s.postHeight;
     return z;
 }
@@ -174,9 +177,10 @@ ArmLine armLine(const Sizes& z, double side, double fit)
     const double sx = torsoHalfW(z, z.shoulderZ) + fit + z.armR;
     ArmLine a;
     a.shoulder = {side * sx, 0, z.shoulderZ};
-    a.elbow = {side * (sx + 0.035 * z.T), 0, 0.48 * z.T};
-    a.wrist = {side * (sx + 0.04 * z.T), -0.07 * z.T, 0.43 * z.T};
-    a.hand = {side * (sx + 0.045 * z.T), -0.07 * z.T - z.handR, 0.41 * z.T};
+    const double up = z.torsoTop - 0.70 * z.T;  // (the arms as they were under a torso at 70%)
+    a.elbow = {side * (sx + 0.035 * z.T), 0, 0.48 * z.T + up};
+    a.wrist = {side * (sx + 0.04 * z.T), -0.07 * z.T, 0.43 * z.T + up};
+    a.hand = {side * (sx + 0.045 * z.T), -0.07 * z.T - z.handR, 0.41 * z.T + up};
     return a;
 }
 
@@ -432,7 +436,7 @@ std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points&
     head = meshkernel::transformed(head, turn);
     const Bounds hb = meshkernel::bounds(head);
     const double tall = std::max(1e-6, double(hb.max[2]));
-    const double scale = 0.30 * z.T * s.headSize / tall;  // the torso's top is at 70%
+    const double scale = (z.T - z.torsoTop) * s.headSize / tall;  // (the rest of the height over the torso)
     Transform grow;
     for (int r = 0; r < 3; ++r)
         grow.m[std::size_t(r)][std::size_t(r)] = scale;

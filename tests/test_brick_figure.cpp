@@ -146,7 +146,7 @@ TEST_CASE("Brick figure: the body's parts", "[brickfig]")
     CHECK_THAT(lowest, WithinAbs(0.0, 0.5));  // standing on the plate
     const brickfig::Seat seat = brickfig::seatFor(s);
     CHECK_THAT(highest, WithinAbs(seat.z + seat.postHeight, 0.5));
-    CHECK_THAT(seat.z, WithinAbs(0.70 * s.height, 1e-9));
+    CHECK_THAT(seat.z, WithinAbs(30.0 / 41 * s.height, 1e-9));
     // The parts don't overlap (they're made the fit apart, pegs in holes).
     for (std::size_t i = 0; i < solids.size(); ++i)
         for (std::size_t j = i + 1; j < solids.size(); ++j)
@@ -166,11 +166,14 @@ TEST_CASE("Brick figure: the body's parts", "[brickfig]")
     CHECK(s.height == brickfig::kStandardHeight);
     const auto toy = brickfig::body(s);
     const Bounds torso = toy[0].mesh.bounds();
-    CHECK_THAT(double(torso.size()[0]), WithinAbs(15.2, 0.4));
+    CHECK_THAT(double(torso.size()[0]), WithinAbs(15.0, 0.3));
+    CHECK_THAT(double(torso.size()[1]), WithinAbs(7.5, 0.3));
+    CHECK_THAT(double(toy[3].mesh.bounds().max[2]) - double(toy[3].mesh.bounds().min[2]), WithinAbs(15.0, 1.5));
     const Bounds leftArm = toy[1].mesh.bounds(), rightArm = toy[2].mesh.bounds();
-    const double shoulderHalf = 0.5 * (0.37 + (0.29 - 0.37) * (0.635 - 0.38) / (0.70 - 0.38)) * s.height;
-    CHECK(shoulderHalf - leftArm.min[0] > 3.5);
-    CHECK(shoulderHalf + rightArm.max[0] > 3.5);
+    const double top = 30.0 / 41 * s.height, shoulder = top - 0.065 * s.height, hip = 17.0 / 41 * s.height;
+    const double shoulderHalf = 0.5 * (15.0 + (11.0 - 15.0) * (shoulder - hip) / (top - hip)) / 41 * s.height;
+    CHECK(shoulderHalf - leftArm.min[0] > 3.3);
+    CHECK(shoulderHalf + rightArm.max[0] > 3.3);
     CHECK(leftArm.min[0] > 1.0);  // (the torso's middle left whole between the holes)
     // Checked.
     s.height = 10.0;
@@ -197,8 +200,8 @@ TEST_CASE("Brick figure: the figure's head on a brick body", "[brickfig]")
     const Bounds head = doc.worldBounds(made.parts[0]);
     const Bounds torso = doc.worldBounds(made.parts[1]);
     // The head the top 30% of the height, on the torso's top, its socket over the post.
-    CHECK_THAT(double(head.size()[2]), WithinAbs(0.30 * s.height, 1.0));
-    CHECK_THAT(double(head.min[2]), WithinAbs(0.70 * s.height, 0.8));
+    CHECK_THAT(double(head.size()[2]), WithinAbs(11.0 / 41 * s.height, 1.0));
+    CHECK_THAT(double(head.min[2]), WithinAbs(30.0 / 41 * s.height, 0.8));
     CHECK(torso.max[2] > head.min[2]);  // the post up into it
     const auto onPlateSolid = [&](ObjectId id) { return meshkernel::transformed(doc.meshSolid(id), doc.worldTransform(id)); };
     CHECK(meshkernel::volume(meshkernel::intersected({onPlateSolid(made.parts[0]), onPlateSolid(made.parts[1])})) < 0.5);
@@ -237,7 +240,7 @@ TEST_CASE("Brick figure: a big head cut under its chin, centred on the post", "[
     const Bounds head = doc.worldBounds(made.parts[0]);
     const Bounds torso = doc.worldBounds(made.parts[1]);
     // All the head (36 mm round, cut under it): 30% of the height, a sphere's width.
-    CHECK_THAT(double(head.size()[2]), WithinAbs(0.30 * s.height, 1.0));
+    CHECK_THAT(double(head.size()[2]), WithinAbs(11.0 / 41 * s.height, 1.0));
     CHECK(head.size()[0] > 0.8 * head.size()[2]);
     // Its neck on the post's middle: the head a little forward of the torso's middle (as it
     // was of its neck), not more.
@@ -299,8 +302,8 @@ TEST_CASE("Brick figure: a quick preview, and a head marked with a mask", "[bric
     s.headMask = {dab};
     const auto masked = brickfig::build(doc, figure, skeleton.points, s);
     const Bounds head = masked[0].mesh.bounds();
-    CHECK_THAT(double(head.size()[2]), WithinAbs(0.30 * s.height, 1.0));
-    CHECK_THAT(double(head.min[2]), WithinAbs(0.70 * s.height, 0.8));
+    CHECK_THAT(double(head.size()[2]), WithinAbs(11.0 / 41 * s.height, 1.0));
+    CHECK_THAT(double(head.min[2]), WithinAbs(30.0 / 41 * s.height, 0.8));
     // Nothing masked round the neck (a speck on the foot): refused, plainly.
     MaskDab speck;
     speck.centre = {b.center()[0] + 12.0, b.min[1], 3.0};

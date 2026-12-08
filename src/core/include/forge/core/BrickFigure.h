@@ -26,7 +26,7 @@ enum class Build { Parts, OnePiece };
 
 struct Settings {
     double height = 41.0;    // mm, the whole figure printed, head included (the toys' own: slice 162)
-    double headSize = 1.0;   // the head's size against the usual (the top 30% of the height)
+    double headSize = 1.0;   // the head's size against the usual (the top 27% of the height, as the toys)
     Build build = Build::Parts;
     double fit = 0.15;       // mm: room round each peg in its hole
     double grip = 3.0;       // mm: the hands' grip holes (0: none); Accessories' handles are 3 mm
