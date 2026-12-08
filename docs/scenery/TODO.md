@@ -20,7 +20,7 @@ section; move an item to the roadmap when it's picked up.
 8. Roofs: tiles, slates, corrugated metal (S43); sawtooth, lean-to and dome roofs (S44). Done.
 9. Ruins: broken wall tops, missing bricks, battle damage (S45); towers broken across, walls and fences (S46). Done.
 10. Trees: oak, pine, bamboo, cactus, crystal and coral alien trees; trunk and foliage as two shapes (S47). Done.
-11. Forge3D: Brick Figure's pieces placed on the plate; drag the head's cut disc in the view.
+11. Forge3D: Brick Figure's pieces placed on the plate; drag the head's cut disc in the view (Forge3D 0.166). Done.
 
 ## Printing
 
@@ -73,9 +73,7 @@ section; move an item to the roadmap when it's picked up.
 
 ## Forge3D (figures)
 
-- Brick Figure: find room on the plate for what it makes (it goes to the right, often off the plate).
 - Brick Figure: the pegs', axle's and post's fit, once a test print says how tight they are.
-- Drag the head's cut disc (Brick Figure, Bobblehead) in the view, not only by the number boxes.
 
 ## Releases
 

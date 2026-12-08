@@ -73,6 +73,73 @@ std::array<double, 3> sizeFacing(const std::vector<Vec3>& pts, const Vec3& down)
 
 }  // namespace
 
+std::vector<std::optional<Vec3>> roomOnPlate(const Document& doc, const std::vector<Bounds>& boxes,
+                                             const std::array<double, 3>& plate, const Vec3& near, double gap,
+                                             bool together)
+{
+    struct Rect {
+        double x0, y0, x1, y1;
+    };
+    std::vector<Rect> taken;
+    for (ObjectId id : doc.topLevelIds()) {
+        const Bounds b = doc.worldBounds(id);
+        if (b.valid)
+            taken.push_back({b.min[0] - gap, b.min[1] - gap, b.max[0] + gap, b.max[1] + gap});
+    }
+    const double hx = plate[0] / 2, hy = plate[1] / 2;
+    // Where a w x d box's middle can go, nearest `near` first; a 1 mm grid (finer on a small plate).
+    const auto place = [&](double w, double d, double h) -> std::optional<std::array<double, 2>> {
+        if (w > plate[0] || d > plate[1] || h > plate[2] + 1e-6)
+            return std::nullopt;
+        const double step = std::clamp(std::min(plate[0], plate[1]) / 200.0, 0.25, 1.0);
+        std::optional<std::array<double, 2>> best;
+        double bestD = 0.0;
+        for (double x = -hx + w / 2; x <= hx - w / 2 + 1e-9; x += step)
+            for (double y = -hy + d / 2; y <= hy - d / 2 + 1e-9; y += step) {
+                const double dd = (x - near[0]) * (x - near[0]) + (y - near[1]) * (y - near[1]);
+                if (best && dd >= bestD)
+                    continue;
+                bool clear = true;
+                for (const Rect& r : taken)
+                    if (x - w / 2 < r.x1 && x + w / 2 > r.x0 && y - d / 2 < r.y1 && y + d / 2 > r.y0) {
+                        clear = false;
+                        break;
+                    }
+                if (clear)
+                    best = std::array<double, 2>{x, y}, bestD = dd;
+            }
+        return best;
+    };
+    std::vector<std::optional<Vec3>> out(boxes.size());
+    if (together) {
+        Bounds all;
+        for (const Bounds& b : boxes)
+            if (b.valid) {
+                all.expand(b.min[0], b.min[1], b.min[2]);
+                all.expand(b.max[0], b.max[1], b.max[2]);
+            }
+        if (!all.valid)
+            return out;
+        const auto at = place(all.size()[0], all.size()[1], all.max[2]);
+        if (at)
+            for (std::size_t i = 0; i < boxes.size(); ++i)
+                out[i] = Vec3{(*at)[0] - all.center()[0], (*at)[1] - all.center()[1], 0.0};
+        return out;
+    }
+    for (std::size_t i = 0; i < boxes.size(); ++i) {
+        const Bounds& b = boxes[i];
+        if (!b.valid)
+            continue;
+        const auto at = place(b.size()[0], b.size()[1], b.max[2]);
+        if (!at)
+            continue;
+        out[i] = Vec3{(*at)[0] - b.center()[0], (*at)[1] - b.center()[1], 0.0};
+        taken.push_back({(*at)[0] - b.size()[0] / 2 - gap, (*at)[1] - b.size()[1] / 2 - gap,
+                         (*at)[0] + b.size()[0] / 2 + gap, (*at)[1] + b.size()[1] / 2 + gap});
+    }
+    return out;
+}
+
 double plateCentreX(int index, double plateWidth)
 {
     return double(index) * (plateWidth + kPlateGap);

@@ -219,6 +219,10 @@ PoseFigurePanel::PoseFigurePanel(QWidget* parent) : QWidget(parent)
     m_cutPlace = new QWidget;
     auto* place = new QFormLayout(m_cutPlace);
     place->setContentsMargins(0, 0, 0, 0);
+    auto* dragHint = new QLabel(tr("Or drag the orange disc in the view: by its middle or sides up or down the neck, "
+                                   "by its front or back edge to tip it."));
+    dragHint->setWordWrap(true);
+    place->addRow(dragHint);
     m_cutRaise = new QDoubleSpinBox;
     m_cutRaise->setRange(-figurestyle::kMostRaise, figurestyle::kMostRaise);
     m_cutRaise->setDecimals(1);
@@ -440,6 +444,12 @@ double PoseFigurePanel::cutRaise() const
 double PoseFigurePanel::cutTilt() const
 {
     return m_cutTilt->value();
+}
+
+void PoseFigurePanel::setCut(double raise, double tilt)
+{
+    m_cutRaise->setValue(raise);
+    m_cutTilt->setValue(tilt);
 }
 
 int PoseFigurePanel::style() const

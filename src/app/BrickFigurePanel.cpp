@@ -77,7 +77,9 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     auto* cutColumn = new QVBoxLayout(m_cutPlace);
     cutColumn->setContentsMargins(0, 0, 0, 0);
     cutColumn->addWidget(wrapped(tr("The orange disc on the figure is the cut: found under the chin, where the neck "
-                                    "is narrowest. Move it until it's where the head should come off.")));
+                                    "is narrowest. Move it until it's where the head should come off: drag it in the view (by its "
+                                    "middle or sides to slide it up or down the neck, by its front or back edge "
+                                    "to tip it), or set it here.")));
     auto* cutForm = new QFormLayout;
     m_raise = spin(-figurestyle::kMostRaise, figurestyle::kMostRaise, 1, 0.5, tr(" mm"),
                    tr("Move the cut up the neck (more) or down it (less than 0) from where Forge3D found it"));
@@ -239,6 +241,12 @@ void BrickFigurePanel::remember() const
     p.setValue(QStringLiteral("brickFigure/onePiece"), m_build->currentIndex() == 1);
     p.setValue(QStringLiteral("brickFigure/fit"), m_fit->value());
     p.setValue(QStringLiteral("brickFigure/grip"), m_grip->value());
+}
+
+void BrickFigurePanel::setCut(double raise, double tilt)
+{
+    m_raise->setValue(raise);
+    m_tilt->setValue(tilt);
 }
 
 brickfig::Settings BrickFigurePanel::settings() const

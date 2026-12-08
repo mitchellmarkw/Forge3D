@@ -3546,8 +3546,14 @@ void MainWindow::onLeftPressed(const QVector3D& origin, const QVector3D& directi
         poseGrab(origin, direction);  // a part on a joint turns as it's dragged
         return;
     }
+    if (m_brickMode.active) {
+        if (brickDiscGrab(origin, direction))  // the head's cut (slice 159)
+            m_pressOnHandle = true;
+        return;
+    }
     if (m_poseFigureMode.active) {
-        poseFigureGrab(origin, direction);  // a ball of the skeleton
+        if (poseFigureGrab(origin, direction))  // a ball of the skeleton, or the head's cut
+            m_pressOnHandle = m_poseFigureMode.grip.has_value();
         return;
     }
     if (m_cutPartsMode.active) {
@@ -3757,6 +3763,10 @@ void MainWindow::onLeftDragged(const QVector3D& origin, const QVector3D& directi
     }
     if (m_poseMode.active) {
         poseDrag(origin, direction);
+        return;
+    }
+    if (m_brickMode.active) {
+        brickDiscDrag(origin, direction);
         return;
     }
     if (m_poseFigureMode.active) {
@@ -3999,6 +4009,10 @@ void MainWindow::onLeftReleased(bool wasDrag)
     }
     if (m_poseMode.active) {
         m_poseMode.dragging = false;
+        return;
+    }
+    if (m_brickMode.active && m_brickMode.grip) {
+        m_brickMode.grip.reset();
         return;
     }
     if (m_poseFigureMode.active) {
@@ -12982,6 +12996,7 @@ brickfig::Settings MainWindow::brickSettings() const
     brickfig::Settings s = m_brickPanel->settings();
     if (m_brickPanel->headByMask())
         s.headMask = m_brickMode.headMask;
+    s.plate = printerVolume();  // (put where there's room on it: slice 159)
     return s;
 }
 
@@ -13069,6 +13084,38 @@ void MainWindow::updateBrickPreview()
     refreshScene();
 }
 
+bool MainWindow::brickDiscGrab(const QVector3D& origin, const QVector3D& direction)
+{
+    auto& mode = m_brickMode;
+    mode.grip.reset();
+    if (!mode.disc || m_brickPanel->headByMask())
+        return false;
+    const brickfig::Settings s = m_brickPanel->settings();
+    try {
+        const figurestyle::NeckCut nc = figurestyle::neckCut(*mode.surface, mode.points, s.raise, s.tilt);
+        mode.grip = figurestyle::gripDisc(*mode.surface, mode.points, s.raise, s.tilt, nc,
+                                          std::max(2.4 * nc.radius, 4.0), Vec3{origin.x(), origin.y(), origin.z()},
+                                          Vec3{direction.x(), direction.y(), direction.z()});
+    } catch (const std::exception&) {
+        return false;
+    }
+    if (mode.grip)
+        statusBar()->showMessage(mode.grip->tipping ? tr("Tipping the cut: drag its edge up or down.")
+                                                    : tr("Moving the cut up or down the neck."),
+                                 4000);
+    return mode.grip.has_value();
+}
+
+void MainWindow::brickDiscDrag(const QVector3D& origin, const QVector3D& direction)
+{
+    auto& mode = m_brickMode;
+    if (!mode.grip)
+        return;
+    const auto cut = figurestyle::dragDisc(*mode.grip, Vec3{origin.x(), origin.y(), origin.z()},
+                                           Vec3{direction.x(), direction.y(), direction.z()});
+    m_brickPanel->setCut(cut[0], cut[1]);
+}
+
 void MainWindow::applyBrickFigure()
 {
     auto& mode = m_brickMode;
@@ -13092,11 +13139,16 @@ void MainWindow::applyBrickFigure()
     endBrickFigure();
     if (!made.parts.empty())
         setSelection(made.parts.front());
+    const QString where = !made.onPlate   ? tr("There wasn't room for all of it on the plate: what didn't fit is "
+                                             "beside the figure (Kit Layout puts it on another plate).")
+                          : made.together ? tr("On the plate beside the figure.")
+                                          : tr("On the plate where there was room, its parts apart.");
     statusBar()->showMessage(made.parts.size() > 1
-                                 ? tr("Brick figure made beside the figure: the head, torso, arms and legs. Print them "
-                                      "(Arrange or Kit Layout lays them out), then press them together.")
-                                 : tr("Brick figure made beside the figure, in one piece."),
-                             10000);
+                                 ? tr("Brick figure made: the head, torso, arms and legs. %1 Print them, then press "
+                                      "them together.")
+                                       .arg(where)
+                                 : tr("Brick figure made, in one piece. %1").arg(where),
+                             12000);
 }
 
 void MainWindow::startHeadMask(ObjectId figure, const figurestyle::Spring& spring)
@@ -16682,6 +16734,29 @@ void MainWindow::updatePoseFigurePreview()
 bool MainWindow::poseFigureGrab(const QVector3D& origin, const QVector3D& direction)
 {
     auto& mode = m_poseFigureMode;
+    mode.grip.reset();
+    // A bobblehead's cut at the neck, where it's shown (slice 159): dragged up the neck or tipped.
+    if (m_poseFigurePanel->posing() && mode.posed && m_poseFigurePanel->showingStyle() &&
+        m_poseFigurePanel->separateHead() && !m_poseFigurePanel->headByMask()) {
+        const Transform toStep = mode.frame.inverse();
+        const Vec3 o = toStep.apply(Vec3{origin.x(), origin.y(), origin.z()});
+        const Vec3 tip = toStep.apply(Vec3{origin.x() + direction.x(), origin.y() + direction.y(), origin.z() + direction.z()});
+        try {
+            const double raise = m_poseFigurePanel->cutRaise(), tilt = m_poseFigurePanel->cutTilt();
+            const figurestyle::NeckCut nc = figurestyle::neckCut(*mode.posed, mode.shown, raise, tilt);
+            mode.grip = figurestyle::gripDisc(*mode.posed, mode.shown, raise, tilt, nc,
+                                              std::max(2.2 * nc.radius, m_poseFigurePanel->spring().diameter), o,
+                                              Vec3{tip[0] - o[0], tip[1] - o[1], tip[2] - o[2]});
+        } catch (const std::exception&) {
+            mode.grip.reset();
+        }
+        if (mode.grip) {
+            statusBar()->showMessage(mode.grip->tipping ? tr("Tipping the cut: drag its edge up or down.")
+                                                        : tr("Moving the cut up or down the neck."),
+                                     4000);
+            return true;
+        }
+    }
     const QVector3D d = direction.normalized();
     // The ball nearest the eye under the mouse (a little room around each).
     const double reach = 2.0 * ballRadius(mode.shown);
@@ -16729,6 +16804,14 @@ bool MainWindow::poseFigureGrab(const QVector3D& origin, const QVector3D& direct
 void MainWindow::poseFigureDrag(const QVector3D& origin, const QVector3D& direction)
 {
     auto& mode = m_poseFigureMode;
+    if (mode.grip) {
+        const Transform toStep = mode.frame.inverse();
+        const Vec3 o = toStep.apply(Vec3{origin.x(), origin.y(), origin.z()});
+        const Vec3 tip = toStep.apply(Vec3{origin.x() + direction.x(), origin.y() + direction.y(), origin.z() + direction.z()});
+        const auto cut = figurestyle::dragDisc(*mode.grip, o, Vec3{tip[0] - o[0], tip[1] - o[1], tip[2] - o[2]});
+        m_poseFigurePanel->setCut(cut[0], cut[1]);
+        return;
+    }
     if (mode.picked < 0)
         return;
     const QVector3D p(float(mode.dragPlanePoint[0]), float(mode.dragPlanePoint[1]), float(mode.dragPlanePoint[2]));
@@ -16830,6 +16913,7 @@ void MainWindow::poseFigureDrag(const QVector3D& origin, const QVector3D& direct
 void MainWindow::poseFigureRelease()
 {
     auto& mode = m_poseFigureMode;
+    mode.grip.reset();
     if (mode.picked < 0)
         return;
     mode.picked = -1;

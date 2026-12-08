@@ -53,7 +53,7 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S44 (Forge3D 155) | Roofs, part 2: lean-to, sawtooth and dome roofs | Done |
 | S45 (Forge3D 156) | Ruins: broken wall tops, missing bricks, shell holes, rubble | Done |
 | S46 (Forge3D 157) | Ruins: towers broken across; walls' and fences' ruins | Done |
-| S47 (Forge3D 158) | Trees: bamboo, cactus, pine, crystal and coral; trunk and foliage as two shapes | **Delivered for testing** |
+| S47 (Forge3D 158) | Trees: bamboo, cactus, pine, crystal and coral; trunk and foliage as two shapes | Done |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

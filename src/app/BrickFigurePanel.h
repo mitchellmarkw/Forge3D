@@ -28,6 +28,8 @@ public:
     // How much of the head is painted (0: none yet).
     void setMaskStrokes(int strokes);
     void setStatus(const QString& text, bool problem);
+    // The head's cut, dragged in the view (slice 159).
+    void setCut(double raise, double tilt);
 
 signals:
     void cutChanged();

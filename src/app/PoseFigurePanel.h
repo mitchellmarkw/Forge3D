@@ -46,6 +46,7 @@ public:
     bool headByMask() const;
     double cutRaise() const;  // mm up the neck from where it's found
     double cutTilt() const;   // degrees, forward
+    void setCut(double raise, double tilt);  // (dragged in the view: slice 159)
     // The settings now (after a ball was dragged, a pose chosen...).
     void setFinish(const PosedFinish& f);
     bool posing() const;

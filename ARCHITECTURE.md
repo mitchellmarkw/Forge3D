@@ -2217,6 +2217,21 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Brick Figure on the plate; the head's cut dragged (slice 159, Forge3D 0.166.0)
+
+- `roomOnPlate` (Layout.h): for boxes as they are now, offsets that stand each on plate 1 clear of every top-level
+  shape (and of the boxes placed before it), `gap` apart, as near a wanted point as can be (a 1 mm grid search, or
+  finer on a small plate); `together` moves them as one. A box with no room (or too tall) gets nothing.
+- `brickfig::Settings::plate` (0: beside the figure, as before; MainWindow sets the printer's volume) and
+  `brickfig::findRoom`: the parts together beside the figure if they fit, else apart; `Made::onPlate` and
+  `Made::together` say which, for the status bar. The preview is placed the same way.
+- `figurestyle::gripDisc`/`dragDisc`: picking the cut's disc (the ray's hit on its plane, or its nearest point to
+  the middle laid on it when seen edge on). The tipping axis comes from the cut 2° more tipped; a pick in front
+  of or behind it by more than 0.8 of the neck's radius tips (the tilt's change from the picked spot's movement
+  along the normal: −lever·sin θ), else it slides (the raise follows that movement). The panels' spin boxes are
+  set (`setCut`), so the previews follow as when typed. A bobblehead's disc is in the Pose Figure step's
+  coordinates: the ray is taken into them first.
+
 ## Trees: bamboo, cactus, pine, crystal, coral; two shapes (slice 158, Forge3D 0.165.0, Scenery 0.47.0, file format 94)
 
 - `TreeKind` gains Bamboo, Cactus and Pine and `AlienStyle` Crystal and Coral (appended, so older numbers keep

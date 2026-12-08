@@ -5,6 +5,7 @@
 #include "forge/core/Mesh.h"
 #include "forge/core/Rig.h"
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,9 @@ struct Settings {
     // Or the head is what's masked (slice 109; plate coordinates): cut flat through the
     // mask's edge. Empty: the neck's cut above.
     std::vector<MaskDab> headMask;
+    // The printer's plate (slice 159): what's made is put where there's room on plate 1, beside
+    // the figure if it can be, else its parts apart wherever they fit. All 0: just beside it.
+    std::array<double, 3> plate{0.0, 0.0, 0.0};
     bool operator==(const Settings&) const = default;
 };
 inline constexpr double kLeastHeight = 20.0, kMostHeight = 400.0;
@@ -50,6 +54,7 @@ void check(const Settings& s);
 struct Part {
     std::string name;
     Mesh mesh;
+    bool onPlate = true;  // (false: there was no room for it on plate 1; it's beside the figure)
 };
 // `coarseness`: how much bigger than usual the surfaces' steps are (a quick preview: 3).
 std::vector<Part> body(const Settings& s, double coarseness = 1.0);
@@ -62,15 +67,20 @@ struct Seat {
 Seat seatFor(const Settings& s);
 
 // Every part as it will be made (the head first; one piece: one part), where it will be on
-// the plate, beside the figure. `preview`: quickly, coarser, the head without its socket.
+// the plate: beside the figure, where there's room (Settings::plate). `preview`: quickly, coarser, the head without its socket.
 // Throws std::invalid_argument (in plain words) if it can't be made.
 std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s,
                         bool preview = false);
+// Moves the parts (as made, beside the figure) to where there's room on plate 1: together if
+// they fit so (true), else each wherever it fits (false); one with no room stays (onPlate false).
+bool findRoom(const Document& doc, std::vector<Part>& parts, const std::array<double, 3>& plate);
 // The preview's parts as one surface (for showing).
 Mesh preview(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s);
 
 struct Made {
     std::vector<ObjectId> parts;  // the head first
+    bool onPlate = true;          // every part found room on plate 1 (see Settings::plate)
+    bool together = true;         // ...stood together, as the figure
 };
 // Takes the head off the figure (a shape on the plate; `points` its skeleton in plate
 // coordinates) at the neck's cut, stands it up, sizes it for the body and sets the middle

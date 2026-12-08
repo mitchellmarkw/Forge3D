@@ -6,6 +6,8 @@
 #include "forge/core/FileFormat.h"
 #include "forge/core/History.h"
 #include "forge/core/BrickFigure.h"
+#include "forge/core/FigureStyle.h"
+#include "forge/core/Layout.h"
 #include "forge/core/LimbCut.h"
 #include "forge/core/MeshKernel.h"
 #include "forge/core/Rig.h"
@@ -282,4 +284,84 @@ TEST_CASE("Brick figure: a quick preview, and a head marked with a mask", "[bric
     speck.radius = 0.5;
     s.headMask = {speck};
     CHECK_THROWS_AS(brickfig::build(doc, figure, skeleton.points, s), std::invalid_argument);
+}
+
+TEST_CASE("Brick figure: put where there's room on the plate", "[brickfig]")
+{
+    // Room on plate 1 for a box: as near where it's wanted as it can be, clear of what's there.
+    {
+        Document empty;
+        Bounds box;
+        box.expand(0, 0, 0);
+        box.expand(10, 10, 10);
+        const auto at = roomOnPlate(empty, {box}, {100, 100, 100}, {20, 0, 0});
+        REQUIRE(at[0]);
+        CHECK_THAT((*at[0])[0] + 5.0, WithinAbs(20.0, 1.0));
+        CHECK_THAT((*at[0])[1] + 5.0, WithinAbs(0.0, 1.0));
+        Bounds tall = box;
+        tall.expand(0, 0, 200);
+        CHECK_FALSE(roomOnPlate(empty, {tall}, {100, 100, 100}, {0, 0, 0})[0]);
+    }
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId figure = addFigure(stack, doc, trianglesOf(tFigure()));
+    const PosedFinish skeleton = rig::fit(onPlate(doc, figure));
+    brickfig::Settings s;
+    s.height = 80.0;
+    s.plate = {220.0, 220.0, 250.0};
+    const brickfig::Made made = brickfig::make(stack, doc, figure, skeleton.points, s);
+    CHECK(made.onPlate);
+    const Bounds fb = doc.worldBounds(figure);
+    std::vector<Bounds> boxes;
+    for (ObjectId id : made.parts) {
+        const Bounds b = doc.worldBounds(id);
+        INFO(doc.find(id)->name);
+        // On plate 1...
+        CHECK(plateHolding(b, s.plate) == 0);
+        // ...clear of the figure, and of each other.
+        const bool clear = b.min[0] >= fb.max[0] || b.max[0] <= fb.min[0] || b.min[1] >= fb.max[1] || b.max[1] <= fb.min[1];
+        CHECK(clear);
+        for (const Bounds& o : boxes)
+            CHECK((b.min[0] >= o.max[0] || b.max[0] <= o.min[0] || b.min[1] >= o.max[1] || b.max[1] <= o.min[1]));
+        if (!made.together)
+            boxes.push_back(b);
+    }
+    stack.undo();
+    // A plate too small for it: what doesn't fit stays beside the figure (said so).
+    s.plate = {60.0, 60.0, 250.0};
+    const brickfig::Made squeezed = brickfig::make(stack, doc, figure, skeleton.points, s);
+    CHECK_FALSE(squeezed.onPlate);
+    CHECK(doc.worldBounds(squeezed.parts[0]).min[0] > fb.max[0]);
+}
+
+TEST_CASE("Brick figure: the head's cut dragged in the view", "[brickfig]")
+{
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId figure = addFigure(stack, doc, trianglesOf(tFigure()));
+    const Mesh surface = onPlate(doc, figure);
+    const PosedFinish skeleton = rig::fit(surface);
+    const figurestyle::NeckCut nc = figurestyle::neckCut(surface, skeleton.points);
+    const double R = std::max(2.4 * nc.radius, 4.0);
+    const Vec3 p = nc.point;
+    // Picked in the middle, from above: it slides; dragged (seen from the side) 3 mm up, it's 3 mm higher.
+    const auto middle = figurestyle::gripDisc(surface, skeleton.points, 0.0, 0.0, nc, R, {p[0], p[1], p[2] + 100}, {0, 0, -1});
+    REQUIRE(middle);
+    CHECK_FALSE(middle->tipping);
+    const auto up = figurestyle::dragDisc(*middle, {p[0] + 100, p[1], p[2] + 3.0}, {-1, 0, 0});
+    CHECK_THAT(up[0], WithinAbs(3.0 * nc.normal[2], 0.3));
+    CHECK(up[1] == 0.0);
+    // Missed: nothing.
+    CHECK_FALSE(figurestyle::gripDisc(surface, skeleton.points, 0.0, 0.0, nc, R, {p[0] + 3 * R, p[1], p[2] + 100}, {0, 0, -1}));
+    // Picked at its front edge (-Y) and dragged down: it tips forward.
+    const Vec3 front{p[0], p[1] - 0.9 * R, p[2]};
+    const auto edge = figurestyle::gripDisc(surface, skeleton.points, 0.0, 0.0, nc, R, {front[0], front[1], front[2] + 100}, {0, 0, -1});
+    REQUIRE(edge);
+    CHECK(edge->tipping);
+    const auto tipped = figurestyle::dragDisc(*edge, {front[0] + 100, front[1], front[2] - 2.0}, {-1, 0, 0});
+    CHECK(tipped[1] > 3.0);
+    CHECK(tipped[1] <= figurestyle::kMostTilt);
+    CHECK(tipped[0] == 0.0);
+    // ...and up: back.
+    CHECK(figurestyle::dragDisc(*edge, {front[0] + 100, front[1], front[2] + 2.0}, {-1, 0, 0})[1] < -3.0);
 }
