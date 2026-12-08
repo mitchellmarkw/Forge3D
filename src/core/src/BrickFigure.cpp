@@ -117,7 +117,7 @@ Sizes sizesFor(const Settings& s)
     z.pegR = std::max(0.9, 0.025 * T);
     z.pegL = 0.045 * T;
     z.postR = std::max(1.0, 0.04 * T);
-    z.postH = 0.05 * T;
+    z.postH = s.postHeight;
     return z;
 }
 
@@ -244,6 +244,10 @@ void check(const Settings& s)
         throw std::invalid_argument("The head's size must be from 60% to 160%.");
     if (!(std::abs(s.headForward) <= 0.2 * s.height))
         throw std::invalid_argument("The head can be moved at most a fifth of the height forward or back.");
+    if (!(std::abs(s.headSide) <= 0.2 * s.height))
+        throw std::invalid_argument("The head can be moved at most a fifth of the height to either side.");
+    if (!(s.postHeight >= 0.5 && s.postHeight <= 0.2 * s.height))
+        throw std::invalid_argument("The head's post must be from 0.5 mm to a fifth of the height tall.");
     if (!(s.fit >= 0.0 && s.fit <= 1.0))
         throw std::invalid_argument("The fit must be from 0 to 1 mm.");
     const Sizes z = sizesFor(s);
@@ -422,6 +426,7 @@ std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points&
     Transform grow;
     for (int r = 0; r < 3; ++r)
         grow.m[std::size_t(r)][std::size_t(r)] = scale;
+    grow.m[0][3] = s.headSide;
     grow.m[1][3] = -s.headForward;  // the figure faces -Y
     grow.m[2][3] = z.torsoTop;
     head = meshkernel::transformed(head, grow);

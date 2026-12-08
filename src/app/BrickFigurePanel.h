@@ -50,6 +50,8 @@ private:
     QDoubleSpinBox* m_tilt = nullptr;
     QSpinBox* m_headSize = nullptr;
     QDoubleSpinBox* m_forward = nullptr;
+    QDoubleSpinBox* m_side = nullptr;  // slice 160
+    QDoubleSpinBox* m_post = nullptr;
     QComboBox* m_build = nullptr;
     QDoubleSpinBox* m_height = nullptr;
     QDoubleSpinBox* m_fit = nullptr;
