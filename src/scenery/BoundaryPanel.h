@@ -70,6 +70,12 @@ private:
     QCheckBox* m_coping = nullptr;
     QCheckBox* m_battlements = nullptr;
     QGroupBox* m_castle = nullptr;  // slice 149
+    // Slice 157: a ruin.
+    QGroupBox* m_ruinBox = nullptr;
+    QDoubleSpinBox* m_ruin = nullptr;
+    QDoubleSpinBox* m_missing = nullptr;
+    QDoubleSpinBox* m_shellHoles = nullptr;
+    QCheckBox* m_rubble = nullptr;
     QCheckBox* m_towers = nullptr;
     QWidget* m_towerFields = nullptr;
     QComboBox* m_towerShape = nullptr;

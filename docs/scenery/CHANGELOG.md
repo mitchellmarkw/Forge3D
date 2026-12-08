@@ -1,5 +1,21 @@
 # Forge3D Scenery changelog
 
+## 0.46.0 Beta — Ruined towers, walls and fences (2026-12-07)
+
+- **Towers in a ruin** now break the way ruined towers do: across on a slant, lower toward one side (a different
+  way for each), terraced course by course, and jagged round the rim block by block. Before, a tower's top came
+  out almost level.
+- A ruin's walls break from their own height (towers taller than the walls no longer leave them hardly broken),
+  their tops varying more along their length.
+- Shell holes can land on the towers too; rough stone and fieldstone walls lose stones (**Bricks missing**
+  now works for them as well).
+- Rubble heaps are smoother, in proportion to the wall (no wider than 0.4 of its height), with smaller,
+  more varied fragments.
+- **Walls and fences** have a **Ruin** group too: **Broken down** for every kind (a fence's pickets or panels
+  broken off), and for walls **Bricks missing**, **Shell holes** and **Rubble at the wall's foot**; a curtain
+  wall's towers broken each on its own. Its coping is left off a broken-down wall.
+- Saved in file format 93 (Forge3D 0.164 or later opens it).
+
 ## 0.45.0 Beta — Ruins (2026-12-06)
 
 - **Ruin**, in the building designer (tick it to start at 50% broken down, 10% missing, 2 shell holes):

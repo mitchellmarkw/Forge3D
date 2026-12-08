@@ -587,6 +587,7 @@ json bodyToJson(const Body& b)
                              {"buttresses", t.buttresses},
                              {"buttressSpacing", t.buttressSpacing},
                              {"gallery", galleryName(t.gallery)},
+                             {"ruin", json{{"broken", t.ruin}, {"missing", t.missing}, {"shellHoles", t.shellHoles}, {"rubble", t.rubble}}},
                              {"postSpacing", t.postSpacing},
                              {"rails", t.rails},
                              {"base", t.base},
@@ -1383,6 +1384,12 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             t.buttresses = bj->value("buttresses", false);
             t.buttressSpacing = bj->value("buttressSpacing", t.buttressSpacing);
             t.gallery = galleryOf(bj->value("gallery", std::string("none")));
+            if (const auto rj = bj->find("ruin"); rj != bj->end() && rj->is_object()) {  // slice 157
+                t.ruin = rj->value("broken", 0.0);
+                t.missing = rj->value("missing", 0.0);
+                t.shellHoles = rj->value("shellHoles", 0);
+                t.rubble = rj->value("rubble", true);
+            }
             t.postSpacing = bj->value("postSpacing", t.postSpacing);
             t.rails = bj->value("rails", t.rails);
             t.base = bj->value("base", t.base);

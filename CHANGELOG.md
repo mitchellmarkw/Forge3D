@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.164.0 Beta — Slice 157: opens Scenery's ruined walls and fences (2026-12-07)
+
+- Forge3D opens Scenery 0.46's ruined walls and fences.
+- File format 93 (a boundary's "ruin").
+
 ## 0.163.0 Beta — Slice 156: opens Scenery's ruins (2026-12-06)
 
 - Forge3D opens Scenery 0.45's ruined buildings.

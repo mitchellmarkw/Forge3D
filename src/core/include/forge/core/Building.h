@@ -4,6 +4,7 @@
 #include "forge/core/Body.h"
 #include "forge/core/BuildingSpec.h"
 #include "forge/core/Mesh.h"
+#include "forge/core/MeshKernel.h"
 
 #include <optional>
 #include <string>
@@ -72,6 +73,26 @@ int storeys(const BuildingSpec& s);
 bool jettied(const BuildingSpec& s);
 // Whether it's a ruin (broken down, bricks missing or shell holes; slice 156).
 bool ruined(const BuildingSpec& s);
+
+// A ruin's pieces (slice 157; buildings' and walls'), model mm. A tower in it: broken on its own.
+struct RuinTower {
+    double cx = 0, cy = 0, R = 0, top = 0;
+    bool round = true;
+};
+// `walls` (their top `wallTop` high) broken down by up to `ruin` % of their height: jagged, course
+// by course (`course` up, half a `unit` along), deeper in some places than others; each tower
+// broken across, lower one side, stepped by its blocks round it.
+MeshSolid brokenDown(const MeshSolid& walls, double wallTop, double ruin, double unit, double course, std::uint32_t seed,
+                     const std::vector<RuinTower>& towers);
+// Low heaps of rubble round `spots`: smooth mounds (no wider round than `reach`, for the wall's
+// size) strewn with tumbled blocks about `block` long and `blockHeight` high (none under the
+// ground).
+MeshSolid rubbleHeaps(const std::vector<std::array<double, 2>>& spots, double reach, double block, double blockHeight, double k,
+                      double sm, std::uint32_t seed);
+// A shell hole's rough ball, `r` round `at`.
+MeshSolid blastBall(const std::array<double, 3>& at, double r, std::uint32_t seed);
+// Only its pieces standing on the ground (any left hanging dropped).
+MeshSolid standingOnly(const MeshSolid& m);
 // Doors and gateways stand on the floor; the rest have a bottom of their own.
 inline bool fromFloor(OpeningKind k) { return k == OpeningKind::Door || k == OpeningKind::Gateway; }
 // A gatehouse (slice 124), at this one's scale and material: a 6 x 5 m block 4.5 m high, a gateway

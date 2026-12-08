@@ -2217,6 +2217,20 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Ruined towers; walls' and fences' ruins (slice 157, Forge3D 0.164.0, Scenery 0.46.0, file format 93)
+
+- `Ruin.cpp` (namespace `building`, declared in `Building.h`): `brokenDown(walls, wallTop, ruin, unit, course,
+  seed, towers)` is the slice-156 height field, measured from the walls' own top, with a medium noise cell
+  too; inside a `RuinTower`'s footprint its height is a tilted plane (toward a hashed low side, 0.15–1 of the
+  tower's depth of break) plus a rim-only jag stepped by half a unit round its girth (`loopNoise`), so a tower
+  breaks across rather than fanning. `rubbleHeaps(spots, reach, …)` (mounds no wider than `reach`, smooth wavy
+  edges, blocks ≤ reach/4), `blastBall`, `standingOnly`.
+- Buildings: shell holes pick walls or towers by run length; rough and fieldstone get scattered pockets.
+- `BoundarySpec::ruin/missing/shellHoles/rubble`: a wall's runs and towers are made with `missing` and their
+  share of `shellHoles` (by length); the merged boundary (not a hedge) is then `brokenDown` (its towers from the
+  corner points), rubble heaped along it either side, and `standingOnly`. Coping is left off when broken down.
+- Test: "Ruined towers break across; ruined walls and fences".
+
 ## Ruins (slice 156, Forge3D 0.163.0, Scenery 0.45.0, file format 92)
 
 - `BuildingSpec::ruin` (% broken down), `missing` (%), `shellHoles`, `rubble`; `building::ruined(s)`.

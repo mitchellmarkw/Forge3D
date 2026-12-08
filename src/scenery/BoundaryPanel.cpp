@@ -206,6 +206,24 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
     castle->addWidget(m_outsideLeft);
     layout->addWidget(m_castle);
 
+    // A ruin (slice 157).
+    m_ruinBox = new QGroupBox(tr("Ruin"));
+    m_ruinBox->setCheckable(true);
+    m_ruinBox->setChecked(false);
+    m_ruinBox->setToolTip(tr("Make it a ruin: broken down; a wall's bricks or stones missing, shell holes, rubble at its foot"));
+    auto* ruinForm = new QFormLayout(m_ruinBox);
+    m_ruin = spin(0, 100, 0, 5, tr(" %"), tr("How far it's broken down, at the most (jagged, deeper in some places than "
+                                            "others; its towers each broken across)"));
+    ruinForm->addRow(tr("Broken down:"), m_ruin);
+    m_missing = spin(0, 100, 0, 5, tr(" %"), tr("How many of a wall's bricks or stones are missing (more of them higher up)"));
+    ruinForm->addRow(tr("Bricks missing:"), m_missing);
+    m_shellHoles = spin(0, 30, 0, 1, QString(), tr("Holes blasted in a wall: some partway in, some right through"));
+    ruinForm->addRow(tr("Shell holes:"), m_shellHoles);
+    m_rubble = new QCheckBox(tr("Rubble at the wall's foot"));
+    m_rubble->setToolTip(tr("Low heaps of fallen bricks or stones either side of a wall"));
+    ruinForm->addRow(m_rubble);
+    layout->addWidget(m_ruinBox);
+
     // A wall's gateways (slice 126).
     auto* gatesBox = new QGroupBox(tr("Gateways"));
     m_gatesBox = gatesBox;
@@ -345,8 +363,20 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
         showKind();
         emit changed();
     };
-    for (QDoubleSpinBox* b : {m_towerSize, m_towerRise, m_buttressSpacing})
+    for (QDoubleSpinBox* b : {m_towerSize, m_towerRise, m_buttressSpacing, m_ruin, m_missing, m_shellHoles})
         connect(b, &QDoubleSpinBox::valueChanged, this, changedHere);
+    connect(m_rubble, &QCheckBox::toggled, this, changedHere);
+    connect(m_ruinBox, &QGroupBox::toggled, this, [this, changedHere](bool on) {
+        if (m_loading)
+            return;
+        if (on && m_ruin->value() <= 0 && m_missing->value() <= 0 && m_shellHoles->value() <= 0) {
+            const QSignalBlocker a(m_ruin), b(m_missing), c(m_shellHoles);
+            m_ruin->setValue(50);
+            m_missing->setValue(m_spec.kind == BoundaryKind::Wall ? 10 : 0);
+            m_shellHoles->setValue(m_spec.kind == BoundaryKind::Wall ? 2 : 0);
+        }
+        changedHere();
+    });
     for (QComboBox* c : {m_towerShape, m_towerTop, m_gallery})
         connect(c, &QComboBox::currentIndexChanged, this, changedHere);
     for (QCheckBox* c : {m_towers, m_stairs, m_buttresses, m_outsideLeft})
@@ -575,6 +605,11 @@ void BoundaryPanel::load()
     m_buttressSpacing->setValue(m_spec.buttressSpacing);
     m_outsideLeft->setChecked(m_spec.outsideLeft);
     m_gallery->setCurrentIndex(int(m_spec.gallery));
+    m_ruinBox->setChecked(m_spec.ruin > 0 || m_spec.missing > 0 || m_spec.shellHoles > 0);
+    m_ruin->setValue(m_spec.ruin);
+    m_missing->setValue(m_spec.missing);
+    m_shellHoles->setValue(m_spec.shellHoles);
+    m_rubble->setChecked(m_spec.rubble);
     m_parapet->setValue(m_spec.parapetHeight);
     m_merlon->setValue(m_spec.merlonWidth);
     m_crenel->setValue(m_spec.crenelWidth);
@@ -616,6 +651,11 @@ void BoundaryPanel::readFields()
     m_spec.buttressSpacing = m_buttressSpacing->value();
     m_spec.outsideLeft = m_outsideLeft->isChecked();
     m_spec.gallery = Gallery(m_gallery->currentIndex());
+    const bool ruin = m_ruinBox->isChecked();
+    m_spec.ruin = ruin ? m_ruin->value() : 0.0;
+    m_spec.missing = ruin && m_spec.kind == BoundaryKind::Wall ? m_missing->value() : 0.0;
+    m_spec.shellHoles = ruin && m_spec.kind == BoundaryKind::Wall ? int(std::lround(m_shellHoles->value())) : 0;
+    m_spec.rubble = m_rubble->isChecked();
     m_spec.parapetHeight = m_parapet->value();
     m_spec.merlonWidth = m_merlon->value();
     m_spec.crenelWidth = m_crenel->value();
@@ -644,6 +684,9 @@ void BoundaryPanel::showKind()
     m_pierSpacing->setEnabled(m_spec.piers);
     m_parapetFields->setVisible(m_spec.battlements);
     m_castle->setVisible(m_spec.kind == BoundaryKind::Wall);
+    m_ruinBox->setVisible(m_spec.kind != BoundaryKind::Hedge);
+    for (QWidget* w : std::initializer_list<QWidget*>{m_missing, m_shellHoles, m_rubble})
+        w->setEnabled(m_ruinBox->isChecked() && m_spec.kind == BoundaryKind::Wall);
     m_towerFields->setVisible(m_spec.towers);
     m_buttressSpacing->setEnabled(m_spec.buttresses);
     m_coping->setEnabled(!m_spec.battlements);

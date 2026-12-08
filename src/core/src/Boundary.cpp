@@ -3,6 +3,8 @@
 #include "forge/core/CastleTrim.h"
 
 #include "forge/core/Building.h"
+
+#include <random>
 #include "forge/core/CommandStack.h"
 #include "forge/core/Commands.h"
 #include "forge/core/Document.h"
@@ -240,6 +242,8 @@ void check(const BoundarySpec& s)
             throw std::invalid_argument("Two points are too close together (under 100 mm): move one, or take it out.");
     if (!(s.height >= 200 && s.height <= 30000))
         throw std::invalid_argument("It must be from 0.2 to 30 m high.");
+    if (!(s.ruin >= 0 && s.ruin <= 100) || !(s.missing >= 0 && s.missing <= 100) || s.shellHoles < 0 || s.shellHoles > 30)
+        throw std::invalid_argument("A ruin's amounts must be from 0 to 100%, its shell holes from 0 to 30.");
     if (s.kind == BoundaryKind::Hedge) {
         if (!(s.thickness >= 150 && s.thickness <= 10000))
             throw std::invalid_argument("A hedge must be from 150 mm to 10 m wide.");
@@ -416,6 +420,8 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
         run.merlonWidth = s.merlonWidth;
         run.crenelWidth = s.crenelWidth;
         run.smallest = s.smallest;
+        run.missing = s.missing;  // (a ruin's: slice 157; its breaking down and rubble done over it all)
+        run.rubble = false;
         const double T = s.thickness * k;
         const double top = (s.height + (s.battlements ? s.parapetHeight : 0.0)) * k;
         const double pier = 1.5 * T, pierTop = top + std::max(0.08 * H, 2 * sm);
@@ -429,6 +435,9 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
             return x.segment != y.segment ? x.segment < y.segment : x.along < y.along;
         });
         std::map<std::string, std::vector<MeshSolid>> gatePieces;
+        double runLength = 0, holesSoFar = 0;
+        for (const auto& [a, b] : segs)
+            runLength += std::hypot(b[0] - a[0], b[1] - a[1]);
         for (std::size_t i = 0; i < segs.size(); ++i) {
             const auto [a, b] = segs[i];
             const double L = std::hypot(b[0] - a[0], b[1] - a[1]), ang = angleOf(a, b);
@@ -459,11 +468,17 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
                 r.width = (u1 - u0) * s.scale;
                 r.depth = s.thickness;
                 r.seed = s.seed + std::uint32_t(i) * 101u + std::uint32_t(j) * 7u;
+                if (s.shellHoles > 0 && runLength > 0) {
+                    // (its share of the shell holes, by its length)
+                    const double before = holesSoFar;
+                    holesSoFar += s.shellHoles * (u1 - u0) / runLength;
+                    r.shellHoles = int(std::lround(holesSoFar)) - int(std::lround(before));
+                }
                 const building::Made made = building::make(r, quick);
                 for (const auto& nt : made.notes)
                     note(nt);
                 std::vector<MeshSolid> piece{meshkernel::fromTriangles(made.walls.positions, made.walls.indices)};
-                if (s.coping && !s.battlements)
+                if (s.coping && !s.battlements && !(s.ruin > 0))
                     piece.push_back(boxAt({-(u1 - u0) / 2 - over * 0.5, -T / 2 - over, top}, {(u1 - u0) / 2 + over * 0.5, T / 2 + over, top + cap}, 0, {0, 0, 0}));
                 parts.push_back(place(piece.size() == 1 ? piece[0] : meshkernel::merged(piece), (u0 + u1) / 2));
             }
@@ -576,6 +591,7 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
             tw.crenelWidth = s.crenelWidth;
             tw.towers = {t};
             tw.gallery = s.gallery;
+            tw.missing = s.missing;
             for (std::size_t i = 0; i < at.size(); ++i) {
                 tw.seed = s.seed + 9000u + std::uint32_t(i) * 17u;
                 const building::Made made = building::make(tw, quick);
@@ -829,7 +845,48 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
     if (quick) {
         meshkernel::triangles(meshkernel::together(parts), m.positions, m.indices);
     } else {
-        meshkernel::triangles(meshkernel::trimmed(meshkernel::merged(parts), {0, 0, 0}, {0, 0, 1}), m.positions, m.indices);
+        MeshSolid all = meshkernel::merged(parts);
+        if (s.kind != BoundaryKind::Hedge && (s.ruin > 0 || s.missing > 0 || s.shellHoles > 0)) {
+            // A ruin (slice 157): broken down all along (its towers each on their own), rubble at
+            // a wall's foot either side, nothing left hanging.
+            const bool wall = s.kind == BoundaryKind::Wall;
+            const double unit = wall && s.unitLength > 0 ? s.unitLength * k : 300.0 * k;
+            const double course = wall && s.unitHeight > 0 ? (s.unitHeight + s.joint) * k : 40.0 * k;
+            std::vector<building::RuinTower> towers;
+            if (wall && s.towers) {
+                std::vector<P2> at;
+                for (const auto& sg : segs)
+                    at.push_back(sg.first);
+                if (!s.closed && !segs.empty())
+                    at.push_back(segs.back().second);
+                const double top = (s.height + s.towerRise + (s.towerTop == TowerTop::Battlements ? s.parapetHeight : 0.0)) * k;
+                for (const P2& p : at)
+                    towers.push_back({p[0], p[1], towerAcross(s) * k / 2, top, s.towerShape == TowerShape::Round});
+            }
+            if (s.ruin > 0)
+                all = building::brokenDown(all, (s.height + (wall && s.battlements ? s.parapetHeight : 0.0)) * k, s.ruin, unit, course,
+                                           s.seed, towers);
+            if (wall && s.rubble) {
+                std::mt19937 rng(s.seed * 31u + 7u);
+                std::uniform_real_distribution<double> u01(0.0, 1.0);
+                double total = 0;
+                for (const auto& [a, b] : segs)
+                    total += std::hypot(b[0] - a[0], b[1] - a[1]);
+                const int many = std::max(1, int(std::lround(total / (3000.0 * k) * (s.ruin + s.missing) / 100.0))) + s.shellHoles;
+                std::vector<std::array<double, 2>> spots;
+                for (int i = 0; i < many && total > 0 && !segs.empty(); ++i) {
+                    const auto& [a, b] = segs[std::size_t(rng() % segs.size())];
+                    const double t = 0.1 + 0.8 * u01(rng), L = std::hypot(b[0] - a[0], b[1] - a[1]);
+                    const double side = (u01(rng) < 0.5 ? 1 : -1) * (s.thickness * k / 2 + 0.1);
+                    const double nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
+                    spots.push_back({a[0] + (b[0] - a[0]) * t + nx * side, a[1] + (b[1] - a[1]) * t + ny * side});
+                }
+                if (!spots.empty())
+                    all = meshkernel::merged({all, building::rubbleHeaps(spots, 0.4 * s.height * k, unit, course, k, sm, s.seed)});
+            }
+            all = building::standingOnly(all);
+        }
+        meshkernel::triangles(meshkernel::trimmed(all, {0, 0, 0}, {0, 0, 1}), m.positions, m.indices);
     }
     if (m.indices.empty())
         throw std::invalid_argument("It came out empty.");
