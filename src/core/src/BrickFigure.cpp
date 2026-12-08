@@ -95,7 +95,7 @@ Sizes sizesFor(const Settings& s)
     Sizes z{};
     z.T = T;
     z.round = 0.012 * T;
-    z.hipW = 0.39 * T;
+    z.hipW = 0.37 * T;  // (15 mm at 41 mm, as the toys: slice 162; was 39%)
     z.hipBottom = 0.30 * T;
     z.hipTop = 0.38 * T;
     z.gap = 0.03 * T;
@@ -104,7 +104,7 @@ Sizes sizesFor(const Settings& s)
     z.axleZ = z.hipBottom - z.legD / 2;  // the leg's round top just under the hips (less the fit)
     z.footH = 0.06 * T;
     z.footForward = 0.015 * T;
-    z.torsoBottomW = 0.39 * T;
+    z.torsoBottomW = 0.37 * T;
     z.torsoTopW = 0.29 * T;
     z.torsoBottomD = 0.20 * T;
     z.torsoTopD = 0.18 * T;
@@ -112,7 +112,7 @@ Sizes sizesFor(const Settings& s)
     z.shoulderZ = 0.635 * T;
     z.armR = 0.05 * T;
     z.foreR = 0.045 * T;
-    z.handR = 0.055 * T;
+    z.handR = 0.062 * T;  // (a 3 mm handle at 41 mm: slice 162; was 5.5%)
     z.handH = 0.065 * T;
     z.pegR = std::max(0.9, 0.025 * T);
     z.pegL = 0.045 * T;
@@ -131,6 +131,12 @@ double torsoHalfD(const Sizes& z, double zz)
 {
     const double t = std::clamp((zz - z.hipTop) / (z.torsoTop - z.hipTop), 0.0, 1.0);
     return (z.torsoBottomD + (z.torsoTopD - z.torsoBottomD) * t) / 2;
+}
+
+// How far an arm's peg goes into the torso: 60% of the way to its middle at the shoulders.
+double shoulderPegIn(const Sizes& z)
+{
+    return 0.6 * torsoHalfW(z, z.shoulderZ);
 }
 
 // x: +1 the figure's left (+X), -1 its right.
@@ -192,14 +198,17 @@ Field armField(const Sizes& z, double side, double fit, double grip, bool joints
                                  -cylinderZ(p, a.hand[0], a.hand[1], grip > 0 ? grip / 2 + fit : 0.0, -z.T, z.T)));
         d = std::min(d, hand);
         if (joints) {
-            const double reach = std::abs(a.shoulder[0]) + fit;  // the peg reaches the shoulder's middle
-            d = std::max(d, -cylinderX(p, 0, z.shoulderZ, z.pegR + fit, side > 0 ? -z.T : -reach, side > 0 ? reach : z.T));
+            // Its peg (slice 162: on the arm, not the torso), from the shoulder's middle into the
+            // torso's side, 60% of the way to its middle (its tip short of the hole's end by the fit).
+            const double hw = torsoHalfW(z, z.shoulderZ);
+            const double tip = hw - shoulderPegIn(z) + fit;
+            d = std::min(d, cylinderX(p, 0, z.shoulderZ, z.pegR, side > 0 ? tip : a.shoulder[0], side > 0 ? a.shoulder[0] : -tip));
         }
         return d;
     };
 }
 
-Field torsoField(const Sizes& z, bool pegs)
+Field torsoField(const Sizes& z, bool pegs, double fit = 0.0)
 {
     return [=](const Vec3& p) {
         // The torso: narrower and a little thinner at the shoulders than at the waist.
@@ -219,9 +228,10 @@ Field torsoField(const Sizes& z, bool pegs)
             d = std::min(d, box(p, {0, 0, (z.axleZ + z.hipBottom) / 2}, {z.gap / 2 - 0.15, lugR, (z.hipBottom - z.axleZ) / 2 + lugR / 2},
                                 0.0));
             d = std::min(d, cylinderX(p, 0, z.axleZ, z.pegR, -(z.gap / 2 + z.pegL), z.gap / 2 + z.pegL));
-            // The shoulders' pegs, out to the arms' middles.
-            const double sx = torsoHalfW(z, z.shoulderZ) + z.armR;
-            d = std::min(d, cylinderX(p, 0, z.shoulderZ, z.pegR, -sx, sx));
+            // The holes for the arms' pegs, in from each side (slice 162: was a peg right through).
+            const double bottom = torsoHalfW(z, z.shoulderZ) - shoulderPegIn(z);
+            d = std::max(d, -cylinderX(p, 0, z.shoulderZ, z.pegR + fit, bottom, z.T));
+            d = std::max(d, -cylinderX(p, 0, z.shoulderZ, z.pegR + fit, -z.T, -bottom));
         }
         return d;
     };
@@ -286,7 +296,7 @@ std::vector<Part> body(const Settings& s, double coarseness)
         return {{"Body", meshOf(all, lo, hi, edge)}};
     }
     std::vector<Part> out;
-    out.push_back({"Torso", meshOf(torsoField(z, true), {-W, -0.15 * T, z.axleZ - 0.05 * T}, hi, edge)});
+    out.push_back({"Torso", meshOf(torsoField(z, true, s.fit), {-W, -0.15 * T, z.axleZ - 0.05 * T}, hi, edge)});
     out.push_back({"Left arm", meshOf(armField(z, 1, s.fit, grip), {0, lo[1], 0.3 * T}, hi, edge)});
     out.push_back({"Right arm", meshOf(armField(z, -1, s.fit, grip), {-W, lo[1], 0.3 * T}, {0, hi[1], hi[2]}, edge)});
     out.push_back({"Left leg", meshOf(legField(z, 1, s.fit), {0, lo[1], lo[2]}, {W, hi[1], z.hipBottom + z.round}, edge)});

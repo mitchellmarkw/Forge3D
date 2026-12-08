@@ -2217,6 +2217,14 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Brick Figure at the toys' size; pegs on the arms (slice 162, Forge3D 0.169.0)
+
+- `brickfig::kStandardHeight` (41 mm) is `Settings::height`'s default and what the panel offers the first time
+  (and its Standard Size button); `hipW` and `torsoBottomW` are 0.37·T, `handR` 0.062·T.
+- `shoulderPegIn` (0.6 of the torso's half width at the shoulders): each arm's field adds its own peg from the
+  shoulder's middle to that depth (less the fit); the torso's field (now given the fit) subtracts a blind hole on
+  each side to that depth instead of carrying one peg through.
+
 ## Turning; turned shapes kept turned (slice 161, Forge3D 0.168.0, Scenery 0.48.0)
 
 - `designFrame(body, offset)` (Transform.h): where a parametric shape's design origin is on the plate, turned as

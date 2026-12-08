@@ -160,6 +160,18 @@ TEST_CASE("Brick figure: the body's parts", "[brickfig]")
     const auto one = brickfig::body(s);
     REQUIRE(one.size() == 1);
     CHECK(one[0].name == "Body");
+    // The toys' own size (slice 162): 41 mm, the hips 15 mm across; each arm's peg its own, 3.5 mm and
+    // more into a hole in the torso's side.
+    s = brickfig::Settings{};
+    CHECK(s.height == brickfig::kStandardHeight);
+    const auto toy = brickfig::body(s);
+    const Bounds torso = toy[0].mesh.bounds();
+    CHECK_THAT(double(torso.size()[0]), WithinAbs(15.2, 0.4));
+    const Bounds leftArm = toy[1].mesh.bounds(), rightArm = toy[2].mesh.bounds();
+    const double shoulderHalf = 0.5 * (0.37 + (0.29 - 0.37) * (0.635 - 0.38) / (0.70 - 0.38)) * s.height;
+    CHECK(shoulderHalf - leftArm.min[0] > 3.5);
+    CHECK(shoulderHalf + rightArm.max[0] > 3.5);
+    CHECK(leftArm.min[0] > 1.0);  // (the torso's middle left whole between the holes)
     // Checked.
     s.height = 10.0;
     CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
