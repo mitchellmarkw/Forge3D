@@ -34,6 +34,8 @@ struct Settings {
     double raise = 0.0;
     double tilt = 0.0;
     double headForward = 0.0;  // mm the head sits forward of the post's middle (less: back)
+    double headSide = 0.0;     // mm to the right as you face it, +X (less: left), slice 160
+    double postHeight = 5.8;   // mm the head's post stands above the torso (slice 160; was 5% of the height)
     // Or the head is what's masked (slice 109; plate coordinates): cut flat through the
     // mask's edge. Empty: the neck's cut above.
     std::vector<MaskDab> headMask;

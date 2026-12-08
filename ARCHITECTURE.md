@@ -2217,6 +2217,13 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Brick Figure: head sideways, the post's height (slice 160, Forge3D 0.167.0)
+
+- `brickfig::Settings::headSide` (+X: right as you face the figure) moves the head as `headForward` does, in the
+  same transform that sets it on the torso; the socket is cut afterwards, so it stays over the post.
+- `Settings::postHeight` (5.8 mm) replaces the post's 5% of the height; `check` allows 0.5 mm to a fifth of the
+  height. Both are remembered in the preferences (the post's height), or start at 0 (the head's offsets).
+
 ## Brick Figure on the plate; the head's cut dragged (slice 159, Forge3D 0.166.0)
 
 - `roomOnPlate` (Layout.h): for boxes as they are now, offsets that stand each on plate 1 clear of every top-level

@@ -237,6 +237,17 @@ TEST_CASE("Brick figure: a big head cut under its chin, centred on the post", "[
     s.headForward = -2.0;
     const brickfig::Made back = brickfig::make(stack, doc, figure, skeleton.points, s);
     CHECK_THAT(double(doc.worldBounds(back.parts[0]).center()[1]), WithinAbs(double(head.center()[1]) + 2.0, 0.3));
+    // And sideways (slice 160): to the right as you face it, +X; the socket stays over the post.
+    stack.undo();
+    s.headSide = 1.5;
+    const brickfig::Made side = brickfig::make(stack, doc, figure, skeleton.points, s);
+    CHECK_THAT(double(doc.worldBounds(side.parts[0]).center()[0]), WithinAbs(double(head.center()[0]) + 1.5, 0.3));
+    CHECK(brickfig::seatFor(s).postHeight == 5.8);
+    s.headSide = 0.3 * s.height;
+    CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
+    s.headSide = 0.0;
+    s.postHeight = 0.3 * s.height;
+    CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
 }
 
 TEST_CASE("Brick figure: a quick preview, and a head marked with a mask", "[brickfig]")

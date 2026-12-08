@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.167.0 Beta — Slice 160: Brick Figure's head moved sideways; its post 5.8 mm (2026-12-07)
+
+- **Brick Figure**: **Head sideways by** moves the head left or right on its post (as Head forward by moves it
+  forward or back), to centre the face over the post.
+- **Head post height**: how tall the post the head sits on is, 5.8 mm to start with (before: 5% of the height,
+  3 mm on a 60 mm figure). The head's socket follows it.
+
 ## 0.166.0 Beta — Slice 159: Brick Figure on the plate; drag the head's cut (2026-12-07)
 
 - **Brick Figure** puts what it makes where there's room on plate 1: beside the figure if it fits there, else its

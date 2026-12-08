@@ -116,6 +116,10 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
                      tr("The middle of the head's neck sits on the post's middle; move the head forward (more) or "
                         "back (less than 0) from there"));
     headForm->addRow(tr("Head forward by:"), m_forward);
+    m_side = spin(-40.0, 40.0, 1, 0.5, tr(" mm"),
+                  tr("Move the head to the right as you face it (more) or to the left (less than 0), to centre the "
+                     "face over the post"));
+    headForm->addRow(tr("Head sideways by:"), m_side);
     layout->addWidget(headBox);
 
     auto* bodyBox = new QGroupBox(tr("The body"));
@@ -139,6 +143,8 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
                  tr("Room round each peg and the axle in their holes, and round the head's post: more if the parts "
                     "are tight"));
     bodyForm->addRow(tr("Fit:"), m_fit);
+    m_post = spin(0.5, 80.0, 1, 0.1, tr(" mm"), tr("How tall the post the head sits on stands above the torso"));
+    bodyForm->addRow(tr("Head post height:"), m_post);
     m_grip = spin(0.0, 10.0, 1, 0.5, tr(" mm"),
                   tr("The hole through each C-shaped hand, for an accessory's handle (Accessories makes handles 3 mm "
                      "across). None: solid hands"));
@@ -167,7 +173,7 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
 
     for (QDoubleSpinBox* box : {m_raise, m_tilt})
         connect(box, &QDoubleSpinBox::valueChanged, this, &BrickFigurePanel::cutChanged);
-    for (QDoubleSpinBox* box : {m_raise, m_tilt, m_forward, m_height, m_fit, m_grip})
+    for (QDoubleSpinBox* box : {m_raise, m_tilt, m_forward, m_side, m_post, m_height, m_fit, m_grip})
         connect(box, &QDoubleSpinBox::valueChanged, this, &BrickFigurePanel::changed);
     connect(m_headSize, &QSpinBox::valueChanged, this, &BrickFigurePanel::changed);
     connect(m_build, &QComboBox::currentIndexChanged, this, &BrickFigurePanel::changed);
@@ -197,8 +203,9 @@ void BrickFigurePanel::start(const QString& title, double figureHeight)
     const QSignalBlocker a(m_raise), b(m_tilt);
     m_raise->setValue(0.0);  // each figure's own cut
     m_tilt->setValue(0.0);
-    const QSignalBlocker c(m_forward), d(m_headCut);
+    const QSignalBlocker c(m_forward), d(m_headCut), sideBlock(m_side), postBlock(m_post);
     m_forward->setValue(0.0);
+    m_side->setValue(0.0);
     m_headCut->setCurrentIndex(0);
     showHeadCut();
     setMaskStrokes(0);
@@ -208,6 +215,7 @@ void BrickFigurePanel::start(const QString& title, double figureHeight)
     m_build->setCurrentIndex(s.value(QStringLiteral("brickFigure/onePiece"), false).toBool() ? 1 : 0);
     m_fit->setValue(s.value(QStringLiteral("brickFigure/fit"), 0.15).toDouble());
     m_grip->setValue(s.value(QStringLiteral("brickFigure/grip"), 3.0).toDouble());
+    m_post->setValue(s.value(QStringLiteral("brickFigure/postHeight"), 5.8).toDouble());
     setStatus({}, false);
 }
 
@@ -241,6 +249,7 @@ void BrickFigurePanel::remember() const
     p.setValue(QStringLiteral("brickFigure/onePiece"), m_build->currentIndex() == 1);
     p.setValue(QStringLiteral("brickFigure/fit"), m_fit->value());
     p.setValue(QStringLiteral("brickFigure/grip"), m_grip->value());
+    p.setValue(QStringLiteral("brickFigure/postHeight"), m_post->value());
 }
 
 void BrickFigurePanel::setCut(double raise, double tilt)
@@ -260,6 +269,8 @@ brickfig::Settings BrickFigurePanel::settings() const
     s.raise = m_raise->value();
     s.tilt = m_tilt->value();
     s.headForward = m_forward->value();
+    s.headSide = m_side->value();
+    s.postHeight = m_post->value();
     return s;
 }
 
