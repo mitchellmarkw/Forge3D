@@ -331,6 +331,86 @@ NeckCut neckCut(const Mesh& surface, const rig::Points& points, double raise, do
     return out;
 }
 
+namespace {
+double dot3(const Vec3& a, const Vec3& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+Vec3 sub3(const Vec3& a, const Vec3& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+Vec3 cross3(const Vec3& a, const Vec3& b)
+{
+    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+}
+// How far along the line (`at`, unit `dir`) is the point nearest the ray (`o`, `d`).
+double alongLine(const Vec3& at, const Vec3& dir, const Vec3& o, const Vec3& d)
+{
+    const Vec3 w = sub3(at, o);
+    const double a = dot3(dir, dir), b = dot3(dir, d), c = dot3(d, d), e = dot3(dir, w), f = dot3(d, w);
+    const double den = a * c - b * b;
+    if (std::abs(den) < 1e-12)
+        return 0.0;  // (looking straight along it)
+    return (b * f - c * e) / den;
+}
+}  // namespace
+
+std::optional<DiscGrip> gripDisc(const Mesh& surface, const rig::Points& points, double raise, double tilt,
+                                 const NeckCut& cut, double discRadius, const Vec3& origin, const Vec3& direction)
+{
+    const Vec3 n = unit(cut.normal), d = unit(direction);
+    // Where the ray meets the disc (looking at it nearly edge on: the ray's nearest to its
+    // middle, laid on it).
+    Vec3 h;
+    const double facing = dot3(d, n);
+    if (std::abs(facing) > 0.3) {
+        const double t = dot3(sub3(cut.point, origin), n) / facing;
+        if (t < 0)
+            return std::nullopt;
+        h = add(origin, mul(d, t));
+    } else {
+        const double t = dot3(sub3(cut.point, origin), d);
+        if (t < 0)
+            return std::nullopt;
+        h = add(origin, mul(d, t));
+        if (std::abs(dot3(sub3(h, cut.point), n)) > 0.3 * discRadius)
+            return std::nullopt;
+        h = sub3(h, mul(n, dot3(sub3(h, cut.point), n)));
+    }
+    const Vec3 off = sub3(h, cut.point);
+    if (dist(h, cut.point) > discRadius)
+        return std::nullopt;
+    DiscGrip g;
+    g.point = cut.point;
+    g.normal = n;
+    g.picked = h;
+    g.raise = raise;
+    g.tilt = tilt;
+    // Which way it tips: from the cut a little more tipped (or less, at the limit).
+    const double step = tilt + 2.0 <= kMostTilt ? 2.0 : -2.0;
+    try {
+        const NeckCut more = neckCut(surface, points, raise, tilt + step);
+        const Vec3 a = cross3(n, unit(more.normal));
+        const double l = std::sqrt(dot3(a, a));
+        if (l > 1e-6) {
+            g.axis = mul(a, (step > 0 ? 1.0 : -1.0) / l);  // (tilting more turns the normal about it)
+            const Vec3 e = cross3(g.axis, n);                 // the way the normal leans as it tips
+            g.lever = dot3(off, e);
+            g.tipping = std::abs(g.lever) > 0.8 * cut.radius;
+        }
+    } catch (const std::exception&) {
+        // (it can't tip here: it slides)
+    }
+    return g;
+}
+
+std::array<double, 2> dragDisc(const DiscGrip& g, const Vec3& origin, const Vec3& direction)
+{
+    // How far the picked spot has gone along the cut's normal.
+    const double moved = alongLine(g.picked, g.normal, origin, unit(direction));
+    if (!g.tipping)
+        return {std::clamp(g.raise + moved, -kMostRaise, kMostRaise), g.tilt};
+    // Tipped about the axis so the picked spot is where it's dragged: it rises by -lever·sin(angle).
+    const double s = std::clamp(-moved / g.lever, -0.95, 0.95);
+    const double turned = std::asin(s) * 180.0 / 3.14159265358979323846;
+    return {g.raise, std::clamp(g.tilt + turned, -kMostTilt, kMostTilt)};
+}
+
 Mesh cutDisc(const NeckCut& cut, double radius)
 {
     // Square to the cut: two ways across it.

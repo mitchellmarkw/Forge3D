@@ -187,6 +187,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 156 | Scenery's ruins: broken tops, missing bricks, shell holes, rubble (Scenery 0.45.0, file format 92) | Done (unreleased) |
 | 157 | Scenery's ruined towers broken across; ruined walls and fences (Scenery 0.46.0, file format 93) | Done (unreleased) |
 | 158 | Scenery's bamboo, cactus, pine, crystal and coral trees; trunk and foliage as two shapes (Scenery 0.47.0, file format 94) | Done (unreleased) |
+| 159 | Brick Figure put where there's room on the plate; the head's cut dragged in the view (Brick Figure, Bobblehead) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

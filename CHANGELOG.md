@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.166.0 Beta — Slice 159: Brick Figure on the plate; drag the head's cut (2026-12-07)
+
+- **Brick Figure** puts what it makes where there's room on plate 1: beside the figure if it fits there, else its
+  parts apart wherever they fit, clear of the figure and everything else. Before, it always went to the figure's
+  right, often off the plate. What doesn't fit at all stays beside the figure, and the status bar says so.
+- **The head's cut can be dragged in the view** (Brick Figure, and a Bobblehead's cut in Figure Style): grab the
+  orange disc by its middle or sides to slide it up or down the neck, or by its front or back edge to tip it.
+  Cut higher by and Tip forward follow.
+
 ## 0.165.0 Beta — Slice 158: opens Scenery's new trees (2026-12-07)
 
 - Forge3D opens Scenery 0.47's bamboo, cactus, pine, crystal and coral trees, and trees made as a trunk and its

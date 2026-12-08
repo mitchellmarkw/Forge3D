@@ -6,6 +6,7 @@
 #include "forge/core/Document.h"
 #include "forge/core/FigureStyle.h"
 #include "forge/core/Hinge.h"
+#include "forge/core/Layout.h"
 #include "forge/core/LimbCut.h"
 #include "forge/core/MaskSplit.h"
 #include "forge/core/MeshKernel.h"
@@ -460,7 +461,32 @@ std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points&
     const Vec3 at{double(fb.max[0]) + 0.3 * z.T + 5.0, double(fb.center()[1]), 0.0};
     for (Part& p : parts)
         moveBy(p.mesh, at);
+    if (s.plate[0] > 0 && s.plate[1] > 0)
+        findRoom(doc, parts, s.plate);
     return parts;
+}
+
+bool findRoom(const Document& doc, std::vector<Part>& parts, const std::array<double, 3>& plate)
+{
+    std::vector<Bounds> boxes;
+    Bounds all;
+    for (const Part& p : parts) {
+        boxes.push_back(p.mesh.bounds());
+        all.expand(boxes.back().min[0], boxes.back().min[1], boxes.back().min[2]);
+        all.expand(boxes.back().max[0], boxes.back().max[1], boxes.back().max[2]);
+    }
+    const Vec3 near{all.center()[0], all.center()[1], 0.0};
+    // Together, as near beside the figure as there's room...
+    auto at = roomOnPlate(doc, boxes, plate, near, 5.0, true);
+    const bool together = !at.empty() && at[0].has_value();
+    if (!together)
+        at = roomOnPlate(doc, boxes, plate, near, 3.0);  // ...else apart, wherever each fits
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        parts[i].onPlate = at[i].has_value();
+        if (at[i])
+            moveBy(parts[i].mesh, *at[i]);
+    }
+    return together;
 }
 
 Mesh preview(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s)
@@ -480,8 +506,15 @@ Mesh preview(const Document& doc, ObjectId figure, const rig::Points& points, co
 
 Made make(CommandStack& stack, Document& doc, ObjectId figure, const rig::Points& points, const Settings& s)
 {
-    std::vector<Part> parts = build(doc, figure, points, s);
+    Settings beside = s;
+    beside.plate = {0.0, 0.0, 0.0};
+    std::vector<Part> parts = build(doc, figure, points, beside);
     Made made;
+    if (s.plate[0] > 0 && s.plate[1] > 0) {
+        made.together = findRoom(doc, parts, s.plate);
+        for (const Part& p : parts)
+            made.onPlate = made.onPlate && p.onPlate;
+    }
     stack.beginMacro("Brick Figure");
     try {
         for (Part& p : parts) {

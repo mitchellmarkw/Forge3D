@@ -6,6 +6,7 @@
 #include "forge/core/Transform.h"
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -47,6 +48,15 @@ struct LayoutResult {
 // another side touches clearly more (half as much again).
 Vec3 flattestSide(const Document& doc, ObjectId id, const std::array<double, 3>& plate,
                   const std::vector<Vec3>& favour = {});
+
+// Room on plate 1 (slice 159): for each box (as it is now, in plate coordinates), how far to
+// move it (in X and Y) to stand on plate 1 clear of every shape there (and of the boxes placed
+// before it), `gap` apart, its middle as near `near` as it can be. Nothing for a box there's no
+// room for (or that's too tall). `together`: the boxes kept as they are to each other, moved as
+// one (every one nothing if they don't fit so).
+std::vector<std::optional<Vec3>> roomOnPlate(const Document& doc, const std::vector<Bounds>& boxes,
+                                             const std::array<double, 3>& plate, const Vec3& near,
+                                             double gap = 5.0, bool together = false);
 
 // Turns (optionally) and moves the shapes on the plate so each lies on its flattest
 // side, packed in rows onto plate 1, then plates 2, 3... as needed, as one undo step.

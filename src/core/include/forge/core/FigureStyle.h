@@ -4,6 +4,8 @@
 #include "forge/core/Body.h"
 #include "forge/core/Rig.h"
 
+#include <array>
+#include <optional>
 #include <vector>
 
 // Figure styles (slice 105): a figure turned into a familiar toy look in one go, as a
@@ -75,6 +77,23 @@ inline constexpr double kMostRaise = 30.0, kMostTilt = 45.0;
 NeckCut neckCut(const Mesh& surface, const rig::Points& points, double raise = 0.0, double tilt = 0.0);
 // A flat disc showing the cut (`radius` across), for the preview.
 Mesh cutDisc(const NeckCut& cut, double radius);
+
+// Dragging the disc in the view (slice 159). Picked near its middle or at its sides, it slides
+// up or down the neck (Cut higher by); picked toward its front or back edge, it tips (Tip
+// forward). `cut`: the cut now (with `raise`, `tilt`), shown `discRadius` across; the mouse's
+// ray (`origin`, `direction`) in the same coordinates as `surface` and `points`.
+struct DiscGrip {
+    Vec3 point{0, 0, 0}, normal{0, 0, 1};  // the cut when picked
+    Vec3 picked{0, 0, 0};                  // where on it
+    Vec3 axis{1, 0, 0};                    // it tips forward about this
+    double raise = 0.0, tilt = 0.0;        // when picked
+    double lever = 0.0;                    // the picked spot's distance in front of the axis
+    bool tipping = false;
+};
+std::optional<DiscGrip> gripDisc(const Mesh& surface, const rig::Points& points, double raise, double tilt,
+                                 const NeckCut& cut, double discRadius, const Vec3& origin, const Vec3& direction);
+// The raise and tilt with the disc dragged to the mouse's ray (within their limits).
+std::array<double, 2> dragDisc(const DiscGrip& grip, const Vec3& origin, const Vec3& direction);
 
 // Cuts the figure (a shape on the plate; `points` its skeleton in plate coordinates) at
 // the neck, puts a post for the spring on the neck and a socket for it in the head, as one

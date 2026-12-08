@@ -1009,6 +1009,7 @@ private:
         std::shared_ptr<const Mesh> disc;     // the head's cut
         std::vector<MaskDab> headMask;        // the head painted (plate coordinates), slice 109
         std::shared_ptr<const Mesh> preview;  // the brick figure, quickly
+        std::optional<figurestyle::DiscGrip> grip;  // the cut's disc being dragged (slice 159)
     };
     BrickMode m_brickMode;
     std::optional<BrickMode> m_brickPainting;  // Brick Figure set aside while the head's painted
@@ -1020,6 +1021,8 @@ private:
     void endBrickFigure();
     void updateBrickPreview();
     void applyBrickFigure();
+    bool brickDiscGrab(const QVector3D& origin, const QVector3D& direction);
+    void brickDiscDrag(const QVector3D& origin, const QVector3D& direction);
     AccessoryPanel* m_accessoryPanel = nullptr;
     QTimer* m_accessoryTimer = nullptr;
     struct AccessoryMode {
@@ -1057,6 +1060,7 @@ private:
         int picked = -1;                     // the ball being dragged (rig::Point), or -1
         Vec3 dragPlanePoint{};               // plate coordinates
         Vec3 dragPlaneNormal{};
+        std::optional<figurestyle::DiscGrip> grip;  // a bobblehead's cut disc being dragged (slice 159)
     };
     PoseFigureMode m_poseFigureMode;
     // openOn: 3 the proportions, 4 the figure styles; else fitting (posing if editing).
