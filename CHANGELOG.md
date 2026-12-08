@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.165.0 Beta — Slice 158: opens Scenery's new trees (2026-12-07)
+
+- Forge3D opens Scenery 0.47's bamboo, cactus, pine, crystal and coral trees, and trees made as a trunk and its
+  foliage in two shapes (the foliage its own shape, in its own colour).
+- File format 94 (a tree's kind "bamboo", "cactus" or "pine"; its alien style "crystal" or "coral"; "twoShapes").
+
 ## 0.164.0 Beta — Slice 157: opens Scenery's ruined walls and fences (2026-12-07)
 
 - Forge3D opens Scenery 0.46's ruined walls and fences.

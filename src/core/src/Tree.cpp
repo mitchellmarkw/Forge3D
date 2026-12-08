@@ -99,6 +99,12 @@ const Mesh& unitSphere(int level)
 struct Segment {
     Vec3 a, b;
     double ra, rb;
+    int ribs = 0;  // (slice 158) a cactus's: fluted round
+};
+// A crystal (slice 158): six-sided, from its foot a to its point b, r across its faces.
+struct Crystal {
+    Vec3 a, b;
+    double r;
 };
 struct Clump {
     Vec3 c;
@@ -110,6 +116,8 @@ struct Clump {
 struct Tree {
     std::vector<Segment> wood;
     std::vector<Clump> leaves;
+    std::vector<Crystal> crystals;  // (slice 158; with the foliage)
+    std::vector<Clump> lumps;       // (slice 158; with the wood: a crystal tree's rock)
     double crownBottom = -1.0;  // where a rounded crown starts (none: below 0)
 };
 
@@ -436,6 +444,119 @@ Tree skeleton(const TreeSpec& s, double minR)
         }
         break;
     }
+    // ---- Slice 158: bamboo, cactus, pine ----
+    case TreeKind::Bamboo: {
+        // Canes from a clump at the foot, leaning out a little, jointed every 300 mm or so; twigs
+        // from the upper joints, a spray of leaves on each, and one at each cane's tip.
+        const int canes = 5 + int(std::lround(s.branches * 10));
+        const double spread = W * 0.12, node = std::max(300.0 * k, 4 * minR);
+        for (int i = 0; i < canes; ++i) {
+            const double az = 2 * kPi * uni(rng), at = spread * std::sqrt(uni(rng));
+            const double tall = H * (0.62 + 0.38 * uni(rng)), r = R0 * (0.7 + 0.3 * uni(rng)), lean = 0.04 + 0.1 * uni(rng);
+            Vec3 p{std::cos(az) * at, std::sin(az) * at, -0.3 * r};
+            const int joints = std::max(3, int(tall / node));
+            for (int j = 0; j < joints; ++j) {
+                const double f0 = double(j) / joints, f1 = double(j + 1) / joints;
+                const double bend = lean * (0.3 + f1);  // (more toward the top)
+                const Vec3 d = unit({std::cos(az) * bend, std::sin(az) * bend, 1.0});
+                const Vec3 q = p + d * (tall / joints);
+                t.wood.push_back({p, q, r * (1 - 0.4 * f0), r * (1 - 0.4 * f1)});
+                // Its joint: a ring a little wider.
+                t.wood.push_back({q - d * (0.3 * r), q + d * (0.3 * r), r * (1.18 - 0.4 * f1), r * (1.18 - 0.4 * f1)});
+                if (s.leaves && f1 > 0.45 && (j % 2 == 1 || f1 > 0.8)) {
+                    const double ta = 2 * kPi * uni(rng);
+                    const Vec3 out = unit({std::cos(ta), std::sin(ta), 0.45});
+                    const Vec3 tip = q + out * (W * 0.07);
+                    t.wood.push_back({q, tip, std::max(0.35 * r, minR), minR});
+                    Clump spray;
+                    spray.e1 = unit({out[0], out[1], 0.15});
+                    spray.e2 = unit(cross({0, 0, 1}, spray.e1));
+                    spray.e3 = cross(spray.e1, spray.e2);
+                    spray.c = tip + spray.e1 * (W * 0.05 * foliage);
+                    spray.a = W * (0.07 + 0.03 * uni(rng)) * foliage, spray.b = W * 0.028 * foliage, spray.h = W * 0.012;
+                    spray.lumpy = 0.25;
+                    t.leaves.push_back(spray);
+                }
+                p = q;
+            }
+            if (s.leaves) {
+                Clump top = round(p + Vec3{0, 0, W * 0.03}, W * 0.045 * foliage, 1.6);
+                top.lumpy = 0.25;
+                t.leaves.push_back(top);
+            }
+        }
+        break;
+    }
+    case TreeKind::Cactus: {
+        // A saguaro: a ribbed column, rounded on top; arms out sideways and up from it, as many as
+        // the branches ask; flowers on the tops.
+        const int ribs = 12;
+        const double top = H - R0;
+        const int pieces = 6;
+        for (int j = 0; j < pieces; ++j) {
+            Segment g{{0, 0, -0.3 * R0 + (top + 0.3 * R0) * j / pieces}, {0, 0, -0.3 * R0 + (top + 0.3 * R0) * (j + 1) / pieces}, R0, R0};
+            g.ribs = ribs;
+            t.wood.push_back(g);
+        }
+        std::vector<Vec3> tops{{0, 0, top}};
+        const int arms = int(std::lround(s.branches * 4));
+        for (int i = 0; i < arms; ++i) {
+            const double az = i * 2 * kPi / std::max(arms, 1) + (uni(rng) - 0.5) * 0.8;
+            const double from = H * (0.3 + 0.25 * uni(rng)), out = R0 * (2.0 + 0.8 * uni(rng)), ra = R0 * (0.62 + 0.15 * uni(rng));
+            const double up = std::min(H * (0.2 + 0.2 * uni(rng)), top - from - ra);
+            const Vec3 dir{std::cos(az), std::sin(az), 0};
+            const Vec3 elbow = Vec3{0, 0, from} + dir * out + Vec3{0, 0, 0.6 * ra};
+            Segment a1{{0, 0, from}, elbow, ra, ra};
+            a1.ribs = ribs;
+            t.wood.push_back(a1);
+            Segment a2{elbow, elbow + Vec3{0, 0, std::max(up, ra)}, ra, ra * 0.95};
+            a2.ribs = ribs;
+            t.wood.push_back(a2);
+            tops.push_back(a2.b);
+        }
+        if (s.leaves)
+            for (const Vec3& p : tops) {
+                const int flowers = 3 + int(std::lround(2 * s.foliage));
+                const double rr = std::hypot(1.0, 1.0) > 0 ? R0 * 0.45 : 0;
+                for (int f = 0; f < flowers; ++f) {
+                    const double az = f * 2 * kPi / flowers + uni(rng) * 0.5;
+                    Clump fl = round(p + Vec3{std::cos(az) * rr, std::sin(az) * rr, R0 * 0.75}, std::max(R0 * 0.22, minR * 1.5), 0.7);
+                    fl.lumpy = 0.15;
+                    t.leaves.push_back(fl);
+                }
+            }
+        break;
+    }
+    case TreeKind::Pine: {
+        // A Scots pine: a tall straight trunk (a little kinked), bare most of the way; a few boughs
+        // high up rising then levelling, a flat-topped clump at each end and one on top.
+        const double trunkTop = H * 0.9;
+        Vec3 a{0, 0, -0.4 * R0};
+        const int pieces = 6;
+        for (int j = 1; j <= pieces; ++j) {
+            const double f = double(j) / pieces;
+            const Vec3 b{(uni(rng) - 0.5) * W * 0.03, (uni(rng) - 0.5) * W * 0.03, trunkTop * f};
+            t.wood.push_back({a, b, R0 * (1 - 0.65 * (j - 1.0) / pieces), R0 * (1 - 0.65 * f)});
+            a = b;
+        }
+        const int boughs = 4 + int(std::lround(s.branches * 5));
+        for (int i = 0; i < boughs; ++i) {
+            const double az = i * 2.4 + uni(rng) * 0.6, z = H * (0.55 + 0.3 * uni(rng));
+            const double reach = W * (0.25 + 0.2 * uni(rng)) * (1.1 - (z / H - 0.55));
+            const Vec3 dir{std::cos(az), std::sin(az), 0};
+            const Vec3 from{0, 0, z}, bend = from + dir * (reach * 0.45) + Vec3{0, 0, reach * 0.35}, end = bend + dir * (reach * 0.55);
+            const double r = R0 * 0.32;
+            t.wood.push_back({from, bend, r, r * 0.7});
+            t.wood.push_back({bend, end, r * 0.7, r * 0.45});
+            if (s.leaves) {
+                t.leaves.push_back(round(end + Vec3{0, 0, W * 0.04}, W * (0.12 + 0.05 * uni(rng)) * foliage, 0.45));
+                t.leaves.push_back(round(bend + Vec3{0, 0, W * 0.05}, W * 0.08 * foliage, 0.5));
+            }
+        }
+        if (s.leaves)
+            t.leaves.push_back(round(a + Vec3{0, 0, W * 0.03}, W * 0.13 * foliage, 0.5));
+        break;
+    }
     case TreeKind::Alien: {
         switch (s.alien) {
         case AlienStyle::Pods: {
@@ -534,6 +655,57 @@ Tree skeleton(const TreeSpec& s, double minR)
             }
             break;
         }
+        case AlienStyle::Crystal: {
+            // Pointed six-sided crystals from a lumpy rock: a tall one in the middle, the rest
+            // leaning out round it, shorter the more they lean.
+            Clump rock = round({0, 0, W * 0.02}, W * 0.24, 0.42);
+            rock.lumpy = 0.3;
+            t.wood.push_back({{0, 0, -0.2 * R0}, {0, 0, 0.2 * R0}, R0 * 0.5, R0 * 0.5});  // (holds the rock to the ground)
+            t.lumps.push_back(rock);
+            const int n = 5 + int(std::lround(s.branches * 9));
+            for (int i = 0; i < n; ++i) {
+                const double tilt = i == 0 ? 0.05 : 0.25 + 0.65 * uni(rng), az = 2 * kPi * uni(rng);
+                const Vec3 d = turned({0, 0, 1}, tilt, az);
+                const double off = i == 0 ? 0.0 : W * 0.1 * uni(rng);
+                const Vec3 foot{std::cos(az) * off, std::sin(az) * off, W * 0.04};
+                const double len = (i == 0 ? H * 0.95 : H * (0.35 + 0.4 * uni(rng)) * (1 - 0.45 * tilt));
+                const double r = R0 * (i == 0 ? 1.0 : 0.45 + 0.4 * uni(rng)) * (0.7 + 0.6 * s.foliage);
+                t.crystals.push_back({foot, foot + d * len, r});
+            }
+            break;
+        }
+        case AlienStyle::Coral: {
+            // Branching coral: thick stems forking again and again, curving upward, a knob at
+            // each tip.
+            struct Grow {
+                Vec3 p, d;
+                double len, r;
+                int level;
+            };
+            std::vector<Grow> todo;
+            const int stems = 2 + int(std::lround(s.branches * 3));
+            for (int i = 0; i < stems; ++i)
+                todo.push_back({{0, 0, -0.3 * R0}, turned({0, 0, 1}, 0.15 + 0.3 * uni(rng), i * 2 * kPi / stems + uni(rng)), H * 0.32, R0, 0});
+            const int levels = 3 + int(std::lround(s.branches * 1.5));
+            while (!todo.empty()) {
+                Grow g = todo.back();
+                todo.pop_back();
+                const Vec3 mid = g.p + g.d * (g.len * 0.5);
+                const Vec3 d2 = unit(g.d + Vec3{0, 0, 0.35});
+                const Vec3 end = mid + d2 * (g.len * 0.5);
+                t.wood.push_back({g.p, mid, g.r, g.r * 0.92});
+                t.wood.push_back({mid, end, g.r * 0.92, g.r * 0.82});
+                if (g.level >= levels || g.r * 0.8 < minR) {
+                    Clump tip = round(end, std::max(g.r * 1.35, minR * 1.6), 1.0);
+                    tip.lumpy = 0.12;
+                    t.leaves.push_back(tip);
+                    continue;
+                }
+                for (int c = 0; c < 2; ++c)
+                    todo.push_back({end, turned(d2, 0.35 + 0.3 * uni(rng), c * kPi + uni(rng) * 1.2), g.len * 0.72, g.r * 0.8, g.level + 1});
+            }
+            break;
+        }
         }
         break;
     }
@@ -548,6 +720,10 @@ double reachUp(const Tree& t, double sz)
         top = std::max({top, g.a[2] * sz + g.ra, g.b[2] * sz + g.rb});
     for (const Clump& c : t.leaves)
         top = std::max(top, c.c[2] * sz + std::max({c.a * std::abs(c.e1[2]), c.b * std::abs(c.e2[2]), c.h * std::abs(c.e3[2])}));
+    for (const Crystal& c : t.crystals)
+        top = std::max({top, c.a[2] * sz + c.r, c.b[2] * sz});
+    for (const Clump& c : t.lumps)
+        top = std::max(top, c.c[2] * sz + c.h);
     return top;
 }
 
@@ -558,6 +734,10 @@ double reachOut(const Tree& t, double sx)
         out = std::max({out, std::hypot(g.a[0], g.a[1]) * sx + g.ra, std::hypot(g.b[0], g.b[1]) * sx + g.rb});
     for (const Clump& c : t.leaves)
         out = std::max(out, std::hypot(c.c[0], c.c[1]) * sx + std::max({c.a, c.b}));
+    for (const Crystal& c : t.crystals)
+        out = std::max({out, std::hypot(c.a[0], c.a[1]) * sx + c.r, std::hypot(c.b[0], c.b[1]) * sx + c.r});
+    for (const Clump& c : t.lumps)
+        out = std::max(out, std::hypot(c.c[0], c.c[1]) * sx + std::max(c.a, c.b));
     return out;
 }
 
@@ -585,6 +765,12 @@ void fit(Tree& t, double H, double W)
         stretch(g.b);
     }
     for (Clump& c : t.leaves)
+        stretch(c.c);
+    for (Crystal& c : t.crystals) {
+        stretch(c.a);
+        stretch(c.b);
+    }
+    for (Clump& c : t.lumps)
         stretch(c.c);
     if (t.crownBottom < 0)
         return;
@@ -624,12 +810,15 @@ struct Parts {
         const Vec3 d = unit(g.b - g.a);
         Vec3 u, v;
         frame(d, u, v);
-        const int n = std::clamp(int(2 * kPi * std::max(g.ra, g.rb) / (smallest * 1.5)), 6, sidesMost);
+        int n = std::clamp(int(2 * kPi * std::max(g.ra, g.rb) / (smallest * 1.5)), 6, sidesMost);
+        if (g.ribs > 0)
+            n = g.ribs * 4;  // (four points a rib: its ridge, the groove between)
         Mesh m;
         for (const auto& [c, r] : {std::pair{g.a, g.ra}, std::pair{g.b, g.rb}})
             for (int i = 0; i < n; ++i) {
                 const double a = i * 2 * kPi / n;
-                const Vec3 q = c + (u * std::cos(a) + v * std::sin(a)) * r;
+                const double fl = g.ribs > 0 ? 1.0 + 0.09 * std::cos(g.ribs * a) : 1.0;
+                const Vec3 q = c + (u * std::cos(a) + v * std::sin(a)) * (r * fl);
                 for (int k = 0; k < 3; ++k)
                     m.positions.push_back(float(q[k]));
             }
@@ -650,6 +839,39 @@ struct Parts {
         meshes.push_back(std::move(m));
     }
     void ball(const Vec3& c, double r) { blob({c, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, r, r, r, 0.0}, 1); }
+    // A crystal (slice 158): six-sided, its faces r out, a point the last fifth of its length.
+    void crystal(const Crystal& c)
+    {
+        const Vec3 d = unit(c.b - c.a);
+        Vec3 u, v;
+        frame(d, u, v);
+        const double len = std::sqrt(dot(c.b - c.a, c.b - c.a));
+        const Vec3 shoulder = c.a + d * (len * 0.8);
+        Mesh m;
+        for (const Vec3& at : {c.a, shoulder})
+            for (int i = 0; i < 6; ++i) {
+                const double a = i * kPi / 3;
+                const Vec3 q = at + (u * std::cos(a) + v * std::sin(a)) * (c.r / std::cos(kPi / 6));
+                for (int k = 0; k < 3; ++k)
+                    m.positions.push_back(float(q[k]));
+            }
+        for (int k = 0; k < 3; ++k)
+            m.positions.push_back(float(c.b[k]));
+        const auto tri = [&](int a, int b, int e) {
+            m.indices.push_back(std::uint32_t(a));
+            m.indices.push_back(std::uint32_t(b));
+            m.indices.push_back(std::uint32_t(e));
+        };
+        for (int i = 1; i + 1 < 6; ++i)
+            tri(0, i + 1, i);
+        for (int i = 0; i < 6; ++i) {
+            const int j = (i + 1) % 6;
+            tri(i, j, 6 + j);
+            tri(i, 6 + j, 6 + i);
+            tri(6 + i, 6 + j, 12);
+        }
+        meshes.push_back(std::move(m));
+    }
     void blob(const Clump& c, int level)
     {
         const Mesh& sphere = unitSphere(level);
@@ -675,6 +897,8 @@ const char* title(AlienStyle a)
     case AlienStyle::Spiral: return "Spiral (corkscrew with discs)";
     case AlienStyle::Tendrils: return "Tendrils (curling arms)";
     case AlienStyle::Mushroom: return "Giant mushroom";
+    case AlienStyle::Crystal: return "Crystal (a cluster from a rock)";
+    case AlienStyle::Coral: return "Coral (branching, knobbed tips)";
     }
     return "";
 }
@@ -682,8 +906,8 @@ const char* title(AlienStyle a)
 const char* title(TreeKind k)
 {
     switch (k) {
-    case TreeKind::Broadleaf: return "Broadleaf (oak-like)";
-    case TreeKind::Conifer: return "Conifer (pine or fir)";
+    case TreeKind::Broadleaf: return "Oak (broadleaf)";
+    case TreeKind::Conifer: return "Fir or spruce (conifer)";
     case TreeKind::Dead: return "Dead tree";
     case TreeKind::Palm: return "Palm";
     case TreeKind::Willow: return "Weeping willow";
@@ -692,6 +916,9 @@ const char* title(TreeKind k)
     case TreeKind::Fruit: return "Fruit tree";
     case TreeKind::Bush: return "Bush";
     case TreeKind::Alien: return "Alien";
+    case TreeKind::Bamboo: return "Bamboo";
+    case TreeKind::Cactus: return "Cactus (saguaro)";
+    case TreeKind::Pine: return "Pine (Scots pine)";
     }
     return "";
 }
@@ -711,7 +938,11 @@ TreeSpec defaults(TreeKind k, const TreeSpec& from)
     case TreeKind::Fruit: s.height = 4500, s.crownWidth = 5000, s.trunkDiameter = 250, s.leaves = true; break;
     case TreeKind::Bush: s.height = 1500, s.crownWidth = 2200, s.trunkDiameter = 80, s.leaves = true; break;
     case TreeKind::Alien: s.height = 8000, s.crownWidth = 6000, s.trunkDiameter = 500, s.leaves = true; break;
+    case TreeKind::Bamboo: s.height = 7000, s.crownWidth = 3000, s.trunkDiameter = 100, s.leaves = true; break;
+    case TreeKind::Cactus: s.height = 6000, s.crownWidth = 3000, s.trunkDiameter = 550, s.leaves = true; break;
+    case TreeKind::Pine: s.height = 15000, s.crownWidth = 7000, s.trunkDiameter = 500, s.leaves = true; break;
     }
+    s.twoShapes = true;  // (new trees: slice 158)
     return s;
 }
 
@@ -739,7 +970,7 @@ void check(const TreeSpec& s)
                                     "detail finer.");
 }
 
-Mesh make(const TreeSpec& s, bool quick)
+Made makeParts(const TreeSpec& s, bool quick)
 {
     check(s);
     const double k = 1.0 / s.scale;
@@ -763,6 +994,16 @@ Mesh make(const TreeSpec& s, bool quick)
             turn(cl.e1);
             turn(cl.e2);
             turn(cl.e3);
+        }
+        for (Clump& cl : t.lumps) {
+            turn(cl.c);
+            turn(cl.e1);
+            turn(cl.e2);
+            turn(cl.e3);
+        }
+        for (Crystal& c : t.crystals) {
+            turn(c.a);
+            turn(c.b);
         }
     }
     if (s.kind == TreeKind::Fruit && s.fruit && s.leaves && !t.leaves.empty()) {
@@ -808,7 +1049,9 @@ Mesh make(const TreeSpec& s, bool quick)
     const double R0 = std::max(s.trunkDiameter * k / 2, minR);
     std::mt19937 rng(s.seed * 7919u + 3u);
     std::uniform_real_distribution<double> uni(0.0, 1.0);
-    const int roots = s.kind == TreeKind::Bush ? 0 : 4 + int(uni(rng) * 3);
+    const bool rootless = s.kind == TreeKind::Bush || s.kind == TreeKind::Bamboo || s.kind == TreeKind::Cactus ||
+                          (s.kind == TreeKind::Alien && (s.alien == AlienStyle::Crystal || s.alien == AlienStyle::Coral));
+    const int roots = rootless ? 0 : 4 + int(uni(rng) * 3);
     for (int i = 0; i < roots; ++i) {
         const double a = i * 2 * kPi / roots + uni(rng) * 0.6;
         const double out = R0 * (2.0 + 0.8 * uni(rng));
@@ -820,33 +1063,140 @@ Mesh make(const TreeSpec& s, bool quick)
         g.rb = std::max(g.rb, minR);
     }
 
-    Parts parts{{}, quick ? 8 : 16, quick ? 2 : 3, s.smallest, Noise{s.seed * 40503u + 11u}};
+    // The wood (trunk, branches, roots, a rock) and the foliage (clumps, fruit, flowers,
+    // crystals, a coral's tips) apart, so they can be two shapes (slice 158).
+    Parts wood{{}, quick ? 8 : 16, quick ? 2 : 3, s.smallest, Noise{s.seed * 40503u + 11u}};
+    Parts leafy{{}, quick ? 8 : 16, quick ? 2 : 3, s.smallest, Noise{s.seed * 40503u + 11u}};
     for (const Segment& g : t.wood) {
-        parts.frustum(g);
-        parts.ball(g.b, g.rb);  // the joint to the next piece
+        wood.frustum(g);
+        if (g.ribs == 0)
+            wood.ball(g.b, g.rb);  // the joint to the next piece
+        else
+            wood.ball(g.b, g.rb * 1.02);
     }
+    for (const Clump& c : t.lumps)
+        wood.blob(c, wood.sphereLevel);
     for (const Clump& c : t.leaves)
-        parts.blob(c, parts.sphereLevel);
-    Mesh m;
+        leafy.blob(c, leafy.sphereLevel);
+    for (const Crystal& c : t.crystals)
+        leafy.crystal(c);
+    Made out;
     if (quick) {
-        for (const Mesh& p : parts.meshes) {
-            const std::uint32_t base = std::uint32_t(m.positions.size() / 3);
-            m.positions.insert(m.positions.end(), p.positions.begin(), p.positions.end());
-            for (std::uint32_t i : p.indices)
-                m.indices.push_back(base + i);
-        }
+        const auto join = [](const std::vector<Mesh>& meshes) {
+            Mesh m;
+            for (const Mesh& p : meshes) {
+                const std::uint32_t base = std::uint32_t(m.positions.size() / 3);
+                m.positions.insert(m.positions.end(), p.positions.begin(), p.positions.end());
+                for (std::uint32_t i : p.indices)
+                    m.indices.push_back(base + i);
+            }
+            return m;
+        };
+        out.wood = join(wood.meshes);
+        out.foliage = join(leafy.meshes);
+        return out;
+    }
+    const auto solidOf = [](const std::vector<Mesh>& meshes) {
+        std::vector<MeshSolid> solids;
+        solids.reserve(meshes.size());
+        for (const Mesh& p : meshes)
+            solids.push_back(meshkernel::fromTriangles(p.positions, p.indices));
+        return meshkernel::trimmed(meshkernel::merged(solids), {0, 0, 0}, {0, 0, 1});
+    };
+    const MeshSolid w = solidOf(wood.meshes);
+    meshkernel::triangles(w, out.wood.positions, out.wood.indices);
+    if (!leafy.meshes.empty()) {
+        // (clear of the wood, so the two shapes don't overlap)
+        const MeshSolid f = meshkernel::subtracted(solidOf(leafy.meshes), {w});
+        if (!meshkernel::isEmpty(f))
+            meshkernel::triangles(f, out.foliage.positions, out.foliage.indices);
+    }
+    if (out.wood.indices.empty() && out.foliage.indices.empty())
+        throw std::invalid_argument("The tree came out empty.");
+    return out;
+}
+
+Mesh make(const TreeSpec& s, bool quick)
+{
+    const Made p = makeParts(s, quick);
+    Mesh m = p.wood;
+    if (p.foliage.indices.empty())
+        return m;
+    if (quick) {
+        const std::uint32_t base = std::uint32_t(m.positions.size() / 3);
+        m.positions.insert(m.positions.end(), p.foliage.positions.begin(), p.foliage.positions.end());
+        for (std::uint32_t i : p.foliage.indices)
+            m.indices.push_back(base + i);
         return m;
     }
-    std::vector<MeshSolid> solids;
-    solids.reserve(parts.meshes.size());
-    for (const Mesh& p : parts.meshes)
-        solids.push_back(meshkernel::fromTriangles(p.positions, p.indices));
-    const MeshSolid whole = meshkernel::trimmed(meshkernel::merged(solids), {0, 0, 0}, {0, 0, 1});
-    meshkernel::triangles(whole, m.positions, m.indices);
-    if (m.indices.empty())
-        throw std::invalid_argument("The tree came out empty.");
-    return m;
+    const MeshSolid whole = meshkernel::merged({meshkernel::fromTriangles(p.wood.positions, p.wood.indices),
+                                                meshkernel::fromTriangles(p.foliage.positions, p.foliage.indices)});
+    Mesh out;
+    meshkernel::triangles(whole, out.positions, out.indices);
+    return out;
 }
+
+std::uint32_t woodColour(const TreeSpec& s)
+{
+    switch (s.kind) {
+    case TreeKind::Bamboo: return 0xB3A65A;  // (a cane's)
+    case TreeKind::Cactus: return 0x4F7A45;
+    case TreeKind::Alien:
+        return s.alien == AlienStyle::Crystal ? 0x6F6A66   // (its rock)
+               : s.alien == AlienStyle::Coral ? 0xE07A5F
+               : s.alien == AlienStyle::Mushroom ? 0xD8CDB8
+                                                 : 0x5A4A6E;
+    default: return 0x6E5843;
+    }
+}
+
+std::uint32_t foliageColour(const TreeSpec& s)
+{
+    switch (s.kind) {
+    case TreeKind::Bamboo: return 0x6C8F3C;
+    case TreeKind::Cactus: return 0xE8A0C0;  // (its flowers)
+    case TreeKind::Pine:
+    case TreeKind::Conifer:
+    case TreeKind::Cypress: return 0x3F5E3A;
+    case TreeKind::Alien:
+        return s.alien == AlienStyle::Crystal ? 0x8F6FD8   // (amethyst)
+               : s.alien == AlienStyle::Coral ? 0xF2C14E
+               : s.alien == AlienStyle::Mushroom ? 0xB0705A
+                                                 : 0x6E5AA0;
+    default: return 0x55703F;
+    }
+}
+
+namespace {
+
+// Its bodies: the tree (its wood, or all of it in one), then its foliage as its own shape.
+std::vector<Body> bodies(const TreeSpec& spec, const std::string& name, double x, double y)
+{
+    std::vector<Body> out;
+    TreeSpec s = spec;
+    if (s.twoShapes) {
+        const Made m = makeParts(s);
+        Body b = hinge::pieceBody(m.wood, name);
+        s.offset = {b.placement.x, b.placement.y, b.placement.z};
+        b.tree = s;
+        b.colour = woodColour(s);
+        b.placement.x += x;
+        b.placement.y += y;
+        out.push_back(std::move(b));
+        if (!m.foliage.indices.empty()) {
+            Body f = hinge::pieceBody(m.foliage, name + " foliage");
+            f.colour = foliageColour(s);
+            f.placement.x += x;
+            f.placement.y += y;
+            out.push_back(std::move(f));
+        }
+        return out;
+    }
+    out.push_back(body(s, make(s), name, x, y));
+    return out;
+}
+
+}  // namespace
 
 Body body(const TreeSpec& spec, const Mesh& made, const std::string& name, double x, double y)
 {
@@ -854,9 +1204,11 @@ Body body(const TreeSpec& spec, const Mesh& made, const std::string& name, doubl
     Body b = hinge::pieceBody(made, name);
     s.offset = {b.placement.x, b.placement.y, b.placement.z};
     b.tree = s;
-    b.colour = s.kind == TreeKind::Alien ? (s.alien == AlienStyle::Mushroom ? 0xB0705A : 0x6E5AA0)
-               : s.leaves && s.kind != TreeKind::Dead ? 0x55703F
-                                                      : 0x6E5843;
+    // In one shape: its foliage's colour (a cactus, a crystal tree: their wood's), else its wood's.
+    const bool leafy = s.leaves && s.kind != TreeKind::Dead;
+    b.colour = s.kind == TreeKind::Cactus || (s.kind == TreeKind::Alien && s.alien == AlienStyle::Coral) ? woodColour(s)
+               : s.kind == TreeKind::Alien || leafy                                                      ? foliageColour(s)
+                                                                                                         : woodColour(s);
     b.placement.x += x;
     b.placement.y += y;
     return b;
@@ -864,11 +1216,24 @@ Body body(const TreeSpec& spec, const Mesh& made, const std::string& name, doubl
 
 ObjectId add(CommandStack& stack, Document& doc, TreeSpec s, const std::string& name, double x, double y)
 {
-    Body b = body(s, make(s), doc.uniqueName(name), x, y);
-    b.id = doc.allocateId();
-    const ObjectId id = b.id;
-    stack.execute(std::make_unique<AddBodyCommand>(std::move(b)));
-    return id;
+    std::vector<Body> list = bodies(s, doc.uniqueName(name), x, y);
+    stack.beginMacro("Add Tree");
+    ObjectId tree = kInvalidId;
+    try {
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            list[i].id = doc.allocateId();
+            if (i == 0)
+                tree = list[i].id;
+            else
+                list[i].roofOf = tree;  // (its foliage goes with it)
+            stack.execute(std::make_unique<AddBodyCommand>(std::move(list[i])));
+        }
+    } catch (...) {
+        stack.abortMacro();
+        throw;
+    }
+    stack.endMacro();
+    return tree;
 }
 
 void update(CommandStack& stack, Document& doc, ObjectId id, TreeSpec s)
@@ -879,14 +1244,48 @@ void update(CommandStack& stack, Document& doc, ObjectId id, TreeSpec s)
     const double bx = old->placement.x - old->tree->offset[0];
     const double by = old->placement.y - old->tree->offset[1];
     const Body before = *old;
-    Body after = body(s, make(s), before.name, bx, by);
-    after.id = id;
-    after.colour = before.colour;
-    after.placement.z = before.placement.z - before.tree->offset[2] + after.tree->offset[2];
-    after.placement.rotationX = before.placement.rotationX;
-    after.placement.rotationY = before.placement.rotationY;
-    after.placement.rotationZ = before.placement.rotationZ;
-    stack.execute(std::make_unique<EditBodyCommand>(before, after, "Change Tree"));
+    std::vector<Body> list = bodies(s, before.name, bx, by);
+    // Its foliage now, if it's in two shapes.
+    ObjectId oldFoliage = kInvalidId;
+    for (ObjectId other : doc.topLevelIds())
+        if (const Body* b = doc.find(other); b && b->roofOf == id)
+            oldFoliage = other;
+    stack.beginMacro("Change Tree");
+    try {
+        Body after = list[0];
+        after.id = id;
+        if (before.tree->twoShapes == s.twoShapes && before.tree->kind == s.kind &&
+            (s.kind != TreeKind::Alien || before.tree->alien == s.alien))
+            after.colour = before.colour;  // its own colour, unless it's a different kind now
+        const double dz = before.placement.z - before.tree->offset[2];
+        after.placement.z = dz + after.tree->offset[2];
+        after.placement.rotationX = before.placement.rotationX;
+        after.placement.rotationY = before.placement.rotationY;
+        after.placement.rotationZ = before.placement.rotationZ;
+        stack.execute(std::make_unique<EditBodyCommand>(before, after, "Change Tree"));
+        if (list.size() > 1) {
+            Body f = list[1];
+            f.roofOf = id;
+            f.placement.z += dz;
+            if (oldFoliage != kInvalidId) {
+                const Body was = *doc.find(oldFoliage);
+                f.id = oldFoliage;
+                f.name = was.name;
+                if (before.tree->kind == s.kind)
+                    f.colour = was.colour;
+                stack.execute(std::make_unique<EditBodyCommand>(was, f, "Change Tree"));
+            } else {
+                f.id = doc.allocateId();
+                stack.execute(std::make_unique<AddBodyCommand>(std::move(f)));
+            }
+        } else if (oldFoliage != kInvalidId) {
+            stack.execute(std::make_unique<RemoveBodyCommand>(oldFoliage));
+        }
+    } catch (...) {
+        stack.abortMacro();
+        throw;
+    }
+    stack.endMacro();
 }
 
 }  // namespace forge::tree

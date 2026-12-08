@@ -2217,6 +2217,22 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Trees: bamboo, cactus, pine, crystal, coral; two shapes (slice 158, Forge3D 0.165.0, Scenery 0.47.0, file format 94)
+
+- `TreeKind` gains Bamboo, Cactus and Pine and `AlienStyle` Crystal and Coral (appended, so older numbers keep
+  their meaning). Their skeletons are built in Tree.cpp like the others: bamboo as canes with joint rings and
+  flat sprays of leaves; a cactus as a fluted column (`Segment::ribs`: the frustum's radius is modulated by
+  `1 + 0.09·cos(ribs·a)`) with elbowed arms and flowers as its clumps; a pine as a tall bare trunk with boughs
+  carrying flattened clumps; a crystal tree as a rock (`Tree::lumps`, on the wood side) sprouting six-sided
+  pointed prisms (`Tree::crystals`, on the foliage side); a coral as forking stems with knobs at their tips.
+- `tree::makeParts` makes the wood (segments, balls, lumps) and the foliage (clumps, crystals) apart; the foliage
+  has the wood subtracted so the two shapes don't overlap. `make` merges them, as before.
+- `TreeSpec::twoShapes` (on for new trees via `defaults`): `add` makes the tree's body (its wood, carrying the
+  spec) and a "<name> foliage" body linked to it with `roofOf`, as a building's roof is; `update` edits both,
+  adds or removes the foliage when two shapes is turned on or off, and keeps each one's colour unless the
+  kind changes. `woodColour`/`foliageColour` give their colours.
+- Scenery: picking the foliage opens its tree; while a tree is edited its foliage is hidden with it.
+
 ## Ruined towers; walls' and fences' ruins (slice 157, Forge3D 0.164.0, Scenery 0.46.0, file format 93)
 
 - `Ruin.cpp` (namespace `building`, declared in `Building.h`): `brokenDown(walls, wallTop, ruin, unit, course,

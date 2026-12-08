@@ -1,5 +1,18 @@
 # Forge3D Scenery changelog
 
+## 0.47.0 Beta — More trees; trunk and foliage in two colours (2026-12-07)
+
+- New kinds: **Bamboo** (a clump of jointed canes with sprays of leaves), **Cactus (saguaro)** (a ribbed column
+  with upturned arms, flowers on top) and **Pine (Scots pine)** (a tall bare trunk under a flat-topped crown).
+- New alien styles: **Crystal** (pointed six-sided crystals growing from a rock) and **Coral** (branching
+  stems with knobbed tips).
+- **Trunk and foliage as two shapes (two colours)**: a tree's foliage (a cactus's flowers, a crystal tree's
+  crystals, a coral's tips) made as a shape of its own, clear of the trunk, in its own colour, to print in two
+  colours or paint apart. On for new trees; picking either shape opens the tree, and it moves and changes
+  as one.
+- Broadleaf is now listed as **Oak (broadleaf)**, Conifer as **Fir or spruce (conifer)**.
+- Saved in file format 94 (Forge3D 0.165 or later opens it).
+
 ## 0.46.0 Beta — Ruined towers, walls and fences (2026-12-07)
 
 - **Towers in a ruin** now break the way ruined towers do: across on a slant, lower toward one side (a different

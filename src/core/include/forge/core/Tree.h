@@ -29,6 +29,15 @@ double thinnest(const TreeSpec& s);
 // In model mm: the trunk's foot at X = Y = 0, standing on Z = 0. `quick`: the parts
 // overlapping, not joined (for a preview), and simpler.
 Mesh make(const TreeSpec& s, bool quick = false);
+// Slice 158: its wood (trunk, branches, roots, a rock) and its foliage (clumps, fruit, flowers,
+// crystals, a coral's tips) apart, the foliage clear of the wood.
+struct Made {
+    Mesh wood, foliage;
+};
+Made makeParts(const TreeSpec& s, bool quick = false);
+// Its wood's and its foliage's colours.
+std::uint32_t woodColour(const TreeSpec& s);
+std::uint32_t foliageColour(const TreeSpec& s);
 
 Body body(const TreeSpec& s, const Mesh& made, const std::string& name, double x, double y);
 ObjectId add(CommandStack& stack, Document& doc, TreeSpec s, const std::string& name, double x, double y);
