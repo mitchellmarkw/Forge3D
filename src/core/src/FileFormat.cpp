@@ -611,8 +611,9 @@ json bodyToJson(const Body& b)
     }
     if (b.tree) {
         const TreeSpec& t = *b.tree;
-        static const char* kinds[] = {"broadleaf", "conifer", "dead", "palm", "willow", "birch", "cypress", "fruit", "bush", "alien"};
-        static const char* aliens[] = {"pods", "spiral", "tendrils", "mushroom"};
+        static const char* kinds[] = {"broadleaf", "conifer", "dead", "palm", "willow", "birch", "cypress",
+                                      "fruit",     "bush",    "alien", "bamboo", "cactus", "pine"};  // (bamboo on: slice 158)
+        static const char* aliens[] = {"pods", "spiral", "tendrils", "mushroom", "crystal", "coral"};
         j["tree"] = json{{"scale", t.scale},       {"kind", kinds[int(t.kind)]},
                          {"height", t.height},     {"crownWidth", t.crownWidth},
                          {"trunkDiameter", t.trunkDiameter}, {"branches", t.branches},
@@ -620,6 +621,8 @@ json bodyToJson(const Body& b)
                          {"lean", t.lean},         {"seed", t.seed},
                          {"alien", aliens[int(t.alien)]}, {"fruit", t.fruit},
                          {"smallest", t.smallest}, {"offset", t.offset}};
+        if (t.twoShapes)
+            j["tree"]["twoShapes"] = true;  // slice 158
     }
     if (b.isBoolean() && b.boolean->cutJoint) {
         const CutJoint& c = *b.boolean->cutJoint;
@@ -1427,12 +1430,18 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                      : k == "fruit"   ? TreeKind::Fruit
                      : k == "bush"    ? TreeKind::Bush
                      : k == "alien"   ? TreeKind::Alien
+                     : k == "bamboo"  ? TreeKind::Bamboo
+                     : k == "cactus"  ? TreeKind::Cactus
+                     : k == "pine"    ? TreeKind::Pine
                                       : TreeKind::Broadleaf;
             const std::string al = tj->value("alien", std::string("pods"));
             t.alien = al == "spiral"     ? AlienStyle::Spiral
                       : al == "tendrils" ? AlienStyle::Tendrils
                       : al == "mushroom" ? AlienStyle::Mushroom
+                      : al == "crystal"  ? AlienStyle::Crystal
+                      : al == "coral"    ? AlienStyle::Coral
                                          : AlienStyle::Pods;
+            t.twoShapes = tj->value("twoShapes", false);
             t.fruit = tj->value("fruit", t.fruit);
             t.height = tj->value("height", t.height);
             t.crownWidth = tj->value("crownWidth", t.crownWidth);

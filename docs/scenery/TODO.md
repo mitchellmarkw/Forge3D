@@ -19,7 +19,7 @@ section; move an item to the roadmap when it's picked up.
 7. Half-timbered houses: timber framing, jettied storeys (S41); dormers, porches, framed gables (S42). Done.
 8. Roofs: tiles, slates, corrugated metal (S43); sawtooth, lean-to and dome roofs (S44). Done.
 9. Ruins: broken wall tops, missing bricks, battle damage (S45); towers broken across, walls and fences (S46). Done.
-10. Trees: oak, pine, bamboo, cactus, crystal and coral alien trees; trunk and foliage as two shapes.
+10. Trees: oak, pine, bamboo, cactus, crystal and coral alien trees; trunk and foliage as two shapes (S47). Done.
 11. Forge3D: Brick Figure's pieces placed on the plate; drag the head's cut disc in the view.
 
 ## Printing
@@ -60,8 +60,9 @@ section; move an item to the roadmap when it's picked up.
 
 ## Scenery in general
 
-- More trees (S10: willow, birch, cypress, fruit, bush, alien in four styles, hedges — done): oak, pine, palm
-  varieties, bamboo, cactus; more alien styles (crystal trees, coral, eyes on stalks); fruit in its own colour.
+- More trees (S10: willow, birch, cypress, fruit, bush, alien in four styles, hedges — done; S47: pine, bamboo,
+  cactus, crystal and coral, foliage in its own colour — done): palm varieties; eyes on stalks; fruit in its own
+  colour (with the foliage now, in two shapes).
 - Trees: trunk and foliage as two shapes (two colours), a peg or base under one.
 - Terrain: rivers and water, trenches and shell-scarred battlefields, ground textures (grass, gravel, cobbles,
   mud), terrain pieces that join (matching edges and pegs), a building or rock set onto the ground.

@@ -186,6 +186,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 155 | Scenery's lean-to, sawtooth and dome roofs (Scenery 0.44.0, file format 91) | Done (unreleased) |
 | 156 | Scenery's ruins: broken tops, missing bricks, shell holes, rubble (Scenery 0.45.0, file format 92) | Done (unreleased) |
 | 157 | Scenery's ruined towers broken across; ruined walls and fences (Scenery 0.46.0, file format 93) | Done (unreleased) |
+| 158 | Scenery's bamboo, cactus, pine, crystal and coral trees; trunk and foliage as two shapes (Scenery 0.47.0, file format 94) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

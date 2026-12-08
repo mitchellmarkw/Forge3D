@@ -16,8 +16,12 @@ namespace forge {
 // slender trunks, a narrow oval crown. Cypress: a flame-shaped column. Fruit: a short trunk, a
 // broad round crown with fruit. Bush: stems from the ground under heaped foliage. Alien: one of
 // the AlienStyles.
-enum class TreeKind { Broadleaf, Conifer, Dead, Palm, Willow, Birch, Cypress, Fruit, Bush, Alien };
-enum class AlienStyle { Pods, Spiral, Tendrils, Mushroom };
+// (Slice 158.) Bamboo: a clump of jointed canes, sprays of leaves up them. Cactus: a ribbed column
+// with arms (a saguaro), flowers on top. Pine: a tall bare trunk, a flat-topped crown of a few
+// boughs (a Scots pine).
+enum class TreeKind { Broadleaf, Conifer, Dead, Palm, Willow, Birch, Cypress, Fruit, Bush, Alien, Bamboo, Cactus, Pine };
+// (Slice 158.) Crystal: pointed six-sided crystals from a rock. Coral: branching coral, knobbed tips.
+enum class AlienStyle { Pods, Spiral, Tendrils, Mushroom, Crystal, Coral };
 
 struct TreeSpec {
     double scale = 35.0;
@@ -31,6 +35,9 @@ struct TreeSpec {
     double lean = 0.0;              // degrees from upright
     AlienStyle alien = AlienStyle::Pods;  // an alien tree's style
     bool fruit = true;                    // a fruit tree's fruit
+    // Slice 158: its trunk (and branches) and its foliage two shapes, each its own colour (a
+    // cactus's flowers, a crystal tree's crystals, a coral's tips are its "foliage").
+    bool twoShapes = false;
     std::uint32_t seed = 1;         // which tree of this kind
     double smallest = 0.4;          // model mm: the finest detail the printer makes
     std::array<double, 3> offset{0.0, 0.0, 0.0};  // as BuildingSpec::offset

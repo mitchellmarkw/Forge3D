@@ -160,3 +160,99 @@ TEST_CASE("Trees: willow, birch, cypress, fruit, bush and alien ones", "[tree]")
     std::filesystem::remove(path);
     CHECK(other.find(id)->tree == doc.find(id)->tree);
 }
+
+TEST_CASE("Trees: bamboo, cactus, pine, crystal and coral, in two shapes", "[tree]")
+{
+    struct Kind {
+        TreeKind kind;
+        AlienStyle alien;
+    };
+    for (const Kind& c : {Kind{TreeKind::Bamboo, AlienStyle::Pods}, Kind{TreeKind::Cactus, AlienStyle::Pods},
+                          Kind{TreeKind::Pine, AlienStyle::Pods}, Kind{TreeKind::Alien, AlienStyle::Crystal},
+                          Kind{TreeKind::Alien, AlienStyle::Coral}}) {
+        TreeSpec s = tree::defaults(c.kind);
+        s.alien = c.alien;
+        INFO(tree::title(c.kind) << " " << tree::title(c.alien));
+        CHECK(s.twoShapes);
+        const double k = 1.0 / s.scale;
+        const auto start = std::chrono::steady_clock::now();
+        const tree::Made m = tree::makeParts(s);
+        const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        INFO("made in " << took << " s");
+        CHECK(took < 30.0);
+        // Both there, both solid, the foliage clear of the wood.
+        const double w = volumeOf(m.wood), f = volumeOf(m.foliage);
+        CHECK(w > 0);
+        CHECK(f > 0);
+        const auto wood = meshkernel::fromTriangles(m.wood.positions, m.wood.indices);
+        const auto leaves = meshkernel::fromTriangles(m.foliage.positions, m.foliage.indices);
+        CHECK(meshkernel::volume(meshkernel::intersected({wood, leaves})) < 1e-3 * (w + f));
+        // Together: to scale, standing flat.
+        Mesh all = m.wood;
+        const auto base = std::uint32_t(all.positions.size() / 3);
+        all.positions.insert(all.positions.end(), m.foliage.positions.begin(), m.foliage.positions.end());
+        for (auto i : m.foliage.indices)
+            all.indices.push_back(i + base);
+        const Bounds b = all.bounds();
+        CHECK_THAT(double(b.min[2]), WithinAbs(0.0, 0.01));
+        CHECK_THAT(double(b.max[2]), WithinRel(s.height * k, 0.15));
+        const double across = std::max(b.max[0] - b.min[0], b.max[1] - b.min[1]);
+        CHECK(across < s.crownWidth * k * 1.3);
+        CHECK(across > s.crownWidth * k * 0.3);
+        // In one shape too, and quick.
+        CHECK(tree::make(s, true).triangleCount() > 0);
+        CHECK(tree::woodColour(s) != tree::foliageColour(s));
+    }
+}
+
+TEST_CASE("Trees: the foliage goes with its tree", "[tree]")
+{
+    Document doc;
+    CommandStack stack(doc);
+    TreeSpec s = tree::defaults(TreeKind::Pine);
+    const ObjectId id = tree::add(stack, doc, s, "Pine", 10.0, 0.0);
+    const auto foliage = [&] {
+        ObjectId f = kInvalidId;
+        int n = 0;
+        for (ObjectId o : doc.topLevelIds())
+            if (const Body* b = doc.find(o); b && b->roofOf == id)
+                f = o, ++n;
+        CHECK(n <= 1);
+        return f;
+    };
+    const ObjectId f = foliage();
+    REQUIRE(f != kInvalidId);
+    CHECK(doc.find(f)->name == "Pine foliage");
+    CHECK(doc.find(f)->colour != doc.find(id)->colour);
+    CHECK_FALSE(doc.find(f)->tree);
+    // Changed: the same foliage, changed with it.
+    TreeSpec t = s;
+    t.seed = 7;
+    tree::update(stack, doc, id, t);
+    CHECK(foliage() == f);
+    CHECK(doc.find(id)->tree->seed == 7);
+    // In one shape: the foliage goes; back in two: it's back.
+    t.twoShapes = false;
+    tree::update(stack, doc, id, t);
+    CHECK(foliage() == kInvalidId);
+    stack.undo();
+    CHECK(foliage() == f);
+    // Undone whole.
+    stack.undo();
+    stack.undo();
+    CHECK(doc.topLevelIds().empty());
+    stack.redo();
+    CHECK(foliage() != kInvalidId);
+    // Saved and read back, with the new names.
+    TreeSpec crystal = tree::defaults(TreeKind::Alien);
+    crystal.alien = AlienStyle::Coral;
+    const ObjectId c = tree::add(stack, doc, crystal, "Coral", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_tree_two.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(other.find(c)->tree == doc.find(c)->tree);
+    CHECK(other.find(c)->tree->twoShapes);
+    CHECK(other.find(c)->tree->alien == AlienStyle::Coral);
+}

@@ -1003,7 +1003,8 @@ void SceneryWindow::refreshScene()
             if ((m_build.active && (id == m_build.editing || id == m_build.roof ||
                                     (m_build.editing != kInvalidId && m_doc.find(id)->roofOf == m_build.editing))) ||
                 (m_rock.active && id == m_rock.editing) || (m_terrain.active && id == m_terrain.editing) ||
-                (m_tree.active && id == m_tree.editing) ||
+                (m_tree.active && (id == m_tree.editing ||
+                                   (m_tree.editing != kInvalidId && m_doc.find(id)->roofOf == m_tree.editing))) ||
                 (m_fairy.active && (id == m_fairy.editing ||
                                     (m_fairy.editing != kInvalidId && m_doc.find(id)->roofOf == m_fairy.editing))) ||
                 (m_boundary.active && (id == m_boundary.editing ||
@@ -1445,6 +1446,10 @@ void SceneryWindow::changeSelected()
     if (b && b->roofOf != kInvalidId) {
         if (const Body* owner = m_doc.find(b->roofOf); owner && owner->fairy) {
             startFairy(owner->id);
+            return;
+        }
+        if (const Body* owner = m_doc.find(b->roofOf); owner && owner->tree) {
+            startTree(owner->id);  // (a tree's foliage: its tree, slice 158)
             return;
         }
     }
