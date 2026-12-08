@@ -10,6 +10,7 @@
 #include "forge/core/FairyHouse.h"
 #include "forge/core/Boundary.h"
 #include "forge/core/ModelScale.h"
+#include "forge/core/Transform.h"
 #include "forge/core/OutlinePoint.h"
 #include "forge/core/PrintSplit.h"
 #include "forge/view/Gizmo.h"
@@ -23,6 +24,7 @@
 #include <vector>
 
 class QComboBox;
+class QDoubleSpinBox;
 class QLabel;
 class QListWidget;
 class QNetworkAccessManager;
@@ -73,6 +75,7 @@ private:
     QNetworkAccessManager* m_network = nullptr;
     // The shape picked in Objects.
     ObjectId m_selected = kInvalidId;
+    Transform m_editTurn = Transform::identity();  // how the shape being changed is turned (slice 161)
     std::vector<ObjectId> m_rows;  // Objects' rows' shapes
     QPushButton* m_newBuilding = nullptr;
     QPushButton* m_newRock = nullptr;
@@ -156,6 +159,10 @@ private:
     QPushButton* m_newTimber = nullptr;  // slice 152
     QPushButton* m_splitFit = nullptr;  // Split to Fit (slice 141)
     QPushButton* m_panels = nullptr;    // Wall Panels (slice 143)
+    QPushButton* m_turnLeft = nullptr;  // turning (slice 161)
+    QPushButton* m_turnRight = nullptr;
+    QPushButton* m_turnBy = nullptr;
+    QDoubleSpinBox* m_turnAngle = nullptr;
     void wallPanels();
 
     // Split to Fit (slice 141): a shape too big for the printer cut into pieces that fit,
@@ -272,6 +279,10 @@ private:
     bool boundaryPressed(const QVector3D& origin, const QVector3D& direction);
     bool boundaryDragged(const QVector3D& origin, const QVector3D& direction);
 
+    // The mouse's ray in the design being changed (turned back, if the shape is turned: slice 161).
+    std::pair<QVector3D, QVector3D> intoDesign(const QVector3D& origin, const QVector3D& direction) const;
+    // Turns the picked shape (and its pieces) about its middle, `degrees` anticlockwise seen from above.
+    void turnSelected(double degrees);
     bool designing() const
     {
         return m_build.active || m_rock.active || m_terrain.active || m_tree.active || m_boundary.active || m_fairy.active ||

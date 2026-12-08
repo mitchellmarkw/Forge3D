@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.168.0 Beta — Slice 161: Scenery's turned shapes kept turned (2026-12-08)
+
+- A Scenery shape turned in Forge3D (or in Scenery 0.48) stays turned, and where it was, when Scenery changes it:
+  its roof and other pieces too (before, a changed building's roof came back unturned).
+
 ## 0.167.0 Beta — Slice 160: Brick Figure's head moved sideways; its post 5.8 mm (2026-12-07)
 
 - **Brick Figure**: **Head sideways by** moves the head left or right on its post (as Head forward by moves it

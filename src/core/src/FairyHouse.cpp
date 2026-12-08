@@ -2660,17 +2660,14 @@ void update(CommandStack& stack, Document& doc, ObjectId id, FairyHouseSpec s)
     const Body* old = doc.find(id);
     if (!old || !old->fairy)
         throw std::invalid_argument("That shape isn't a fairy house.");
-    const double bx = old->placement.x - old->fairy->offset[0];
-    const double by = old->placement.y - old->fairy->offset[1];
+    const Transform frame = designFrame(*old, old->fairy->offset);  // where it is, as turned (slice 161)
+    const double bx = 0.0, by = 0.0;
     const Body before = *old;
     const Made m = make(s, false);
     Body after = body(s, m.house, before.name, bx, by);
     after.id = id;
     after.colour = before.fairy->kind == s.kind ? before.colour : after.colour;
-    after.placement.z = before.placement.z - before.fairy->offset[2] + after.fairy->offset[2];
-    after.placement.rotationX = before.placement.rotationX;
-    after.placement.rotationY = before.placement.rotationY;
-    after.placement.rotationZ = before.placement.rotationZ;
+    placeIn(after, frame);
     std::vector<ObjectId> oldPieces;
     for (ObjectId o : doc.topLevelIds())
         if (const Body* p = doc.find(o); p && p->roofOf == id)
@@ -2680,7 +2677,7 @@ void update(CommandStack& stack, Document& doc, ObjectId id, FairyHouseSpec s)
         stack.execute(std::make_unique<EditBodyCommand>(before, after, "Change Fairy House"));
         std::vector<ObjectId> kept;
         for (Body p : pieceBodies(s, m.pieces, before.name, id, bx, by)) {
-            p.placement.z += before.placement.z - before.fairy->offset[2];
+            placeIn(p, frame);
             ObjectId match = kInvalidId;
             for (ObjectId o : oldPieces)
                 if (std::find(kept.begin(), kept.end(), o) == kept.end() && roleOf(doc.find(o)->name) == roleOf(p.name))

@@ -46,6 +46,12 @@ Transform placementTransform(const Placement& placement, const Vec3& pivot);
 // (the inverse of placementTransform).
 Placement placementFromTransform(const Transform& t, const Vec3& pivot);
 
+// A parametric shape's own frame (slice 161): where its design's origin is on the plate, turned
+// as the shape is. `offset`: where the body's own origin was in the design (its spec's offset).
+Transform designFrame(const Body& body, const std::array<double, 3>& offset);
+// A body made at the design's origin (as `add` makes it at 0, 0) put into that frame.
+void placeIn(Body& body, const Transform& frame);
+
 // The X, Y and Z angles (degrees) that rebuild the rotation part of t with
 // rotationXYZ(). When Y is exactly +/-90 degrees the split between X and Z is
 // ambiguous; Z is then reported as 0.

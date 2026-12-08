@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "forge/core/Transform.h"
 #include "forge/core/Rock.h"
 
 #include "forge/core/CommandStack.h"
@@ -188,16 +189,13 @@ void update(CommandStack& stack, Document& doc, ObjectId id, RockSpec s)
     const Body* old = doc.find(id);
     if (!old || !old->rock)
         throw std::invalid_argument("That shape isn't a rock.");
-    const double bx = old->placement.x - old->rock->offset[0];
-    const double by = old->placement.y - old->rock->offset[1];
+    const Transform frame = designFrame(*old, old->rock->offset);  // where it is, as turned (slice 161)
+    const double bx = 0.0, by = 0.0;
     const Body before = *old;
     Body after = body(s, make(s), before.name, bx, by);
     after.id = id;
     after.colour = before.colour;
-    after.placement.z = before.placement.z - before.rock->offset[2] + after.rock->offset[2];
-    after.placement.rotationX = before.placement.rotationX;
-    after.placement.rotationY = before.placement.rotationY;
-    after.placement.rotationZ = before.placement.rotationZ;
+    placeIn(after, frame);
     stack.execute(std::make_unique<EditBodyCommand>(before, after, "Change Rock"));
 }
 

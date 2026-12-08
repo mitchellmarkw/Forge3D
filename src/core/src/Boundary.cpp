@@ -1033,16 +1033,13 @@ void update(CommandStack& stack, Document& doc, ObjectId id, BoundarySpec s)
     const Body* old = doc.find(id);
     if (!old || !old->boundary)
         throw std::invalid_argument("That shape isn't a wall or fence.");
-    const double bx = old->placement.x - old->boundary->offset[0];
-    const double by = old->placement.y - old->boundary->offset[1];
+    const Transform frame = designFrame(*old, old->boundary->offset);  // where it is, as turned (slice 161)
+    const double bx = 0.0, by = 0.0;
     const Body before = *old;
     std::vector<std::pair<std::string, Mesh>> pieces;
     Body after = body(s, make(s, false, nullptr, &pieces), before.name, bx, by);
     after.id = id;
-    after.placement.z = before.placement.z - before.boundary->offset[2] + after.boundary->offset[2];
-    after.placement.rotationX = before.placement.rotationX;
-    after.placement.rotationY = before.placement.rotationY;
-    after.placement.rotationZ = before.placement.rotationZ;
+    placeIn(after, frame);
     std::vector<ObjectId> oldPieces;
     for (ObjectId o : doc.topLevelIds())
         if (const Body* p = doc.find(o); p && p->roofOf == id)
@@ -1052,7 +1049,7 @@ void update(CommandStack& stack, Document& doc, ObjectId id, BoundarySpec s)
         stack.execute(std::make_unique<EditBodyCommand>(before, after, "Change Wall or Fence"));
         std::vector<ObjectId> kept;
         for (Body p : pieceBodies(pieces, before.name, id, bx, by)) {
-            p.placement.z += before.placement.z - before.boundary->offset[2];
+            placeIn(p, frame);
             ObjectId match = kInvalidId;
             for (ObjectId o : oldPieces)
                 if (std::find(kept.begin(), kept.end(), o) == kept.end() && roleOf(doc.find(o)->name) == roleOf(p.name))

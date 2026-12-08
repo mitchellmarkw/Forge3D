@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "forge/core/Transform.h"
 #include "forge/core/Tree.h"
 
 #include "forge/core/CommandStack.h"
@@ -1241,8 +1242,8 @@ void update(CommandStack& stack, Document& doc, ObjectId id, TreeSpec s)
     const Body* old = doc.find(id);
     if (!old || !old->tree)
         throw std::invalid_argument("That shape isn't a tree.");
-    const double bx = old->placement.x - old->tree->offset[0];
-    const double by = old->placement.y - old->tree->offset[1];
+    const Transform frame = designFrame(*old, old->tree->offset);  // where it is, as turned (slice 161)
+    const double bx = 0.0, by = 0.0;
     const Body before = *old;
     std::vector<Body> list = bodies(s, before.name, bx, by);
     // Its foliage now, if it's in two shapes.
@@ -1257,16 +1258,12 @@ void update(CommandStack& stack, Document& doc, ObjectId id, TreeSpec s)
         if (before.tree->twoShapes == s.twoShapes && before.tree->kind == s.kind &&
             (s.kind != TreeKind::Alien || before.tree->alien == s.alien))
             after.colour = before.colour;  // its own colour, unless it's a different kind now
-        const double dz = before.placement.z - before.tree->offset[2];
-        after.placement.z = dz + after.tree->offset[2];
-        after.placement.rotationX = before.placement.rotationX;
-        after.placement.rotationY = before.placement.rotationY;
-        after.placement.rotationZ = before.placement.rotationZ;
+        placeIn(after, frame);
         stack.execute(std::make_unique<EditBodyCommand>(before, after, "Change Tree"));
         if (list.size() > 1) {
             Body f = list[1];
             f.roofOf = id;
-            f.placement.z += dz;
+            placeIn(f, frame);
             if (oldFoliage != kInvalidId) {
                 const Body was = *doc.find(oldFoliage);
                 f.id = oldFoliage;
