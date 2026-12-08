@@ -185,6 +185,17 @@ Placement placementFromTransform(const Transform& t, const Vec3& c)
     return p;
 }
 
+Transform designFrame(const Body& body, const std::array<double, 3>& offset)
+{
+    return placementTransform(body.placement, pivotOf(body)) * Transform::translation({-offset[0], -offset[1], -offset[2]});
+}
+
+void placeIn(Body& body, const Transform& frame)
+{
+    const Vec3 c = pivotOf(body);
+    body.placement = placementFromTransform(frame * placementTransform(body.placement, c), c);
+}
+
 Vec3 eulerXYZ(const Transform& t)
 {
     constexpr double toDeg = 180.0 / std::numbers::pi;

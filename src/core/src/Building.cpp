@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "forge/core/Transform.h"
 #include "forge/core/Building.h"
 #include "forge/core/CastleTrim.h"
 
@@ -4148,11 +4149,10 @@ void update(CommandStack& stack, Document& doc, ObjectId wallsId, BuildingSpec s
     const Body* old = doc.find(wallsId);
     if (!old || !old->building)
         throw std::invalid_argument("That shape isn't a building.");
-    // Where the building's own middle is on the plate (kept).
-    const double bx = old->placement.x - old->building->offset[0];
-    const double by = old->placement.y - old->building->offset[1];
+    // Where the building's own middle is on the plate, and how it's turned (kept: slice 161).
+    const Transform frame = designFrame(*old, old->building->offset);
     const Made made = make(s);
-    std::vector<Body> list = bodies(s, made, old->name, bx, by);
+    std::vector<Body> list = bodies(s, made, old->name, 0.0, 0.0);
     const Body before = *old;
     // Its other pieces now (the roof, a portcullis...), each known by its name's last word.
     std::vector<ObjectId> oldPieces;
@@ -4169,16 +4169,13 @@ void update(CommandStack& stack, Document& doc, ObjectId wallsId, BuildingSpec s
         after.id = wallsId;
         if (before.building && before.building->material == s.material)
             after.colour = before.colour;  // its own colour, unless it's built of something else now
-        after.placement.z = before.placement.z - before.building->offset[2] + after.building->offset[2];
-        after.placement.rotationX = before.placement.rotationX;
-        after.placement.rotationY = before.placement.rotationY;
-        after.placement.rotationZ = before.placement.rotationZ;
+        placeIn(after, frame);
         stack.execute(std::make_unique<EditBodyCommand>(before, after, "Change Building"));
         std::vector<ObjectId> kept;
         for (std::size_t i = 1; i < list.size(); ++i) {
             Body piece = list[i];
             piece.roofOf = wallsId;
-            piece.placement.z += before.placement.z - before.building->offset[2];
+            placeIn(piece, frame);
             ObjectId match = kInvalidId;
             for (ObjectId id : oldPieces)
                 if (std::find(kept.begin(), kept.end(), id) == kept.end() && roleOf(doc.find(id)->name) == roleOf(piece.name))

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "forge/core/Transform.h"
 #include "forge/core/Terrain.h"
 
 #include <functional>
@@ -1057,16 +1058,13 @@ void update(CommandStack& stack, Document& doc, ObjectId id, TerrainSpec s)
     const Body* old = doc.find(id);
     if (!old || !old->terrain)
         throw std::invalid_argument("That shape isn't terrain.");
-    const double bx = old->placement.x - old->terrain->offset[0];
-    const double by = old->placement.y - old->terrain->offset[1];
+    const Transform frame = designFrame(*old, old->terrain->offset);  // where it is, as turned (slice 161)
+    const double bx = 0.0, by = 0.0;
     const Body before = *old;
     Body after = body(s, make(s), before.name, bx, by);
     after.id = id;
     after.colour = before.colour;
-    after.placement.z = before.placement.z - before.terrain->offset[2] + after.terrain->offset[2];
-    after.placement.rotationX = before.placement.rotationX;
-    after.placement.rotationY = before.placement.rotationY;
-    after.placement.rotationZ = before.placement.rotationZ;
+    placeIn(after, frame);
     stack.execute(std::make_unique<EditBodyCommand>(before, after, "Change Terrain"));
 }
 

@@ -60,6 +60,7 @@ add_executable(forge_tests
     test_rock.cpp
     test_terrain.cpp
     test_tree.cpp
+    test_turned.cpp
     test_boundary.cpp
     test_reshape.cpp
     test_reference.cpp

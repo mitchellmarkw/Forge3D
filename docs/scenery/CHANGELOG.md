@@ -1,5 +1,14 @@
 # Forge3D Scenery changelog
 
+## 0.48.0 Beta — Turning (2026-12-08)
+
+- **Turn Left 90°** and **Turn Right 90°** (also on the Edit menu, Ctrl+[ and Ctrl+]) turn the shape picked in
+  Objects a quarter turn about its middle, with its roof and other pieces; **Turn by** and **Turn** turn it by
+  any angle.
+- A turned shape stays turned when changed: the designer shows it as it stands, doors and windows go where you
+  click on its turned walls, and its roof and pieces stay with it. (Before, the preview showed it unturned, and
+  a changed building's roof came back unturned.)
+
 ## 0.47.0 Beta — More trees; trunk and foliage in two colours (2026-12-07)
 
 - New kinds: **Bamboo** (a clump of jointed canes with sprays of leaves), **Cactus (saguaro)** (a ribbed column

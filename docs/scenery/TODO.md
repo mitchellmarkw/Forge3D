@@ -22,6 +22,16 @@ section; move an item to the roadmap when it's picked up.
 10. Trees: oak, pine, bamboo, cactus, crystal and coral alien trees; trunk and foliage as two shapes (S47). Done.
 11. Forge3D: Brick Figure's pieces placed on the plate; drag the head's cut disc in the view (Forge3D 0.166). Done.
 
+## Backlog, in this order (2026-12-08)
+
+1. Turning: turn shapes in Scenery; the preview follows a turned shape (S48).
+2. Walls and fences: gates and gaps in a run, curved runs, more fences (palisade, ranch, iron railings, hurdles).
+3. Wall materials and shops: plaster or render, concrete block; shop fronts (big window, sign board); loading doors.
+4. Castle extras: polygonal towers, a moat edge, a well, a chapel (pointed windows, bell cote).
+5. Roads and paths; a building or rock set onto terrain.
+6. Trees: palm varieties, eyes on stalks, fruit in its own colour, a peg or base under a tree.
+7. Kit Layout in Scenery.
+
 ## Printing
 
 - (Slice to fit the printer: done, S30; cuts between openings and terrain on a grid: S31.)
@@ -55,7 +65,6 @@ section; move an item to the roadmap when it's picked up.
   wall; (hedges: done, S10); curved runs; more fences (palisade, ranch, iron railings, hurdles); walls in logs (a palisade).
 - More wall materials: timber framing, plaster or render, concrete block. (Rough-hewn stone and fieldstone: done, S7.)
 - Damage and weathering: broken wall tops, missing bricks, battle damage (for ruins and wargaming).
-- Changing a building rotated in Forge3D: the preview while changing it doesn't follow the rotation yet.
 - A building's parts printed apart and laid out flat (walls as panels) for easier printing.
 
 ## Scenery in general
@@ -69,7 +78,7 @@ section; move an item to the roadmap when it's picked up.
 - Bases: round, square or shaped bases for figures and dioramas, with a ground texture.
 - Roads and paths.
 - Kit layout: lay a model's parts out on the plate for printing (as Forge3D's Kit Layout).
-- Picking shapes by clicking them in the view (only in Objects for now); moving and turning them in Scenery.
+- (Picking shapes in the view and moving them: done; turning them: S48.)
 
 ## Forge3D (figures)
 
@@ -77,4 +86,4 @@ section; move an item to the roadmap when it's picked up.
 
 ## Releases
 
-- Published: Forge3D 0.148.0 and Forge3D Scenery 0.30.0 (before them: 0.128.0 and Scenery 0.10.0).
+- Published: Forge3D 0.167.0 and Forge3D Scenery 0.47.0 (2026-12-08; before them: 0.148.0 and Scenery 0.30.0).

@@ -37,6 +37,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QDoubleSpinBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -453,18 +454,25 @@ SceneryWindow::SceneryWindow()
     connect(m_fitPanel, &app::FitPanel::applyRequested, this, [this] { applyFit(); });
     connect(m_fitPanel, &app::FitPanel::cancelRequested, this, [this] { endFit(); });
 
-    connect(m_viewport, &app::Viewport::clicked, this,
-            [this](const QVector3D& o, const QVector3D& d, Qt::KeyboardModifiers) { onViewClicked(o, d); });
+    // (While changing a turned shape, the mouse's ray is turned back into its design: slice 161.)
+    connect(m_viewport, &app::Viewport::clicked, this, [this](const QVector3D& o, const QVector3D& d, Qt::KeyboardModifiers) {
+        const auto [lo, ld] = intoDesign(o, d);
+        onViewClicked(lo, ld);
+    });
     connect(m_viewport, &app::Viewport::leftPressed, this,
             [this](const QVector3D& o, const QVector3D& d, const view::GizmoHandle& h, const QPointF&,
                    Qt::KeyboardModifiers) {
-                if (!movePressed(o, d, h))
-                    onViewPressed(o, d);
+                if (!movePressed(o, d, h)) {
+                    const auto [lo, ld] = intoDesign(o, d);
+                    onViewPressed(lo, ld);
+                }
             });
     connect(m_viewport, &app::Viewport::leftDragged, this,
             [this](const QVector3D& o, const QVector3D& d, const QPointF&, Qt::KeyboardModifiers) {
-                if (!moveDragged(o, d))
-                    onViewDragged(o, d);
+                if (!moveDragged(o, d)) {
+                    const auto [lo, ld] = intoDesign(o, d);
+                    onViewDragged(lo, ld);
+                }
             });
     connect(m_viewport, &app::Viewport::leftReleased, this, [this](bool) {
         if (!moveReleased())
@@ -549,7 +557,8 @@ SceneryWindow::SceneryWindow()
                 finishFairyDrawing(m_fairy.draft);
         });
     }
-    connect(m_viewport, &app::Viewport::hovered, this, [this](const QVector3D& o, const QVector3D& d, const QPointF&) {
+    connect(m_viewport, &app::Viewport::hovered, this, [this](const QVector3D& o0, const QVector3D& d0, const QPointF&) {
+        const auto [o, d] = intoDesign(o0, d0);
         if (m_fairy.active && m_fairy.drawing && !m_fairy.draft.empty() && m_fairyPanel->drawStyle() != FairyPanel::kFreehand) {
             if (const auto p = fairyPlateSpot(o, d)) {
                 const bool free = QGuiApplication::keyboardModifiers() & Qt::ShiftModifier;
@@ -738,6 +747,42 @@ QWidget* SceneryWindow::buildRibbon()
     connect(m_newTimber, &QPushButton::clicked, this, [this] { startBuilding(kInvalidId, false, true); });
     sciFi->addStretch(1);
     row->addLayout(sciFi);
+    // Turning (slice 161).
+    row->addSpacing(18);
+    auto* turning = new QVBoxLayout;
+    turning->setSpacing(4);
+    m_turnLeft = new QPushButton(tr("Turn Left 90°"));
+    m_turnLeft->setToolTip(tr("Turn the shape picked in Objects (with its roof and other pieces) a quarter turn "
+                              "anticlockwise, seen from above, about its middle"));
+    m_turnRight = new QPushButton(tr("Turn Right 90°"));
+    m_turnRight->setToolTip(tr("Turn the shape picked in Objects a quarter turn clockwise, seen from above"));
+    m_turnAngle = new QDoubleSpinBox;
+    m_turnAngle->setRange(-180.0, 180.0);
+    m_turnAngle->setDecimals(1);
+    m_turnAngle->setSingleStep(5.0);
+    m_turnAngle->setSuffix(tr("°"));
+    m_turnAngle->setValue(15.0);
+    m_turnAngle->setToolTip(tr("How far Turn turns it: more than 0 anticlockwise, less clockwise, seen from above"));
+    m_turnBy = new QPushButton(tr("Turn"));
+    m_turnBy->setToolTip(tr("Turn the shape picked in Objects by the angle above"));
+    auto* turnAngleColumn = new QVBoxLayout;
+    turnAngleColumn->setSpacing(0);
+    turnAngleColumn->addWidget(new QLabel(tr("Turn by:")));
+    turnAngleColumn->addWidget(m_turnAngle);
+    turning->addWidget(m_turnLeft);
+    turning->addWidget(m_turnRight);
+    turning->addStretch(1);
+    row->addLayout(turning);
+    row->addSpacing(6);
+    auto* turningBy = new QVBoxLayout;
+    turningBy->setSpacing(4);
+    turningBy->addLayout(turnAngleColumn);
+    turningBy->addWidget(m_turnBy);
+    turningBy->addStretch(1);
+    row->addLayout(turningBy);
+    connect(m_turnLeft, &QPushButton::clicked, this, [this] { turnSelected(90.0); });
+    connect(m_turnRight, &QPushButton::clicked, this, [this] { turnSelected(-90.0); });
+    connect(m_turnBy, &QPushButton::clicked, this, [this] { turnSelected(m_turnAngle->value()); });
     // Printing (slice 141).
     row->addSpacing(18);
     auto* printing = new QVBoxLayout;
@@ -791,6 +836,8 @@ void SceneryWindow::buildMenus()
     edit->addSeparator();
     edit->addAction(tr("&Delete"), QKeySequence::Delete, this, [this] { deleteSelected(); });
     edit->addSeparator();
+    edit->addAction(tr("Turn &Left 90°"), QKeySequence(Qt::CTRL | Qt::Key_BracketLeft), this, [this] { turnSelected(90.0); });
+    edit->addAction(tr("Turn &Right 90°"), QKeySequence(Qt::CTRL | Qt::Key_BracketRight), this, [this] { turnSelected(-90.0); });
     QAction* fit = edit->addAction(tr("Split to &Fit..."), this, [this] { splitToFit(); });
     QAction* panels = edit->addAction(tr("Wall &Panels"), this, [this] { wallPanels(); });
     connect(edit, &QMenu::aboutToShow, this, [this, undo, redo, fit, panels] {
@@ -1027,6 +1074,7 @@ void SceneryWindow::refreshScene()
         if (m_build.active) {
             QMatrix4x4 at;
             at.translate(float(m_build.x), float(m_build.y), float(m_build.z));
+            at *= toQMatrix(m_editTurn);
             const auto add = [&](const std::shared_ptr<const Mesh>& m, std::uint64_t id, const QVector3D& colour,
                                  float alpha) {
                 if (!m || m->empty())
@@ -1059,6 +1107,7 @@ void SceneryWindow::refreshScene()
         if (m_terrain.active) {
             QMatrix4x4 at;
             at.translate(float(m_terrain.x), float(m_terrain.y), float(m_terrain.z));
+            at *= toQMatrix(m_editTurn);
             for (const auto& [m, id, colour, alpha] :
                  {std::tuple{m_terrain.mesh, 0xB0000005ull, QVector3D(0.49f, 0.42f, 0.31f), 1.0f},
                   std::tuple{m_terrain.marker, 0xB0000006ull, QVector3D(1.0f, 0.6f, 0.1f), 0.35f}}) {
@@ -1079,6 +1128,7 @@ void SceneryWindow::refreshScene()
         if (m_boundary.active) {
             QMatrix4x4 at;
             at.translate(float(m_boundary.x), float(m_boundary.y), float(m_boundary.z));
+            at *= toQMatrix(m_editTurn);
             if (m_boundary.mesh && !m_boundary.mesh->empty()) {
                 app::DisplayItem item;
                 item.id = 0xB0000009ull;
@@ -1128,6 +1178,7 @@ void SceneryWindow::refreshScene()
                 item.id = id;
                 item.mesh = m;
                 item.model.translate(float(m_fairy.x), float(m_fairy.y), float(m_fairy.z));
+                item.model *= toQMatrix(m_editTurn);
                 item.color = colour;
                 item.alpha = alpha;
                 item.helper = alpha < 1.0f;
@@ -1141,6 +1192,7 @@ void SceneryWindow::refreshScene()
             item.id = 0xB0000007ull;
             item.mesh = m_tree.mesh;
             item.model.translate(float(m_tree.x), float(m_tree.y), float(m_tree.z));
+            item.model *= toQMatrix(m_editTurn);
             const TreeSpec spec = m_treePanel->spec();
             item.color = spec.kind == TreeKind::Alien
                              ? (spec.alien == AlienStyle::Mushroom ? QVector3D(0.69f, 0.44f, 0.35f) : QVector3D(0.43f, 0.35f, 0.63f))
@@ -1154,6 +1206,7 @@ void SceneryWindow::refreshScene()
             item.id = 0xB0000004ull;
             item.mesh = m_rock.mesh;
             item.model.translate(float(m_rock.x), float(m_rock.y), float(m_rock.z));
+            item.model *= toQMatrix(m_editTurn);
             item.color = QVector3D(0.54f, 0.53f, 0.50f);
             items.push_back(std::move(item));
             triangles += m_rock.mesh->triangleCount();
@@ -1427,6 +1480,8 @@ void SceneryWindow::refreshCommands()
     m_newBoundary->setEnabled(!designing());
     m_newFairy->setEnabled(!designing());
     m_splitFit->setEnabled(!designing() && b && m_doc.isTopLevel(m_selected));
+    for (QPushButton* t : {m_turnLeft, m_turnRight, m_turnBy})
+        t->setEnabled(!designing() && b && m_doc.isTopLevel(m_selected));
     {
         // A building, or its roof (or another of its own pieces): its walls come apart.
         const Body* owner = b;
@@ -1474,6 +1529,7 @@ void SceneryWindow::startBuilding(ObjectId editing, bool keep, bool timber)
     BuildMode mode;
     mode.active = true;
     BuildingSpec spec;
+    m_editTurn = Transform::identity();  // (a new one: not turned)
     if (editing != kInvalidId) {
         const Body* b = m_doc.find(editing);
         if (b && b->roofOf != kInvalidId)  // the roof picked: its building
@@ -1482,9 +1538,13 @@ void SceneryWindow::startBuilding(ObjectId editing, bool keep, bool timber)
             return;
         mode.editing = b->id;
         spec = *b->building;
-        mode.x = b->placement.x - spec.offset[0];
-        mode.y = b->placement.y - spec.offset[1];
-        mode.z = b->placement.z - spec.offset[2];
+        // Where its design's origin is, turned as it is (slice 161).
+        const Transform f = m_doc.worldTransform(b->id) * Transform::translation({-spec.offset[0], -spec.offset[1], -spec.offset[2]});
+        mode.x = f.m[0][3];
+        mode.y = f.m[1][3];
+        mode.z = f.m[2][3];
+        m_editTurn = f;
+        m_editTurn.m[0][3] = m_editTurn.m[1][3] = m_editTurn.m[2][3] = 0.0;
         for (ObjectId id : m_doc.topLevelIds())
             if (const Body* r = m_doc.find(id); r && r->roofOf == b->id)
                 mode.roof = id;
@@ -1778,6 +1838,28 @@ std::optional<building::Spot> SceneryWindow::spotFromRay(const QVector3D& origin
     const BuildingSpec spec = m_buildingPanel->spec();
     return building::spotAt(spec, {origin.x() - m_build.x, origin.y() - m_build.y, origin.z() - m_build.z},
                             {direction.x(), direction.y(), direction.z()});
+}
+
+std::pair<QVector3D, QVector3D> SceneryWindow::intoDesign(const QVector3D& o, const QVector3D& d) const
+{
+    if (!designing())
+        return {o, d};
+    const auto at = m_build.active     ? std::array<double, 3>{m_build.x, m_build.y, m_build.z}
+                    : m_terrain.active ? std::array<double, 3>{m_terrain.x, m_terrain.y, m_terrain.z}
+                    : m_boundary.active ? std::array<double, 3>{m_boundary.x, m_boundary.y, m_boundary.z}
+                    : m_fairy.active   ? std::array<double, 3>{m_fairy.x, m_fairy.y, m_fairy.z}
+                    : m_tree.active    ? std::array<double, 3>{m_tree.x, m_tree.y, m_tree.z}
+                    : m_rock.active    ? std::array<double, 3>{m_rock.x, m_rock.y, m_rock.z}
+                                       : std::array<double, 3>{0, 0, 0};
+    // Turned back: the turn's transpose, about the design's origin.
+    const auto& r = m_editTurn.m;
+    const auto back = [&](double x, double y, double z) {
+        return QVector3D(float(r[0][0] * x + r[1][0] * y + r[2][0] * z), float(r[0][1] * x + r[1][1] * y + r[2][1] * z),
+                         float(r[0][2] * x + r[1][2] * y + r[2][2] * z));
+    };
+    const QVector3D p{float(at[0]), float(at[1]), float(at[2])};
+    const QVector3D rel = o - p;
+    return {p + back(rel.x(), rel.y(), rel.z()), back(d.x(), d.y(), d.z())};
 }
 
 void SceneryWindow::onViewClicked(const QVector3D& origin, const QVector3D& direction)
@@ -2247,6 +2329,49 @@ bool SceneryWindow::moveReleased()
     return true;
 }
 
+void SceneryWindow::turnSelected(double degrees)
+{
+    const Body* picked = m_doc.find(m_selected);
+    if (designing() || !picked || !m_doc.isTopLevel(m_selected) || degrees == 0.0)
+        return;
+    // The shape and its pieces, as Move takes them; turned about the shape's middle.
+    std::vector<ObjectId> ids{m_selected};
+    for (ObjectId id : m_doc.topLevelIds())
+        if (const Body* b = m_doc.find(id); b && id != m_selected && b->roofOf == m_selected)
+            ids.push_back(id);
+    const auto endsWith = [](const std::string& s, const std::string& end) {
+        return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0;
+    };
+    if (picked->roofOf != kInvalidId && endsWith(picked->name, " roof"))
+        for (ObjectId id : m_doc.topLevelIds())
+            if (const Body* b = m_doc.find(id); b && b->roofOf == picked->roofOf && endsWith(b->name, " moss"))
+                ids.push_back(id);
+    const Bounds bb = m_doc.worldBounds(m_selected);
+    if (!bb.valid)
+        return;
+    const double cx = (bb.min[0] + bb.max[0]) / 2, cy = (bb.min[1] + bb.max[1]) / 2;
+    const Transform turn = Transform::translation({cx, cy, 0}) * Transform::rotationXYZ(0, 0, degrees) *
+                           Transform::translation({-cx, -cy, 0});
+    m_stack.beginMacro("Turn");
+    try {
+        for (ObjectId id : ids) {
+            const Body* b = m_doc.find(id);
+            const Vec3 c = pivotOf(*b);
+            const Placement p = placementFromTransform(turn * placementTransform(b->placement, c), c);
+            m_stack.execute(std::make_unique<SetPlacementCommand>(id, p, false));
+        }
+    } catch (const std::exception& e) {
+        m_stack.abortMacro();
+        statusBar()->showMessage(QString::fromStdString(e.what()), 6000);
+        return;
+    }
+    m_stack.endMacro();
+    statusBar()->showMessage(degrees > 0 ? tr("Turned %1° anticlockwise.").arg(degrees)
+                                         : tr("Turned %1° clockwise.").arg(-degrees),
+                             5000);
+    refreshScene();
+}
+
 void SceneryWindow::deleteSelected()
 {
     if (m_fairy.active) {
@@ -2381,15 +2506,20 @@ void SceneryWindow::startRock(ObjectId editing)
     RockMode mode;
     mode.active = true;
     RockSpec spec;
+    m_editTurn = Transform::identity();  // (a new one: not turned)
     if (editing != kInvalidId) {
         const Body* b = m_doc.find(editing);
         if (!b || !b->rock)
             return;
         mode.editing = b->id;
         spec = *b->rock;
-        mode.x = b->placement.x - spec.offset[0];
-        mode.y = b->placement.y - spec.offset[1];
-        mode.z = b->placement.z - spec.offset[2];
+        // Where its design's origin is, turned as it is (slice 161).
+        const Transform f = m_doc.worldTransform(b->id) * Transform::translation({-spec.offset[0], -spec.offset[1], -spec.offset[2]});
+        mode.x = f.m[0][3];
+        mode.y = f.m[1][3];
+        mode.z = f.m[2][3];
+        m_editTurn = f;
+        m_editTurn.m[0][3] = m_editTurn.m[1][3] = m_editTurn.m[2][3] = 0.0;
     } else {
         spec = rock::defaults(RockKind::Boulder);
         spec.scale = m_scale.ratio;
@@ -2516,15 +2646,20 @@ void SceneryWindow::startTree(ObjectId editing)
     TreeMode mode;
     mode.active = true;
     TreeSpec spec;
+    m_editTurn = Transform::identity();  // (a new one: not turned)
     if (editing != kInvalidId) {
         const Body* b = m_doc.find(editing);
         if (!b || !b->tree)
             return;
         mode.editing = b->id;
         spec = *b->tree;
-        mode.x = b->placement.x - spec.offset[0];
-        mode.y = b->placement.y - spec.offset[1];
-        mode.z = b->placement.z - spec.offset[2];
+        // Where its design's origin is, turned as it is (slice 161).
+        const Transform f = m_doc.worldTransform(b->id) * Transform::translation({-spec.offset[0], -spec.offset[1], -spec.offset[2]});
+        mode.x = f.m[0][3];
+        mode.y = f.m[1][3];
+        mode.z = f.m[2][3];
+        m_editTurn = f;
+        m_editTurn.m[0][3] = m_editTurn.m[1][3] = m_editTurn.m[2][3] = 0.0;
     } else {
         spec = tree::defaults(TreeKind::Broadleaf);
         spec.scale = m_scale.ratio;
@@ -2652,15 +2787,20 @@ void SceneryWindow::startFairy(ObjectId editing)
     FairyMode mode;
     mode.active = true;
     FairyHouseSpec spec;
+    m_editTurn = Transform::identity();  // (a new one: not turned)
     if (editing != kInvalidId) {
         const Body* b = m_doc.find(editing);
         if (!b || !b->fairy)
             return;
         mode.editing = b->id;
         spec = *b->fairy;
-        mode.x = b->placement.x - spec.offset[0];
-        mode.y = b->placement.y - spec.offset[1];
-        mode.z = b->placement.z - spec.offset[2];
+        // Where its design's origin is, turned as it is (slice 161).
+        const Transform f = m_doc.worldTransform(b->id) * Transform::translation({-spec.offset[0], -spec.offset[1], -spec.offset[2]});
+        mode.x = f.m[0][3];
+        mode.y = f.m[1][3];
+        mode.z = f.m[2][3];
+        m_editTurn = f;
+        m_editTurn.m[0][3] = m_editTurn.m[1][3] = m_editTurn.m[2][3] = 0.0;
     } else {
         FairyHouseSpec from;
         from.scale = m_scale.ratio;
@@ -3180,15 +3320,20 @@ void SceneryWindow::startTerrain(ObjectId editing, bool base, bool tech)
     TerrainMode mode;
     mode.active = true;
     TerrainSpec spec;
+    m_editTurn = Transform::identity();  // (a new one: not turned)
     if (editing != kInvalidId) {
         const Body* b = m_doc.find(editing);
         if (!b || !b->terrain)
             return;
         mode.editing = b->id;
         spec = *b->terrain;
-        mode.x = b->placement.x - spec.offset[0];
-        mode.y = b->placement.y - spec.offset[1];
-        mode.z = b->placement.z - spec.offset[2];
+        // Where its design's origin is, turned as it is (slice 161).
+        const Transform f = m_doc.worldTransform(b->id) * Transform::translation({-spec.offset[0], -spec.offset[1], -spec.offset[2]});
+        mode.x = f.m[0][3];
+        mode.y = f.m[1][3];
+        mode.z = f.m[2][3];
+        m_editTurn = f;
+        m_editTurn.m[0][3] = m_editTurn.m[1][3] = m_editTurn.m[2][3] = 0.0;
     } else if (tech) {
         // A tech tile (slice 148): 6 inches square, deck-plated, flat.
         spec = terrain::techTile(m_scale.ratio);
@@ -3462,15 +3607,20 @@ void SceneryWindow::startBoundary(ObjectId editing)
     BoundaryMode mode;
     mode.active = true;
     BoundarySpec spec;
+    m_editTurn = Transform::identity();  // (a new one: not turned)
     if (editing != kInvalidId) {
         const Body* b = m_doc.find(editing);
         if (!b || !b->boundary)
             return;
         mode.editing = b->id;
         spec = *b->boundary;
-        mode.x = b->placement.x - spec.offset[0];
-        mode.y = b->placement.y - spec.offset[1];
-        mode.z = b->placement.z - spec.offset[2];
+        // Where its design's origin is, turned as it is (slice 161).
+        const Transform f = m_doc.worldTransform(b->id) * Transform::translation({-spec.offset[0], -spec.offset[1], -spec.offset[2]});
+        mode.x = f.m[0][3];
+        mode.y = f.m[1][3];
+        mode.z = f.m[2][3];
+        m_editTurn = f;
+        m_editTurn.m[0][3] = m_editTurn.m[1][3] = m_editTurn.m[2][3] = 0.0;
     } else {
         spec = boundary::defaults(BoundaryKind::Wall);
         spec.scale = m_scale.ratio;

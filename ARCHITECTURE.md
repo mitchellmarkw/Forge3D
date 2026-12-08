@@ -2217,6 +2217,21 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Turning; turned shapes kept turned (slice 161, Forge3D 0.168.0, Scenery 0.48.0)
+
+- `designFrame(body, offset)` (Transform.h): where a parametric shape's design origin is on the plate, turned as
+  the body is (its placement transform with the spec's offset taken off). `placeIn(body, frame)`: a body made at
+  the design's origin (as `add` makes it at 0, 0) put into that frame. Every Scenery `update` (building, rock,
+  terrain, tree, fairy house, wall or fence) now makes its bodies at the origin and places them all, pieces
+  included, with the old body's frame, instead of copying the walls' rotation onto the walls only.
+- Scenery keeps `m_editTurn`, the turn of the shape being changed (identity for a new one), from
+  `worldTransform(id) * T(-offset)`. The designers' previews are drawn with it after the design origin's move,
+  and `intoDesign` turns the mouse's ray back about that origin before the click, press, drag and hover
+  handlers, so all of them keep working in the design's own coordinates.
+- `turnSelected(degrees)`: the picked shape and its pieces (as Move takes them) turned about the picked shape's
+  middle (its bounds), each by `placementFromTransform(turn * placementTransform(...), pivot)`, in one "Turn"
+  macro.
+
 ## Brick Figure: head sideways, the post's height (slice 160, Forge3D 0.167.0)
 
 - `brickfig::Settings::headSide` (+X: right as you face the figure) moves the head as `headForward` does, in the
