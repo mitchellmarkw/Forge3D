@@ -769,8 +769,15 @@ QWidget* SceneryWindow::buildRibbon()
     turnAngleColumn->setSpacing(0);
     turnAngleColumn->addWidget(new QLabel(tr("Turn by:")));
     turnAngleColumn->addWidget(m_turnAngle);
+    // Setting it on the terrain (slice 170).
+    m_setOnTerrain = new QPushButton(tr("Set on Terrain"));
+    m_setOnTerrain->setToolTip(tr("Put the shape picked in Objects down on the terrain under it: a building on a level "
+                                  "pad cut into the ground (or built up) for it; a rock, tree or anything else on the "
+                                  "ground, at its lowest under it"));
+    connect(m_setOnTerrain, &QPushButton::clicked, this, [this] { setOnTerrain(); });
     turning->addWidget(m_turnLeft);
     turning->addWidget(m_turnRight);
+    turning->addWidget(m_setOnTerrain);
     turning->addStretch(1);
     row->addLayout(turning);
     row->addSpacing(6);
@@ -838,6 +845,7 @@ void SceneryWindow::buildMenus()
     edit->addSeparator();
     edit->addAction(tr("Turn &Left 90°"), QKeySequence(Qt::CTRL | Qt::Key_BracketLeft), this, [this] { turnSelected(90.0); });
     edit->addAction(tr("Turn &Right 90°"), QKeySequence(Qt::CTRL | Qt::Key_BracketRight), this, [this] { turnSelected(-90.0); });
+    edit->addAction(tr("Set on &Terrain"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T), this, [this] { setOnTerrain(); });
     QAction* fit = edit->addAction(tr("Split to &Fit..."), this, [this] { splitToFit(); });
     QAction* panels = edit->addAction(tr("Wall &Panels"), this, [this] { wallPanels(); });
     connect(edit, &QMenu::aboutToShow, this, [this, undo, redo, fit, panels] {
@@ -1481,6 +1489,7 @@ void SceneryWindow::refreshCommands()
     m_splitFit->setEnabled(!designing() && b && m_doc.isTopLevel(m_selected));
     for (QPushButton* t : {m_turnLeft, m_turnRight, m_turnBy})
         t->setEnabled(!designing() && b && m_doc.isTopLevel(m_selected));
+    m_setOnTerrain->setEnabled(!designing() && b && m_doc.isTopLevel(m_selected) && !b->terrain);
     {
         // A building, or its roof (or another of its own pieces): its walls come apart.
         const Body* owner = b;
@@ -2368,6 +2377,113 @@ void SceneryWindow::turnSelected(double degrees)
     statusBar()->showMessage(degrees > 0 ? tr("Turned %1° anticlockwise.").arg(degrees)
                                          : tr("Turned %1° clockwise.").arg(-degrees),
                              5000);
+    refreshScene();
+}
+
+void SceneryWindow::setOnTerrain()
+{
+    const Body* picked = m_doc.find(m_selected);
+    if (designing() || !picked || !m_doc.isTopLevel(m_selected) || picked->terrain)
+        return;
+    // The shape and its pieces, as Turn takes them.
+    std::vector<ObjectId> ids{m_selected};
+    for (ObjectId id : m_doc.topLevelIds())
+        if (const Body* b = m_doc.find(id); b && id != m_selected && b->roofOf == m_selected)
+            ids.push_back(id);
+    const Body* owner = picked;
+    while (owner && !owner->building && !owner->fairy && owner->roofOf != kInvalidId)
+        owner = m_doc.find(owner->roofOf);
+    if (owner && owner != picked && m_doc.isTopLevel(owner->id)) {
+        // A roof picked: its building and all its pieces.
+        ids = {owner->id};
+        for (ObjectId id : m_doc.topLevelIds())
+            if (const Body* b = m_doc.find(id); b && id != owner->id && b->roofOf == owner->id)
+                ids.push_back(id);
+    } else {
+        owner = picked;
+    }
+    // Its points, in the world.
+    std::vector<Vec3> points;
+    double zLow = 1e300;
+    for (ObjectId id : ids) {
+        const Body* b = m_doc.find(id);
+        if (!b || !std::holds_alternative<MeshSpec>(b->spec))
+            continue;
+        const MeshSpec& spec = std::get<MeshSpec>(b->spec);
+        const MeshData& d = *spec.data;
+        const Transform t = m_doc.worldTransform(id);
+        const Vec3 sc{spec.width / d.size[0], spec.depth / d.size[1], spec.height / d.size[2]};
+        for (std::size_t i = 0; i + 2 < d.positions.size(); i += 3) {
+            const Vec3 p = t.apply({d.positions[i] * sc[0], d.positions[i + 1] * sc[1], d.positions[i + 2] * sc[2]});
+            points.push_back(p);
+            zLow = std::min(zLow, p[2]);
+        }
+    }
+    if (points.empty())
+        return;
+    Vec3 mid{0, 0, 0};
+    for (const Vec3& p : points)
+        mid = {mid[0] + p[0], mid[1] + p[1], mid[2] + p[2]};
+    mid = {mid[0] / double(points.size()), mid[1] / double(points.size()), mid[2] / double(points.size())};
+    // The terrain under its middle.
+    const Body* ground = nullptr;
+    Transform frame;
+    for (ObjectId id : m_doc.topLevelIds()) {
+        const Body* t = m_doc.find(id);
+        if (!t || !t->terrain || ids.end() != std::find(ids.begin(), ids.end(), id))
+            continue;
+        const Transform f = designFrame(*t, t->terrain->offset);
+        const Vec3 local = f.inverse().apply(mid);
+        if (terrain::inside(*t->terrain, local[0] * t->terrain->scale, local[1] * t->terrain->scale)) {
+            ground = t;
+            frame = f;
+            break;
+        }
+    }
+    if (!ground) {
+        statusBar()->showMessage(tr("There's no terrain under it: move it over a terrain piece first."), 6000);
+        return;
+    }
+    const Transform toLocal = frame.inverse();
+    std::vector<std::array<double, 2>> flat;
+    flat.reserve(points.size());
+    for (const Vec3& p : points) {
+        const Vec3 l = toLocal.apply(p);
+        flat.push_back({l[0], l[1]});
+    }
+    const bool pad = owner->building || owner->fairy;
+    const double angle = eulerXYZ(m_doc.worldTransform(owner->id))[2] - eulerXYZ(frame)[2];
+    const ObjectId groundId = ground->id;
+    terrain::Seat seat;
+    try {
+        seat = terrain::seat(*ground->terrain, flat, angle, pad);
+    } catch (const std::exception& e) {
+        statusBar()->showMessage(QString::fromStdString(e.what()), 6000);
+        return;
+    }
+    const Vec3 localMid = toLocal.apply(mid);
+    const double target = frame.apply({localMid[0], localMid[1], seat.z})[2];
+    const double dz = target - zLow;
+    m_stack.beginMacro(pad ? "Set on Terrain (a pad)" : "Set on Terrain");
+    try {
+        if (pad)
+            terrain::update(m_stack, m_doc, groundId, seat.spec);
+        for (ObjectId id : ids) {
+            const Body* b = m_doc.find(id);
+            Placement p = b->placement;
+            p.z += dz;
+            m_stack.execute(std::make_unique<SetPlacementCommand>(id, p, false));
+        }
+    } catch (const std::exception& e) {
+        m_stack.abortMacro();
+        statusBar()->showMessage(QString::fromStdString(e.what()), 6000);
+        return;
+    }
+    m_stack.endMacro();
+    statusBar()->showMessage(pad ? tr("Set on the terrain, on a level pad cut for it (double-click the terrain to change "
+                                      "the pad).")
+                                 : tr("Set on the terrain, on the lowest of the ground under it."),
+                             6000);
     refreshScene();
 }
 

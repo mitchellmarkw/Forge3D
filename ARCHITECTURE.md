@@ -2217,6 +2217,19 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Set on Terrain; level pads (slice 170, Forge3D 0.177.0, Scenery 0.55.0, file format 101)
+
+- `TerrainFeatureKind::Pad`: `size` its width, `depth` its length, `angle` its turn. In `ground()` (after paths
+  and roads) the ground within it is set to `padGround` (the mean of the ground at its middle, weighted twice,
+  and corners), eased out over max(0.3·its shorter side, 1 m) by the distance from its rectangle.
+- `terrain::seat(spec, points, angle, pad)`: with `pad`, the points' rectangle square to `angle` (300 mm more
+  all round) becomes a pad, pads with their middles inside it removed, and `z` is `padLevel`; without, `z` is
+  the lowest `heightAt` under the points (at most ~400 of them sampled).
+- `SceneryWindow::setOnTerrain`: the shape and its pieces (as Turn takes them; a picked roof takes its
+  building), their mesh points in the world; the terrain whose `designFrame` puts their middle `inside` it; the
+  points into its frame; the turn as the owner's world turn less the terrain's; a pad for a building or fairy
+  house (`terrain::update` in the same macro); each piece's placement raised or lowered by the difference.
+
 ## Roads; paths' own surfaces (slice 169, Forge3D 0.176.0, Scenery 0.54.0, file format 100)
 
 - `TerrainFeatureKind::Road` (a line). `TerrainFeature` gains `surface` (a `GroundTexture`; None is a path's "as

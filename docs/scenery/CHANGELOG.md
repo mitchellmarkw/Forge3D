@@ -1,5 +1,16 @@
 # Forge3D Scenery changelog
 
+## 0.55.0 Beta — Set on Terrain; level pads (2026-12-09)
+
+- **Set on Terrain** (under Turn Right 90°, and Edit > Set on Terrain, Ctrl+Shift+T): moves the shape picked in
+  Objects onto the terrain piece under it. A building or fairy house (with its roof and pieces) gets a **level
+  pad** cut into the hill or built up out of the hollow under it, square to its turn and a little bigger all
+  round, its sides sloping off, and stands on it. A rock, tree or anything else goes down onto the ground, at the
+  lowest of the ground under it. Set it again after moving it: its old pad goes. Undo puts both back.
+- **Add Level Pad** (Terrain, under Paths and roads): a pad placed by hand; its **Width**, **Length** and **Turn**
+  are set (its level is the ground's there).
+- Saved in file format 101 (Forge3D 0.177 or later opens it).
+
 ## 0.54.0 Beta — Roads; paths laid with cobbles, flags or gravel (2026-12-09)
 
 - **Add Road** (Terrain, under Paths and roads): click where it starts and where it ends. Level across, cut into

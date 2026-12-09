@@ -28,7 +28,7 @@ section; move an item to the roadmap when it's picked up.
 2. Walls and fences: gates and gaps, more fences (palisade, ranch, iron railings, hurdles) (S49); curved runs (S50). Done.
 3. Wall materials and shops: plaster or render, concrete block; shop fronts (big window, sign board); loading doors (S51). Done.
 4. Castle extras: polygonal towers, a chapel (pointed windows, bell cote) (S52); a well and a stone-lined moat (S53). Done.
-5. Roads and paths: roads, paths' surfaces and edging (S54); a building or rock set onto terrain (next).
+5. Roads and paths: roads, paths' surfaces and edging (S54); a building or rock set onto terrain (S55). Done.
 6. Trees: palm varieties, eyes on stalks, fruit in its own colour, a peg or base under a tree.
 7. Kit Layout in Scenery.
 

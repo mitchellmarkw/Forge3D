@@ -160,6 +160,7 @@ private:
     QPushButton* m_splitFit = nullptr;  // Split to Fit (slice 141)
     QPushButton* m_panels = nullptr;    // Wall Panels (slice 143)
     QPushButton* m_turnLeft = nullptr;  // turning (slice 161)
+    QPushButton* m_setOnTerrain = nullptr;  // (slice 170)
     QPushButton* m_turnRight = nullptr;
     QPushButton* m_turnBy = nullptr;
     QDoubleSpinBox* m_turnAngle = nullptr;
@@ -283,6 +284,7 @@ private:
     std::pair<QVector3D, QVector3D> intoDesign(const QVector3D& origin, const QVector3D& direction) const;
     // Turns the picked shape (and its pieces) about its middle, `degrees` anticlockwise seen from above.
     void turnSelected(double degrees);
+    void setOnTerrain();  // slice 170
     bool designing() const
     {
         return m_build.active || m_rock.active || m_terrain.active || m_tree.active || m_boundary.active || m_fairy.active ||

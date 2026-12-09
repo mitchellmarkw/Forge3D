@@ -550,6 +550,70 @@ TEST_CASE("Tech tiles: plated, with parts standing on them", "[scenery][terrain]
         CHECK(isPart(f.kind));
 }
 
+// Slice 170: shapes set on terrain; level pads.
+TEST_CASE("Set on terrain: a building on a level pad, a rock on the lowest ground under it", "[scenery][terrain][seat]")
+{
+    TerrainSpec s = terrain::defaults();
+    s.width = 12000;
+    s.depth = 9000;
+    s.hillHeight = 1500;
+    const double k = 1.0 / s.scale;
+    CHECK(!isLine(TerrainFeatureKind::Pad));
+    CHECK(!isPart(TerrainFeatureKind::Pad));
+    CHECK(terrain::title(TerrainFeatureKind::Pad) == std::string("Level pad"));
+    // A building's footprint (model mm in the terrain's frame), 4 m x 3 m, turned 30 degrees.
+    const double a = 30.0 * 3.14159265358979 / 180.0;
+    std::vector<std::array<double, 2>> foot;
+    for (double u = -2000; u <= 2000; u += 500)
+        for (double v = -1500; v <= 1500; v += 500)
+            foot.push_back({(1000 + u * std::cos(a) - v * std::sin(a)) * k, (500 + u * std::sin(a) + v * std::cos(a)) * k});
+    const terrain::Seat seat = terrain::seat(s, foot, 30.0, true);
+    REQUIRE(seat.spec.features.size() == 1);
+    const TerrainFeature& pad = seat.spec.features[0];
+    CHECK(pad.kind == TerrainFeatureKind::Pad);
+    CHECK(pad.angle == 30.0);
+    CHECK(std::abs(pad.x - 1000) < 1);
+    CHECK(std::abs(pad.y - 500) < 1);
+    CHECK(pad.size > 4000);
+    CHECK(pad.depth > 3000);
+    CHECK(pad.size < 5000);
+    // Level under the whole footprint, at the height given.
+    for (const auto& p : foot)
+        CHECK(std::abs(terrain::heightAt(seat.spec, p[0] * s.scale, p[1] * s.scale) - seat.z) < 0.05);
+    CHECK(std::abs(seat.z - terrain::padLevel(seat.spec, pad)) < 1e-9);
+    // Set again (moved a little): the old pad goes, a new one comes.
+    std::vector<std::array<double, 2>> moved = foot;
+    for (auto& p : moved)
+        p[0] += 300 * k;
+    const terrain::Seat again = terrain::seat(seat.spec, moved, 30.0, true);
+    REQUIRE(again.spec.features.size() == 1);
+    CHECK(std::abs(again.spec.features[0].x - 1300) < 1);
+    // A rock: no pad; on the lowest of the ground under it.
+    const terrain::Seat rock = terrain::seat(s, foot, 0.0, false);
+    CHECK(rock.spec.features.empty());
+    double lo = 1e9;
+    for (const auto& p : foot)
+        lo = std::min(lo, terrain::heightAt(s, p[0] * s.scale, p[1] * s.scale));
+    CHECK(std::abs(rock.z - lo) < 1e-9);
+    // Made (one piece), saved and loaded.
+    const Mesh m = terrain::make(seat.spec, true);
+    int real = 0;
+    for (const MeshSolid& p : meshkernel::pieces(meshkernel::fromTriangles(m.positions, m.indices)))
+        real += meshkernel::volume(p) > 0.5 ? 1 : 0;
+    CHECK(real == 1);
+    Document doc;
+    CommandStack stack(doc);
+    terrain::add(stack, doc, seat.spec, "Padded", 0, 0);
+    const auto file = std::filesystem::temp_directory_path() / "forge_pad.f3d";
+    file::save(doc, file, "test");
+    const auto bodies = file::load(file);
+    std::filesystem::remove(file);
+    REQUIRE(bodies.size() == 1);
+    REQUIRE(bodies[0].terrain);
+    REQUIRE(bodies[0].terrain->features.size() == 1);
+    CHECK(bodies[0].terrain->features[0] == pad);
+}
+
 // Slice 169: roads; paths' own surfaces and edging.
 TEST_CASE("Roads: level across, kerbs and pavements, a centre line; paths laid with their own surface", "[scenery][terrain][roads]")
 {
