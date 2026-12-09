@@ -568,6 +568,7 @@ json bodyToJson(const Body& b)
                              {"kind", kinds[int(t.kind)]},
                              {"points", pts},
                              {"closed", t.closed},
+                             {"curved", t.curved},  // slice 165
                              {"height", t.height},
                              {"material", mats[int(t.material)]},
                              {"thickness", t.thickness},
@@ -1359,6 +1360,7 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     if (p.is_array() && p.size() == 2)
                         t.points.push_back({p[0].get<double>(), p[1].get<double>()});
             t.closed = bj->value("closed", t.closed);
+            t.curved = bj->value("curved", false);
             t.height = bj->value("height", t.height);
             const std::string m = bj->value("material", std::string("stone"));
             t.material = m == "brick"        ? WallMaterial::Brick

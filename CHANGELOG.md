@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.172.0 Beta — Slice 165: opens Scenery's curved walls and fences (2026-12-08)
+
+- Forge3D opens Scenery 0.50's curved walls, fences and hedges.
+- File format 96 (a wall's or fence's "curved").
+
 ## 0.171.0 Beta — Slice 164: opens Scenery's new fences, gates and gaps (2026-12-08)
 
 - Forge3D opens Scenery 0.49's palisades, ranch fences, iron railings and hurdles, and gates and gaps in walls,

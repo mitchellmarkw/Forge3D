@@ -25,7 +25,7 @@ section; move an item to the roadmap when it's picked up.
 ## Backlog, in this order (2026-12-08)
 
 1. Turning: turn shapes in Scenery; the preview follows a turned shape (S48). Done.
-2. Walls and fences: gates and gaps, more fences (palisade, ranch, iron railings, hurdles) (S49, done); curved runs (next).
+2. Walls and fences: gates and gaps, more fences (palisade, ranch, iron railings, hurdles) (S49); curved runs (S50). Done.
 3. Wall materials and shops: plaster or render, concrete block; shop fronts (big window, sign board); loading doors.
 4. Castle extras: polygonal towers, a moat edge, a well, a chapel (pointed windows, bell cote).
 5. Roads and paths; a building or rock set onto terrain.

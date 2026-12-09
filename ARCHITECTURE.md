@@ -2217,6 +2217,21 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Curved walls, fences and hedges (slice 165, Forge3D 0.172.0, Scenery 0.50.0, file format 96)
+
+- `BoundarySpec::curved`. `curvePoint` is a centripetal Catmull-Rom spline through the points (mirrored past an
+  open line's ends, wrapped round a loop). `expand(s, most)` makes a straight-run spec along it: each run cut
+  evenly by arc length into pieces of at most `most`, except that each opening (and a margin) gets one straight
+  piece of its own and no sliver is left beside it; it returns which new points are the line's own (`corner`)
+  and, per new run, its original run and where it starts (`runOf`), and moves the openings onto their pieces.
+- `make` expands a curved spec (a fence: a post apart; a wall: at most 1.5 m, its pier spacing divided evenly;
+  a palisade 1.5 m; a hedge 0.8 m) and calls `makeLine` with the corners. In walls, `pierAtPt` puts piers at the
+  corners and their spacing along curves (stretches extend half the thickness into a joint with no pier),
+  towers stand only at corners, `clearAt` keeps features clear of a tower or pier at either end, stairs go only
+  in a run starting at a corner, and buttresses are spaced along the curve (`buttressDue` carried over).
+- `runLength` (keptIn's limit, `length`) measures along the curve; `gateAt` on a curve finds the spot on a fine
+  expansion (unclamped, `gateNear`) and maps it back to the line's run.
+
 ## Gates, gaps and more fences (slice 164, Forge3D 0.171.0, Scenery 0.49.0, file format 95)
 
 - `BoundaryGate::style` (`GateStyle`: Gateway, Gap, Gate; Gateway by default, so older files are unchanged).
