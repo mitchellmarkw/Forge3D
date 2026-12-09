@@ -95,15 +95,17 @@ double techGroove(const TerrainSpec& s)
     return std::max(2.0 * s.smallest, 0.025 * s.textureSize / s.scale);
 }
 
-// The surface's height (model mm) at model (x, y), 0 to about a third of its piece's size.
-double textureAt(const TerrainSpec& s, const Noise& noise, double x, double y)
+// A surface's height (model mm) at model (x, y), 0 to about a third of its piece's size: `tex`, its
+// pieces `size` (real mm) across. (Slice 169: also a path's or road's own, along it.)
+double textureOf(const TerrainSpec& s, GroundTexture tex, double size, const Noise& noise, double x, double y)
 {
-    if (s.texture == GroundTexture::None)
+    if (tex == GroundTexture::None)
         return 0.0;
     const double k = 1.0 / s.scale;
-    const double c = std::max(s.textureSize * k, 1e-3);
+    const double c = std::max(size * k, 1e-3);
+    const double groove = std::max(2.0 * s.smallest, 0.025 * size * k);
     const std::uint32_t seed = s.seed * 747796405u + 1u;
-    switch (s.texture) {
+    switch (tex) {
     case GroundTexture::None: return 0.0;
     case GroundTexture::Grass: {
         // Close-set tufts of two sizes, a little patchy.
@@ -144,7 +146,7 @@ double textureAt(const TerrainSpec& s, const Noise& noise, double x, double y)
         // Square plates, seams between, a rivet near each corner, every other plate a hair higher.
         const double u = x / c, v = y / c;
         const double fu = u - std::floor(u), fv = v - std::floor(v);
-        const double gw = techGroove(s) / c;
+        const double gw = groove / c;
         const double seam = std::min({fu, 1 - fu, fv, 1 - fv});
         const std::uint32_t id = hash2(int(std::floor(u)), int(std::floor(v)), seed);
         double h = 0.5 + (unitOf(id) < 0.5 ? 0.2 : 0.0);  // (model mm: a plate's thickness, a lift)
@@ -173,7 +175,7 @@ double textureAt(const TerrainSpec& s, const Noise& noise, double x, double y)
         // A grid of slots, each three times as long as wide, between bars.
         const double u = x / c, v = y / (c / 3);
         const double fu = u - std::floor(u), fv = v - std::floor(v);
-        const double bar = std::max(techGroove(s) / c, 0.18);
+        const double bar = std::max(groove / c, 0.18);
         const bool slot = fu > bar / 2 && fu < 1 - bar / 2 && fv > bar * 1.5 && fv < 1 - bar * 1.5;
         return slot ? 0.0 : std::min(1.2, 0.35 * c);
     }
@@ -186,6 +188,12 @@ double textureAt(const TerrainSpec& s, const Noise& noise, double x, double y)
     }
     }
     return 0.0;
+}
+
+// The piece's own surface's height (model mm) at model (x, y).
+double textureAt(const TerrainSpec& s, const Noise& noise, double x, double y)
+{
+    return textureOf(s, s.texture, s.textureSize, noise, x, y);
 }
 
 // The point of a segment nearest p, and how far along it (0..1).
@@ -245,6 +253,47 @@ double groundNoPaths(const TerrainSpec& s, const Noise& noise, double x, double 
     return h;
 }
 
+// Paths and roads (slice 169): model (x, y) in a line's own frame (model mm): along it from its
+// start, and out to its left.
+std::array<double, 2> alongLine(const TerrainFeature& f, double k, double x, double y)
+{
+    const double ax = f.x * k, ay = f.y * k, L = std::hypot(f.x2 - f.x, f.y2 - f.y) * k;
+    const double ux = L > 1e-9 ? (f.x2 - f.x) * k / L : 1.0, uy = L > 1e-9 ? (f.y2 - f.y) * k / L : 0.0;
+    return {(x - ax) * ux + (y - ay) * uy, -(x - ax) * uy + (y - ay) * ux};
+}
+
+// A path's or road's own surface's pieces (real mm): as a whole piece's, big enough to print.
+double surfaceSize(const TerrainSpec& s, GroundTexture t)
+{
+    return std::max(textureSize(t), 3.5 * s.smallest * s.scale);
+}
+
+// A road's carriageway's half-width, and its kerbs' width (model mm).
+double carriageway(const TerrainSpec& s, const TerrainFeature& f)
+{
+    const double w = f.size / s.scale;
+    return f.edged ? 0.32 * w : 0.5 * w;
+}
+double kerbWidth(const TerrainSpec& s, const TerrainFeature& f)
+{
+    return std::min(std::max(150.0 / s.scale, 2.5 * s.smallest), 0.06 * f.size / s.scale);
+}
+
+// A road's level at model (cx, cy) on its middle line: the ground there, eased along it.
+double roadLevel(const TerrainSpec& s, const Noise& noise, const TerrainFeature& f, double cx, double cy)
+{
+    const double k = 1.0 / s.scale, L = std::hypot(f.x2 - f.x, f.y2 - f.y) * k;
+    const double ux = L > 1e-9 ? (f.x2 - f.x) * k / L : 1.0, uy = L > 1e-9 ? (f.y2 - f.y) * k / L : 0.0;
+    const double at = (cx - f.x * k) * ux + (cy - f.y * k) * uy, reach = std::max(f.size * k, 1e-3);
+    double sum = 0, n = 0;
+    for (const double o : {-1.0, -0.5, 0.0, 0.5, 1.0}) {
+        const double a = std::clamp(at + o * reach, 0.0, L), wgt = 1.5 - std::abs(o);
+        sum += wgt * groundNoPaths(s, noise, f.x * k + ux * a, f.y * k + uy * a);
+        n += wgt;
+    }
+    return sum / n;
+}
+
 // A river's water's top (model mm): a little under the lowest of the ground at its ends and
 // middle, so it's level along it (slice 147).
 double waterTop(const TerrainSpec& s, const Noise& noise, const TerrainFeature& f)
@@ -274,12 +323,22 @@ double ground(const TerrainSpec& s, const Noise& noise, double x, double y)
     const double k = 1.0 / s.scale;
     double h = groundNoPaths(s, noise, x, y);
     for (const TerrainFeature& f : s.features) {
-        if (f.kind != TerrainFeatureKind::Path)
+        if (f.kind != TerrainFeatureKind::Path && f.kind != TerrainFeatureKind::Road)
             continue;
         const double w = std::max(f.size * k, 1e-3);
         double cx, cy;
         nearestOnSegment(x, y, f.x * k, f.y * k, f.x2 * k, f.y2 * k, cx, cy);
         const double d = std::hypot(x - cx, y - cy);
+        if (f.kind == TerrainFeatureKind::Road) {
+            // A road (slice 169): level across, cut into or built up on the ground, its level eased
+            // along it; its banks sloping off.
+            const double bank = std::max(0.35 * w, 1500.0 * k);
+            if (d > w / 2 + bank)
+                continue;
+            const double t = 1.0 - smoothstep(w / 2, w / 2 + bank, d);
+            h += (roadLevel(s, noise, f, cx, cy) - h) * t;
+            continue;
+        }
         if (d > 1.3 * w)
             continue;
         const double level = groundNoPaths(s, noise, cx, cy) - f.depth * k;
@@ -316,8 +375,36 @@ double ground(const TerrainSpec& s, const Noise& noise, double x, double y)
         }
     }
     h += parapet;
-    if (s.texture != GroundTexture::None) {
+    {
         double t = textureAt(s, noise, x, y);
+        // Paths and roads (slice 169): their own surfaces, laid along them; a road's pavements up
+        // at its kerbs' height.
+        for (const TerrainFeature& f : s.features) {
+            if (f.kind != TerrainFeatureKind::Path && f.kind != TerrainFeatureKind::Road)
+                continue;
+            if (f.kind == TerrainFeatureKind::Path && f.surface == GroundTexture::None)
+                continue;  // (as the ground)
+            const double w = std::max(f.size * k, 1e-3), half = w / 2;
+            double cx, cy;
+            nearestOnSegment(x, y, f.x * k, f.y * k, f.x2 * k, f.y2 * k, cx, cy);
+            const double d = std::hypot(x - cx, y - cy);
+            if (d > half)
+                continue;
+            const double m = 1.0 - smoothstep(half - std::min(0.04 * w, 0.5), half, d);
+            const auto [u, v] = alongLine(f, k, x, y);
+            double own = textureOf(s, f.surface, surfaceSize(s, f.surface), noise, u, v);
+            if (f.kind == TerrainFeatureKind::Road && f.edged) {
+                const double c = carriageway(s, f), kw = kerbWidth(s, f);
+                const double up = smoothstep(c + 0.3 * kw, c + 0.7 * kw, d);  // (the step hidden in the kerb)
+                if (up > 0) {
+                    // (the slabs' tops about level with the kerbs', their joints sunk a little)
+                    const double fc = surfaceSize(s, GroundTexture::Flagstones) * k;
+                    const double flags = textureOf(s, GroundTexture::Flagstones, fc / k, noise, u, v + 17.0);
+                    own = own * (1 - up) + (f.depth * k + 0.3 * (flags - 0.15 * fc)) * up;
+                }
+            }
+            t = t * (1 - m) + own * m;
+        }
         if (s.join != TerrainJoin::None)  // joined tiles stay level right at their edges
             t *= smoothstep(0.0, 1.5, -outline(s, x, y));
         h += t;
@@ -361,6 +448,8 @@ double tallest(const TerrainSpec& s)
                                 : f.kind == TerrainFeatureKind::Trench    ? 0.35 * f.depth * k
                                 : f.kind == TerrainFeatureKind::River     ? 0.6
                                 : f.kind == TerrainFeatureKind::Moat      ? std::max(0.6, 200.0 * k)  // (its coping)
+                                : f.kind == TerrainFeatureKind::Road      ? f.depth * k + 300.0 * k + 1.0  // (kerbs, flags)
+                                : f.kind == TerrainFeatureKind::Path      ? (f.edged ? 150.0 * k + 1.0 : 0.0) + 0.4 * surfaceSize(s, f.surface) * k
                                 : f.kind == TerrainFeatureKind::Well      ? f.depth * k + std::max(1600.0 * k, 0.7 * f.size * k) + 0.4 * f.size * k + 300.0 * k + 1.0  // (its roof)
                                 : isPart(f.kind)                          ? f.depth * k + f.size * k + 1.0
                                                                           : 0.0);
@@ -501,6 +590,7 @@ const char* title(TerrainFeatureKind k)
     case TerrainFeatureKind::Pipe: return "Pipe";
     case TerrainFeatureKind::Moat: return "Moat";
     case TerrainFeatureKind::Well: return "Well";
+    case TerrainFeatureKind::Road: return "Road";
     }
     return "";
 }
@@ -529,6 +619,7 @@ TerrainFeature feature(const TerrainSpec& s, TerrainFeatureKind k, double x, dou
     case TerrainFeatureKind::Pipe: f.size = std::min(400.0, most), f.depth = 150.0; break;
     case TerrainFeatureKind::Moat: f.size = std::min(4000.0, most), f.depth = 1500.0; break;
     case TerrainFeatureKind::Well: f.size = std::min(1500.0, most), f.depth = 800.0; break;
+    case TerrainFeatureKind::Road: f.size = std::min(7000.0, most), f.depth = 125.0, f.edged = true; break;
     }
     return f;
 }
@@ -993,6 +1084,78 @@ static MeshSolid moatLining(const TerrainSpec& s, const TerrainFeature& f, const
     return meshkernel::intersected({meshkernel::merged(all), meshkernel::fromTriangles(edge.positions, edge.indices)});
 }
 
+// A road's kerbs and the dashes of its centre line, or a path's edging stones (slice 169): solids laid
+// along the line, set on the ground (cut to the base).
+static MeshSolid lineStones(const TerrainSpec& s, const TerrainFeature& f, const std::function<double(double, double)>& groundAt)
+{
+    const double k = 1.0 / s.scale, sm = s.smallest;
+    const double ax = f.x * k, ay = f.y * k, L = std::hypot(f.x2 - f.x, f.y2 - f.y) * k;
+    if (L < 1e-6)
+        return MeshSolid{};
+    const double ux = (f.x2 - f.x) * k / L, uy = (f.y2 - f.y) * k / L;
+    const auto at = [&](double u, double v) { return std::array<double, 2>{ax + ux * u - uy * v, ay + uy * u + ux * v}; };
+    std::vector<MeshSolid> all;
+    // A block from u0 to u1 along, v0 to v1 out (v0 < v1), z0 to z1.
+    const auto block = [&](double u0, double u1, double v0, double v1, double z0, double z1) {
+        const auto p0 = at(u0, v0), p1 = at(u1, v0), p2 = at(u1, v1), p3 = at(u0, v1);
+        all.push_back(meshkernel::extruded({{p0, p1, p2, p3}}, z0, z1));
+    };
+    const double jw = std::max(0.6 * sm, 15.0 * k);
+    if (f.kind == TerrainFeatureKind::Road) {
+        if (f.edged) {
+            // Kerbs: long stones each side, their tops flush with the pavement.
+            const double c = carriageway(s, f), kw = kerbWidth(s, f), kh = f.depth * k, len = std::max(900.0 * k, 4 * kw);
+            for (double u0 = 0; u0 < L - 1e-6; u0 += len) {
+                const double u1 = std::min(L, u0 + len), um = (u0 + u1) / 2;
+                const auto mid = at(um, 0);
+                const double road = groundAt(mid[0], mid[1]);
+                const double a0 = u0 + (u0 > 0 ? jw / 2 : 0.0), a1 = u1 - (u1 < L ? jw / 2 : 0.0);
+                if (a1 - a0 < 2 * sm)
+                    continue;
+                block(a0, a1, c, c + kw, road - 0.5 * kh - 0.3, road + kh);
+                block(a0, a1, -c - kw, -c, road - 0.5 * kh - 0.3, road + kh);
+            }
+        }
+        if (f.surface == GroundTexture::None) {
+            // Tarmac's centre line: dashes, a little raised, to paint.
+            const double lw = std::max(100.0 * k, 1.5 * sm), dash = std::max(3000.0 * k, 6 * lw), lh = std::max(0.25, 0.5 * sm);
+            for (double u0 = 0.5 * dash; u0 < L - 0.5 * dash; u0 += 2 * dash) {
+                const double u1 = std::min(L - 0.5 * dash, u0 + dash);
+                if (u1 - u0 < 2 * lw)
+                    continue;
+                const auto mid = at((u0 + u1) / 2, 0);
+                const double road = groundAt(mid[0], mid[1]);
+                block(u0, u1, -lw / 2, lw / 2, road - 0.5, road + lh);
+            }
+        }
+    } else {
+        // A path's edging: small stones set on edge along each side, standing a little up.
+        const double ew = std::max(100.0 * k, 2 * sm), eh = std::max(80.0 * k, 1.5 * sm), len = std::max(250.0 * k, 2.5 * ew);
+        const double half = f.size * k / 2;
+        for (double u0 = 0; u0 < L - 1e-6; u0 += len) {
+            const double u1 = std::min(L, u0 + len), um = (u0 + u1) / 2;
+            const double a0 = u0 + (u0 > 0 ? jw / 2 : 0.0), a1 = u1 - (u1 < L ? jw / 2 : 0.0);
+            if (a1 - a0 < 2 * sm)
+                continue;
+            for (const double side : {-1.0, 1.0}) {
+                const double v0 = side > 0 ? half - ew : -half, v1 = side > 0 ? half : -half + ew;
+                // (on the path's level, not the bank's: on a bank, buried in it)
+                const auto in = at(um, (v0 + v1) / 2), mid = at(um, 0);
+                const double z = groundAt(mid[0], mid[1]);
+                block(a0, a1, v0, v1, std::min(groundAt(in[0], in[1]), z) - eh, z + eh);
+            }
+        }
+    }
+    if (all.empty())
+        return MeshSolid{};
+    // Kept within the base.
+    const Mesh edge = prism(outlinePoints(s, 0.0), -1.0, 1e4);
+    MeshSolid made = meshkernel::intersected({meshkernel::merged(all), meshkernel::fromTriangles(edge.positions, edge.indices)});
+    // (Never under the base.)
+    const Mesh above = prism(outlinePoints(s, 0.0), 0.0, 1e4);
+    return meshkernel::intersected({made, meshkernel::fromTriangles(above.positions, above.indices)});
+}
+
 TerrainSpec techTile(double scale)
 {
     TerrainSpec s;
@@ -1021,8 +1184,17 @@ Mesh make(const TerrainSpec& s, bool quick)
         edge = std::max({s.smallest * 0.6, std::min(edge, s.textureSize * k / 5.0), std::max(a, b) / 320.0});
     if (isTech(s.texture))  // seams and slots as fine as they are
         edge = std::max({s.smallest * 0.5, std::min(edge, techGroove(s) * 0.8), std::max(a, b) / 400.0});
+    // Paths' and roads' own surfaces too (slice 169).
+    bool surfaced = false;
+    for (const TerrainFeature& f : s.features)
+        if ((f.kind == TerrainFeatureKind::Path && f.surface != GroundTexture::None) ||
+            (f.kind == TerrainFeatureKind::Road && (f.surface != GroundTexture::None || f.edged))) {
+            const GroundTexture t = f.surface != GroundTexture::None ? f.surface : GroundTexture::Flagstones;
+            edge = std::max({s.smallest * 0.6, std::min(edge, surfaceSize(s, t) * k / 5.0), std::max(a, b) / 320.0});
+            surfaced = true;
+        }
     if (quick)
-        edge *= s.texture != GroundTexture::None ? 1.5 : 2.5;
+        edge *= s.texture != GroundTexture::None || surfaced ? 1.5 : 2.5;
     // The ground's height on a grid (half the mesh's step), looked up between.
     const double cell = edge / 2;
     const int nx = int(std::ceil(2 * a / cell)) + 3, ny = int(std::ceil(2 * b / cell)) + 3;
@@ -1095,6 +1267,9 @@ Mesh make(const TerrainSpec& s, bool quick)
                 parts.push_back(techPart(s, f, groundAt));
             else if (f.kind == TerrainFeatureKind::Moat)
                 parts.push_back(moatLining(s, f, groundAt, quick));
+            else if ((f.kind == TerrainFeatureKind::Road && (f.edged || f.surface == GroundTexture::None)) ||
+                     (f.kind == TerrainFeatureKind::Path && f.edged))
+                parts.push_back(lineStones(s, f, groundAt));
         if (parts.size() > 1)
             made = meshkernel::merged(parts);
     }

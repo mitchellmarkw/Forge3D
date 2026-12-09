@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.176.0 Beta — Slice 169: opens Scenery's roads and laid paths (2026-12-09)
+
+- Forge3D opens Scenery 0.54's terrain with roads, and paths with their own surfaces and edging stones.
+- File format 100 (a terrain feature's kind "road"; a path's or road's "surface" and "edged").
+
 ## 0.175.0 Beta — Slice 168: opens Scenery's moats and wells (2026-12-09)
 
 - Forge3D opens Scenery 0.53's terrain with moats and wells.

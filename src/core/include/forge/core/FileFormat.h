@@ -171,7 +171,8 @@ namespace forge::file {
 //  97  A building's material "rendered" (its "quoins") or "concrete"; an opening's kind "shopFront" or "loadingDoor"
 //  98  A tower's shape "hexagonal" or "octagonal" (a building's, a wall's); a building's "bellCote"
 //  99  A terrain feature's kind "moat" or "well"
-inline constexpr int kFormatVersion = 99;
+//  100 A terrain feature's kind "road"; a path's or road's "surface" and "edged"
+inline constexpr int kFormatVersion = 100;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";

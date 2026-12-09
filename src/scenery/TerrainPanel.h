@@ -97,6 +97,11 @@ private:
     QPushButton* m_addPipe = nullptr;
     QPushButton* m_addMoat = nullptr;  // (slice 168)
     QPushButton* m_addWell = nullptr;
+    QPushButton* m_addRoad = nullptr;  // (slice 169)
+    QWidget* m_featureSurfaceBox = nullptr;
+    QLabel* m_featureSurfaceLabel = nullptr;
+    QComboBox* m_featureSurface = nullptr;
+    QCheckBox* m_featureEdged = nullptr;
     QLabel* m_featureAngleLabel = nullptr;
     QDoubleSpinBox* m_featureAngle = nullptr;
     QSpinBox* m_techParts = nullptr;
