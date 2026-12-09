@@ -1,5 +1,16 @@
 # Forge3D Scenery changelog
 
+## 0.52.0 Beta — Six- and eight-sided towers; chapels (2026-12-09)
+
+- **Six-sided** and **Eight-sided** towers, on buildings (a tower's Shape) and castle walls (Towers): laid
+  course by course with their corners bonded as square ones are, doors, windows and slits on any side,
+  battlements, hollow floors and stairs as before, and a six- or eight-sided spire for a roof.
+- **Make a Chapel** (under Doors and windows): a stone nave with its gable end to the front, a pointed doorway,
+  three tall pointed windows down each side, a big one at the back, a steep slate roof and a bell cote.
+- **A bell cote on the front gable** (Roof): a stone bell cote standing up out of the gable, a bell hung in its
+  pointed opening, under a little gable cap. On any gable roof on a rectangular building (else a note says so).
+- Saved in file format 98 (Forge3D 0.174 or later opens it).
+
 ## 0.51.0 Beta — Render, concrete blocks, shop fronts and loading doors (2026-12-08)
 
 - New wall materials: **Plaster or render** (smooth walls, a plinth along the foot, and **Stone quoins at the

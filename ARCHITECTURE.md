@@ -2217,6 +2217,20 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Six- and eight-sided towers; chapels (slice 167, Forge3D 0.174.0, Scenery 0.52.0, file format 98)
+
+- `TowerShape` gains Hexagonal and Octagonal. `sidesOf` (0 round, 4, 6, 8), `towerSide` (a side's length:
+  size·tan(π/n)) and `towerRing` (corners at 2π(i−½)/n − π/2, r/cos(π/n) out, its first flat facing −Y — a
+  square's as before) are public. Everything that was square-only now takes n sides: `towerSpot`, `spotAt` and
+  `keptIn` (along runs over n sides), `TowerGeo::sides` with `ringOf`/`column` taking sides (0 round), the faces
+  laid like walls (`squareFaces`, alongX by direction), shell holes, a hollow tower's `wallAt`, and Wall Panels'
+  keep-out rings. A six- or eight-sided tower's roof is a plain spire (thatch and laid coverings stay round or
+  square).
+- `BuildingSpec::bellCote`: on a gable roof over a rectangle, a slab across the gable's top (its base into the
+  roof), a gable cap, a pointed opening (`archOutline`) through it and a lathe-turned bell on a beam, made in a
+  frame of its own and put on the front gable (or the left one when the ridge runs across), merged into the
+  roof. `chapel(scale)`: the preset.
+
 ## Render, concrete blocks, shop fronts, loading doors (slice 166, Forge3D 0.173.0, Scenery 0.51.0, file format 97)
 
 - `WallMaterial::Rendered`: the plain shells, then (not quick) a plinth band (450 mm, at most 15% of the height)

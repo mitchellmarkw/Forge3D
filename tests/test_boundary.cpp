@@ -417,3 +417,22 @@ TEST_CASE("Walls, fences and hedges: curved through their points", "[boundary]")
     CHECK(other.find(id)->boundary->curved);
     CHECK(other.find(id)->boundary == doc.find(id)->boundary);
 }
+
+TEST_CASE("Walls: six- and eight-sided towers", "[boundary]")
+{
+    for (TowerShape shape : {TowerShape::Hexagonal, TowerShape::Octagonal}) {
+        BoundarySpec s = lShaped(BoundaryKind::Wall);
+        s.towers = true;
+        s.towerShape = shape;
+        CHECK(volumeOf(boundary::make(s)) > 0);
+        Document doc;
+        CommandStack stack(doc);
+        const ObjectId id = boundary::add(stack, doc, s, "Wall", 0, 0);
+        const auto path = std::filesystem::temp_directory_path() / "forge_wall_towers.f3d";
+        file::save(doc, path, "test");
+        Document other;
+        other.replaceAll(file::load(path));
+        std::filesystem::remove(path);
+        CHECK(other.find(id)->boundary->towerShape == shape);
+    }
+}

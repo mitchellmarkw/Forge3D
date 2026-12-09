@@ -94,6 +94,11 @@ MeshSolid blastBall(const std::array<double, 3>& at, double r, std::uint32_t see
 // Only its pieces standing on the ground (any left hanging dropped).
 MeshSolid standingOnly(const MeshSolid& m);
 // Doors and gateways stand on the floor; the rest have a bottom of their own.
+// A tower's flat sides (slice 167): 0 round, 4 square, 6 or 8; one side's length (real mm; a
+// round one's half way round); its outline, `r` to its flats' middles, a flat facing -Y first.
+int sidesOf(TowerShape s);
+double towerSide(const BuildingTower& t);
+std::vector<std::array<double, 2>> towerRing(double cx, double cy, double r, int sides);
 // A wall material's own colour, as its building's walls are given (slice 166).
 std::uint32_t colourOf(WallMaterial m);
 inline bool fromFloor(OpeningKind k)
@@ -113,6 +118,9 @@ BuildingSpec keep(double scale);
 // A timber-framed house (slice 152): two storeys, the upper jettied out over the front, braced,
 // on a low plinth, under a steep gable roof; a door and windows on both storeys.
 BuildingSpec timberHouse(double scale);
+// A chapel (slice 167): a stone nave, its gable end to the front with a pointed doorway, tall
+// pointed windows down its sides, a big one at the back, a steep slate roof and a bell cote.
+BuildingSpec chapel(double scale);
 // (x, y) snapped: onto a corner of the footprint if near one, else onto a wall's middle line if
 // near one (a tower astride the wall), else where it is.
 std::array<double, 2> snapTower(const BuildingSpec& s, double size, double x, double y);

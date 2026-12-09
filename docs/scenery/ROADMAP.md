@@ -57,7 +57,8 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S48 (Forge3D 161) | Turning: turn shapes by 90° or any angle; turned shapes stay turned when changed | Done |
 | S49 (Forge3D 164) | Gates and gaps in walls, fences and hedges; palisade, ranch, iron railings, hurdles | Done |
 | S50 (Forge3D 165) | Curved walls, fences and hedges | Done |
-| S51 (Forge3D 166) | Plaster or render and concrete blocks; shop fronts and loading doors | **Delivered for testing** |
+| S51 (Forge3D 166) | Plaster or render and concrete blocks; shop fronts and loading doors | Done |
+| S52 (Forge3D 167) | Six- and eight-sided towers; a chapel and bell cotes | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

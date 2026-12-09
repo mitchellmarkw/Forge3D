@@ -178,7 +178,7 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
     auto* towerBox = new QVBoxLayout(m_towerFields);
     towerBox->setContentsMargins(0, 0, 0, 0);
     m_towerShape = new QComboBox;
-    m_towerShape->addItems({tr("Round"), tr("Square")});
+    m_towerShape->addItems({tr("Round"), tr("Square"), tr("Six-sided"), tr("Eight-sided")});  // (six, eight: slice 167)
     towerBox->addLayout(labelled(tr("Towers:"), m_towerShape));
     m_towerTop = new QComboBox;
     m_towerTop->addItems({tr("Flat"), tr("Battlements"), tr("A roof (cone or pyramid)")});
