@@ -77,7 +77,7 @@ enum class BuildingShape { Rectangle, L, T, U, Courtyard, Drawn };  // Drawn: sl
 // middle (at a corner or on a wall, or on its own), `size` across, `height` to its top (its
 // walkway, under a parapet). Its top: flat, battlements round it, or a roof (a cone on a
 // round one, a pyramid on a square one).
-enum class TowerShape { Round, Square };
+enum class TowerShape { Round, Square, Hexagonal, Octagonal };  // (six- and eight-sided: slice 167)
 // Over a castle's battlements (slice 150): machicolations (a corbelled ledge under the parapet,
 // slots in its floor) or hoardings (a planked timber gallery round the parapet under a lean-to
 // roof). On the building's walls and its battlemented towers (a curtain wall's: its outside).
@@ -151,6 +151,7 @@ struct BuildingSpec {
     double pitch = 35.0;     // degrees
     double overhang = 300.0;  // past the walls, all round
     bool roofSeparate = true;  // the roof its own shape (it lifts off)
+    bool bellCote = false;     // slice 167: a stone bell cote on the front gable (a gable roof on a rectangle)
     RoofCovering roofCovering = RoofCovering::Plain;
     std::vector<BuildingOpening> openings;
     // Battlements (slice 117): the walls carried up `parapetHeight` past the roof's level as a

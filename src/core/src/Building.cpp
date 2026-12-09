@@ -867,7 +867,13 @@ BuildingSpec withShape(const BuildingSpec& from, BuildingShape shape)
 
 const char* title(TowerShape t)
 {
-    return t == TowerShape::Square ? "Square" : "Round";
+    switch (t) {
+    case TowerShape::Round: return "Round";
+    case TowerShape::Square: return "Square";
+    case TowerShape::Hexagonal: return "Six-sided";
+    case TowerShape::Octagonal: return "Eight-sided";
+    }
+    return "Round";
 }
 
 const char* title(TowerFloors f)
@@ -1092,6 +1098,39 @@ BuildingSpec timberHouse(double scale)
     return s;
 }
 
+BuildingSpec chapel(double scale)
+{
+    BuildingSpec s = defaults(WallMaterial::Stone);
+    s.scale = scale;
+    s.width = 6500;
+    s.depth = 13000;  // (its ridge front to back: the gable end's the front)
+    s.height = 5000;
+    s.wallThickness = 750;
+    s.roof = RoofKind::Gable;
+    s.pitch = 52;
+    s.roofCovering = RoofCovering::Slates;
+    s.bellCote = true;
+    s.openings.clear();
+    const auto add = [&](OpeningKind kind, int wall, double along, double bottom, double width, double height) {
+        BuildingOpening o;
+        o.kind = kind;
+        o.wall = wall;
+        o.along = along;
+        o.bottom = bottom;
+        o.width = width;
+        o.height = height;
+        o.arch = ArchShape::Pointed;
+        o.voussoirs = true;
+        s.openings.push_back(keptIn(s, o));
+    };
+    add(OpeningKind::Door, 0, s.width / 2, 0, 1500, 3000);
+    for (const int w : {1, 3})
+        for (const double f : {0.22, 0.5, 0.78})
+            add(OpeningKind::Window, w, s.depth * f, 1600, 750, 2600);
+    add(OpeningKind::Window, 2, s.width / 2, 1300, 2000, 3200);
+    return s;
+}
+
 BuildingSpec keep(double scale)
 {
     // A great tower (slice 150): square, three storeys of stone, battlemented, square turrets at
@@ -1195,6 +1234,36 @@ std::optional<std::size_t> pickedTower(const BuildingSpec& s, const std::array<d
     return best;
 }
 
+int sidesOf(TowerShape s)
+{
+    switch (s) {
+    case TowerShape::Round: return 0;
+    case TowerShape::Square: return 4;
+    case TowerShape::Hexagonal: return 6;
+    case TowerShape::Octagonal: return 8;
+    }
+    return 4;
+}
+
+double towerSide(const BuildingTower& t)
+{
+    const int n = sidesOf(t.shape);
+    return n == 0 ? kPi * t.size : t.size * std::tan(kPi / n);
+}
+
+std::vector<std::array<double, 2>> towerRing(double cx, double cy, double r, int sides)
+{
+    // Corners at angles 2 pi (i + 1/2) / n - pi/2, out r / cos(pi / n): its first flat faces -Y
+    // (a square's from (-r, -r) to (r, -r), as before).
+    std::vector<std::array<double, 2>> pts;
+    const double R = r / std::cos(kPi / sides);
+    for (int i = 0; i < sides; ++i) {
+        const double a = 2 * kPi * (i - 0.5) / sides - kPi / 2;
+        pts.push_back({cx + R * std::cos(a), cy + R * std::sin(a)});
+    }
+    return pts;
+}
+
 Mesh towerMarker(const BuildingSpec& s, std::size_t i)
 {
     if (i >= s.towers.size())
@@ -1203,8 +1272,8 @@ Mesh towerMarker(const BuildingSpec& s, std::size_t i)
     const double k = 1.0 / s.scale, R = t.size * k / 2 + std::max(0.6, 2 * s.smallest);
     const double top = (t.height + s.parapetHeight + (t.top == TowerTop::Roof ? 0.9 * t.size : 0.0)) * k + 1.0;
     std::vector<std::array<double, 2>> ring;
-    if (t.shape == TowerShape::Square) {
-        ring = {{-R, -R}, {R, -R}, {R, R}, {-R, R}};
+    if (t.shape != TowerShape::Round) {
+        ring = towerRing(0, 0, R, sidesOf(t.shape));
     } else {
         for (int j = 0; j < 40; ++j)
             ring.push_back({R * std::cos(2 * kPi * j / 40), R * std::sin(2 * kPi * j / 40)});
@@ -1666,16 +1735,19 @@ TowerSpot towerSpot(const BuildingSpec& s, std::size_t ti, double along)
         ts.f.length = 2 * ts.R;
         ts.c = 0;
     } else {
-        const double a = wrapped(along, 4 * t.size);
-        const int side = std::clamp(int(a / t.size), 0, 3);
-        const double R = ts.R;
-        const std::array<std::array<double, 2>, 4> c{{{ts.cx - R, ts.cy - R}, {ts.cx + R, ts.cy - R}, {ts.cx + R, ts.cy + R}, {ts.cx - R, ts.cy + R}}};
-        const auto p = c[std::size_t(side)], q = c[std::size_t((side + 1) % 4)];
+        // Its flat sides (slice 167: four, six or eight), each `side` long.
+        const int n = sidesOf(t.shape);
+        const double side = towerSide(t);
+        const double a = wrapped(along, n * side);
+        const int i = std::clamp(int(a / side), 0, n - 1);
+        const auto c = towerRing(ts.cx, ts.cy, ts.R, n);
+        const auto p = c[std::size_t(i)], q = c[std::size_t((i + 1) % n)];
+        const double len = std::hypot(q[0] - p[0], q[1] - p[1]);
         ts.f.start = {p[0], p[1], 0};
-        ts.f.length = 2 * R;
-        ts.f.along = {(q[0] - p[0]) / (2 * R), (q[1] - p[1]) / (2 * R), 0};
+        ts.f.length = len;
+        ts.f.along = {(q[0] - p[0]) / len, (q[1] - p[1]) / len, 0};
         ts.f.out = {ts.f.along[1], -ts.f.along[0], 0};
-        ts.c = (a - side * t.size) * k;
+        ts.c = (a - i * side) * k;
     }
     return ts;
 }
@@ -1741,8 +1813,10 @@ std::optional<Spot> spotAt(const BuildingSpec& s, const std::array<double, 3>& o
             bestT = t;
             best = Spot{kTowerWall + int(ti), wrapped(std::atan2(p[1] - cy, p[0] - cx), 2 * kPi) * tw.size / 2, p[2] * s.scale};
         } else {
-            for (int side = 0; side < 4; ++side) {
-                const TowerSpot ts = towerSpot(s, ti, (side + 0.5) * tw.size);
+            const int n = sidesOf(tw.shape);
+            const double sideLen = towerSide(tw);
+            for (int side = 0; side < n; ++side) {
+                const TowerSpot ts = towerSpot(s, ti, (side + 0.5) * sideLen);
                 const Face& f = ts.f;
                 const double facing = dot(direction, f.out);
                 if (facing >= -1e-9)
@@ -1757,7 +1831,7 @@ std::optional<Spot> spotAt(const BuildingSpec& s, const std::array<double, 3>& o
                 if (along < 0 || along > f.length || p[2] < 0 || p[2] > top || (tw.hollow && tw.playset && p[1] > cy + 1e-6))
                     continue;
                 bestT = t;
-                best = Spot{kTowerWall + int(ti), side * tw.size + along * s.scale, p[2] * s.scale};
+                best = Spot{kTowerWall + int(ti), side * sideLen + along * s.scale, p[2] * s.scale};
             }
         }
     }
@@ -1789,12 +1863,14 @@ BuildingOpening keptIn(const BuildingSpec& s, BuildingOpening o)
             o.width = std::clamp(o.width, 100.0, std::max(100.0, 0.6 * t.size));
             o.along = wrapped(o.along, kPi * t.size);
         } else {
-            const double margin = std::min(150.0, 0.1 * t.size);
-            o.width = std::clamp(o.width, 100.0, std::max(100.0, t.size - 2 * margin));
-            const double a = wrapped(o.along, 4 * t.size);
-            const int side = std::clamp(int(a / t.size), 0, 3);
-            const double lo = margin + o.width / 2, hi = std::max(lo, t.size - margin - o.width / 2);
-            o.along = side * t.size + std::clamp(a - side * t.size, lo, hi);
+            const int n = sidesOf(t.shape);
+            const double sideLen = towerSide(t);
+            const double margin = std::min(150.0, 0.1 * sideLen);
+            o.width = std::clamp(o.width, 100.0, std::max(100.0, sideLen - 2 * margin));
+            const double a = wrapped(o.along, n * sideLen);
+            const int side = std::clamp(int(a / sideLen), 0, n - 1);
+            const double lo = margin + o.width / 2, hi = std::max(lo, sideLen - margin - o.width / 2);
+            o.along = side * sideLen + std::clamp(a - side * sideLen, lo, hi);
         }
     } else if (o.kind == OpeningKind::Dormer) {
         // A dormer (slice 153): its window's width and height, how far back it stands; its
@@ -2127,48 +2203,50 @@ Made make(const BuildingSpec& s, bool quick)
         const BuildingTower* t;
         double cx, cy, R, walk, topZ, wall;  // model mm; topZ: its walls' top (the parapet's)
         bool round;
+        int sides = 0;  // its flat sides (0: round; slice 167)
     };
     std::vector<TowerGeo> towerGeo;
     for (const BuildingTower& t : s.towers) {
-        TowerGeo g{&t, t.x * k, t.y * k, t.size * k / 2, t.height * k, t.height * k, 0, t.shape == TowerShape::Round};
+        TowerGeo g{&t, t.x * k, t.y * k, t.size * k / 2, t.height * k, t.height * k, 0, t.shape == TowerShape::Round, sidesOf(t.shape)};
         g.wall = std::min(T, 0.4 * g.R);
         if (t.top == TowerTop::Battlements)
             g.topZ = g.walk + std::max(s.parapetHeight * k, 3 * sm);
         towerGeo.push_back(g);
     }
-    const auto ringOf = [&](double cx, double cy, double r, bool round) {
+    // A tower's outline (`sides` flat ones; 0: round).
+    const auto ringOf = [&](double cx, double cy, double r, int sides) {
         std::vector<std::array<double, 2>> pts;
-        if (!round)
-            return std::vector<std::array<double, 2>>{{cx - r, cy - r}, {cx + r, cy - r}, {cx + r, cy + r}, {cx - r, cy + r}};
+        if (sides > 0)
+            return towerRing(cx, cy, r, sides);
         const int n = std::clamp(int(2 * kPi * r / std::max(0.6, 1.5 * sm)), 16, 96);
         for (int i = 0; i < n; ++i)
             pts.push_back({cx + r * std::cos(2 * kPi * i / n), cy + r * std::sin(2 * kPi * i / n)});
         return pts;
     };
-    const auto column = [&](double cx, double cy, double r, bool round, double z0, double z1) {
-        return prism(ringOf(0, 0, r, round), {cx, cy, z0}, {0, 0, z1 - z0}, {1, 0, 0}, {0, 1, 0});
+    const auto column = [&](double cx, double cy, double r, int sides, double z0, double z1) {
+        return prism(ringOf(0, 0, r, sides), {cx, cy, z0}, {0, 0, z1 - z0}, {1, 0, 0}, {0, 1, 0});
     };
     // A tower's plain body, its face set in by `inset`.
     const auto towerCore = [&](const TowerGeo& g, double inset) {
-        MeshSolid core = column(g.cx, g.cy, g.R - inset, g.round, 0, g.walk);
+        MeshSolid core = column(g.cx, g.cy, g.R - inset, g.sides, 0, g.walk);
         if (g.topZ > g.walk)
-            core = meshkernel::merged({core, meshkernel::subtracted(column(g.cx, g.cy, g.R - inset, g.round, g.walk - 0.01, g.topZ),
-                                                                    {column(g.cx, g.cy, g.R - g.wall, g.round, g.walk, g.topZ + 1)})});
+            core = meshkernel::merged({core, meshkernel::subtracted(column(g.cx, g.cy, g.R - inset, g.sides, g.walk - 0.01, g.topZ),
+                                                                    {column(g.cx, g.cy, g.R - g.wall, g.sides, g.walk, g.topZ + 1)})});
         return core;
     };
-    // A square tower's faces, laid like walls (outside corners all round).
+    // A square (or six- or eight-sided) tower's faces, laid like walls (outside corners all round).
     const auto squareFaces = [&](const TowerGeo& g) {
         std::vector<Wall> faces;
-        const std::array<std::array<double, 2>, 4> c{{{g.cx - g.R, g.cy - g.R}, {g.cx + g.R, g.cy - g.R}, {g.cx + g.R, g.cy + g.R}, {g.cx - g.R, g.cy + g.R}}};
-        for (int i = 0; i < 4; ++i) {
-            const auto a = c[std::size_t(i)], b = c[std::size_t((i + 1) % 4)];
+        const auto c = towerRing(g.cx, g.cy, g.R, g.sides);
+        for (int i = 0; i < g.sides; ++i) {
+            const auto a = c[std::size_t(i)], b = c[std::size_t((i + 1) % g.sides)];
             Wall w;
             w.f.start = {a[0], a[1], 0};
             w.f.length = std::hypot(b[0] - a[0], b[1] - a[1]);
             w.f.along = {(b[0] - a[0]) / w.f.length, (b[1] - a[1]) / w.f.length, 0};
             w.f.out = {w.f.along[1], -w.f.along[0], 0};
             w.f.height = g.topZ;
-            w.alongX = i % 2 == 0;
+            w.alongX = std::abs(w.f.along[0]) >= std::abs(w.f.along[1]);
             faces.push_back(w);
         }
         return faces;
@@ -3068,7 +3146,7 @@ Made make(const BuildingSpec& s, bool quick)
                         for (double x : {x0 + inset, x1 - inset}) {
                             const V3 at = add(V3{f.start[0], f.start[1], 0}, add(mul(V3{f.along[0], f.along[1], 0}, x),
                                                                                  mul(V3{f.out[0], f.out[1], 0}, ax + L - inset)));
-                            cuts.push_back(column(at[0], at[1], eye, true, -1.0, t + 1.0));
+                            cuts.push_back(column(at[0], at[1], eye, 0, -1.0, t + 1.0));
                         }
                     }
                     MeshSolid piece = meshkernel::merged(bridge);
@@ -3089,7 +3167,7 @@ Made make(const BuildingSpec& s, bool quick)
                             if (down) {
                                 const V3 at = add(V3{f.start[0], f.start[1], 0}, add(mul(V3{f.along[0], f.along[1], 0}, x),
                                                                                      mul(V3{f.out[0], f.out[1], 0}, L - inset)));
-                                cuts.push_back(column(at[0], at[1], eye, true, -1.0, t + 1.0));
+                                cuts.push_back(column(at[0], at[1], eye, 0, -1.0, t + 1.0));
                             } else {
                                 cuts.push_back(faceShape(f, {{x - eye, L - inset - eye}, {x + eye, L - inset - eye}, {x + eye, L - inset + eye}, {x - eye, L - inset + eye}},
                                                          -1.0, t + 1.0));
@@ -3241,7 +3319,7 @@ Made make(const BuildingSpec& s, bool quick)
         const auto curved = [&](MeshSolid m, double reach) {
             if (!tg || !tg->round)
                 return m;
-            return meshkernel::intersected({m, column(tg->cx, tg->cy, tg->R + reach, true, -1.0, tg->topZ + 1000.0)});
+            return meshkernel::intersected({m, column(tg->cx, tg->cy, tg->R + reach, 0, -1.0, tg->topZ + 1000.0)});
         };
         for (MeshSolid& m : frames)
             fittings.push_back(curved(std::move(m), fp));
@@ -3276,7 +3354,7 @@ Made make(const BuildingSpec& s, bool quick)
                 if (!towerGeo.empty()) {
                     std::vector<MeshSolid> towers;
                     for (const TowerGeo& g : towerGeo)
-                        towers.push_back(column(g.cx, g.cy, g.R + std::max(0.3 * T, sm), g.round, -1.0, g.topZ + 1000.0));
+                        towers.push_back(column(g.cx, g.cy, g.R + std::max(0.3 * T, sm), g.sides, -1.0, g.topZ + 1000.0));
                     cut = meshkernel::subtracted(cut, {meshkernel::merged(towers)});
                 }
                 holes.push_back(cut);
@@ -3378,7 +3456,7 @@ Made make(const BuildingSpec& s, bool quick)
         for (const Wall& wl : wallList)
             wallRun += wl.f.length;
         for (const TowerGeo& g : towerGeo)
-            towerRun += g.round ? 2 * kPi * g.R : 8 * g.R;
+            towerRun += g.round ? 2 * kPi * g.R : 2 * g.sides * g.R * std::tan(kPi / g.sides);
         for (int i = 0; i < s.shellHoles; ++i) {
             const double r = std::max(350.0 * k + 450.0 * k * u01(rng), 3 * sm);
             const std::uint32_t seed = std::uint32_t(rng());
@@ -3392,9 +3470,10 @@ Made make(const BuildingSpec& s, bool quick)
                 if (g.round)
                     at = {g.cx + d * std::cos(ang), g.cy + d * std::sin(ang), z};
                 else {
-                    const int side = int(rng() % 4);
-                    const double nx = side == 0 ? 1 : side == 1 ? -1 : 0, ny = side == 2 ? 1 : side == 3 ? -1 : 0;
-                    const double along = (u01(rng) - 0.5) * 1.2 * std::max(0.0, g.R - r);
+                    const int side = int(rng() % std::uint32_t(g.sides));
+                    const double na = 2 * kPi * side / g.sides - kPi / 2;  // its flat's way out
+                    const double nx = std::cos(na), ny = std::sin(na);
+                    const double along = (u01(rng) - 0.5) * 1.2 * std::max(0.0, g.R * std::tan(kPi / g.sides) - r);
                     at = {g.cx + nx * d - ny * along, g.cy + ny * d + nx * along, z};
                 }
             } else {
@@ -3459,7 +3538,13 @@ Made make(const BuildingSpec& s, bool quick)
         const std::string tower = "tower" + std::to_string(ti + 1);
         const auto at = [&](double r, double a) { return std::array<double, 2>{g.cx + r * std::cos(a), g.cy + r * std::sin(a)}; };
         // Round the inside: how far out the wall is that way (a square's is further at its corners).
-        const auto wallAt = [&](double a) { return g.round ? Ri : Ri / std::max(std::abs(std::cos(a)), std::abs(std::sin(a))); };
+        const auto wallAt = [&](double a) {
+            if (g.round)
+                return Ri;
+            const double sector = 2 * kPi / g.sides;  // (its flats face -pi/2 + j sector)
+            const double off = std::remainder(a + kPi / 2, sector);
+            return Ri / std::cos(off);
+        };
         const auto plan = [&](std::vector<std::array<double, 2>> pts, double z0, double z1) {
             double area = 0;
             for (std::size_t i = 0; i < pts.size(); ++i)
@@ -3476,7 +3561,7 @@ Made make(const BuildingSpec& s, bool quick)
                 p.push_back({x + u * c - v * sn, y + u * sn + v * c});
             return plan(p, z0, z1);
         };
-        walls = meshkernel::subtracted(walls, {column(g.cx, g.cy, Ri, g.round, ft, g.topZ + 1.0)});
+        walls = meshkernel::subtracted(walls, {column(g.cx, g.cy, Ri, g.sides, ft, g.topZ + 1.0)});
         // Its floors' tops: each storey, then the walkway (under a roof, the loft) when they drop in.
         std::vector<double> levels;
         if (t.floors == TowerFloors::DropIn) {
@@ -3505,8 +3590,8 @@ Made make(const BuildingSpec& s, bool quick)
             const double z0 = std::max(ft - 0.01, top - 3 * rise), far = 3 * Ri;
             const double a0 = a - grow / Ri, a1 = a + 1.5 * turn + grow / Ri;
             const MeshSolid wedge = plan({{g.cx, g.cy}, at(far, a0), at(far, (a0 + a1) / 2), at(far, a1)}, z0, top);
-            const MeshSolid band = meshkernel::subtracted(column(g.cx, g.cy, Ri + 0.05, g.round, z0 - 1, top + 1),
-                                                          {column(g.cx, g.cy, Ri - sw - grow, g.round, z0 - 2, top + 2)});
+            const MeshSolid band = meshkernel::subtracted(column(g.cx, g.cy, Ri + 0.05, g.sides, z0 - 1, top + 1),
+                                                          {column(g.cx, g.cy, Ri - sw - grow, g.sides, z0 - 2, top + 2)});
             return meshkernel::intersected({wedge, band});
         };
         if (t.stairs == TowerStairs::Spiral && play) {
@@ -3525,8 +3610,8 @@ Made make(const BuildingSpec& s, bool quick)
                     const double top = z0 + i * r, a0 = p - 0.75 * pitch, a1 = p + 0.75 * pitch, far = 3 * Ri;
                     const double zb = std::max(ft - 0.01, top - 3 * r);
                     const MeshSolid wedge = plan({{g.cx, g.cy}, at(far, a0), at(far, p), at(far, a1)}, zb, top);
-                    const MeshSolid band = meshkernel::subtracted(column(g.cx, g.cy, Ri + 0.05, g.round, zb - 1, top + 1),
-                                                                  {column(g.cx, g.cy, Ri - sw, g.round, zb - 2, top + 2)});
+                    const MeshSolid band = meshkernel::subtracted(column(g.cx, g.cy, Ri + 0.05, g.sides, zb - 1, top + 1),
+                                                                  {column(g.cx, g.cy, Ri - sw, g.sides, zb - 2, top + 2)});
                     inside.push_back(meshkernel::intersected({wedge, band}));
                 }
             }
@@ -3572,8 +3657,8 @@ Made make(const BuildingSpec& s, bool quick)
             for (double z : levels) {
                 const double zt = z - ft;
                 for (const auto& [w, z0] : {std::pair{lw, zt - 0.5 * lw}, std::pair{0.5 * lw, zt - lw}})
-                    inside.push_back(meshkernel::subtracted(column(g.cx, g.cy, Ri + 0.05, g.round, z0, w == lw ? zt : zt - 0.5 * lw + 0.01),
-                                                            {column(g.cx, g.cy, Ri - w, g.round, z0 - 1, zt + 1)}));
+                    inside.push_back(meshkernel::subtracted(column(g.cx, g.cy, Ri + 0.05, g.sides, z0, w == lw ? zt : zt - 0.5 * lw + 0.01),
+                                                            {column(g.cx, g.cy, Ri - w, g.sides, z0 - 1, zt + 1)}));
             }
         if (!inside.empty())
             walls = meshkernel::merged({walls, meshkernel::merged(inside)});
@@ -3584,7 +3669,7 @@ Made make(const BuildingSpec& s, bool quick)
         const double leg = std::max({150.0 * k, 2 * sm, 1.5});
         for (std::size_t li = 0; li < levels.size(); ++li) {
             const double z = levels[li], below = li == 0 ? ft : levels[li - 1];
-            MeshSolid floor = column(g.cx, g.cy, fr, g.round, z - ft, z);
+            MeshSolid floor = column(g.cx, g.cy, fr, g.sides, z - ft, z);
             std::vector<MeshSolid> cuts;
             const double pw = std::max(250.0 * k, 4 * sm), gw = std::max(15.0 * k, sm), gd = std::min(0.3 * ft, std::max(sm, 20.0 * k));
             for (double x = -fr + pw; x < fr - pw / 2; x += pw)
@@ -3619,7 +3704,7 @@ Made make(const BuildingSpec& s, bool quick)
         }
         if (play) {
             // Cut its back half away (but not the building's walls running through it).
-            MeshSolid cut = meshkernel::intersected({column(g.cx, g.cy, g.R + faceOut + 3.0, g.round, -1.0, g.topZ + 2.0),
+            MeshSolid cut = meshkernel::intersected({column(g.cx, g.cy, g.R + faceOut + 3.0, g.sides, -1.0, g.topZ + 2.0),
                                                      box({g.cx - g.R - 10, g.cy, -2}, {g.cx + g.R + 10, g.cy + g.R + 10, g.topZ + 3})});
             if (!s.solid)
                 cut = meshkernel::subtracted(cut, {anyAway ? meshkernel::subtracted(shells(0)[0], {awayCut}) : shells(0)[0]});
@@ -3637,7 +3722,7 @@ Made make(const BuildingSpec& s, bool quick)
         // Where a tower stands, the building is left alone (it's the tower's to open, or not).
         std::vector<MeshSolid> towerCols;
         for (const TowerGeo& g : towerGeo)
-            towerCols.push_back(column(g.cx, g.cy, g.R + 0.05, g.round, -2.0, g.topZ + 2.0));
+            towerCols.push_back(column(g.cx, g.cy, g.R + 0.05, g.sides, -2.0, g.topZ + 2.0));
         // (Again, for what was added since: fittings reaching there, a passage's vault.)
         if (anyAway) {
             MeshSolid cut = awayCut;
@@ -3660,7 +3745,7 @@ Made make(const BuildingSpec& s, bool quick)
             for (std::size_t ti = 0; ti < towerGeo.size(); ++ti) {
                 const TowerGeo& g = towerGeo[ti];
                 const double bx0 = g.cx - g.R - bcl, bx1 = g.cx + g.R + bcl, far = g.cy - 10000.0, front = g.cy - g.R - bcl;
-                mainCut.push_back(column(g.cx, g.cy, g.R + bcl, g.round, z - bft - 1, z + 1));
+                mainCut.push_back(column(g.cx, g.cy, g.R + bcl, g.sides, z - bft - 1, z + 1));
                 mainCut.push_back(box({bx0, far, z - bft - 1}, {bx1, g.cy, z + 1}));
                 const MeshSolid f0 = meshkernel::intersected({base, box({bx0 + bcl, far, z - bft - 1}, {bx1 - bcl, front, z + 1})});
                 if (meshkernel::volume(f0) < 1e-3)
@@ -4096,6 +4181,43 @@ Made make(const BuildingSpec& s, bool quick)
                 dormerBits.push_back(wallBox(f, c - W / 2, c + W / 2, p.head, std::min(p.head + 0.8 * tw, p.eaves), -p.u0 - 0.05, -p.u0 + tpr));
             }
         }
+        // A bell cote (slice 167) on the front gable's top: a stone slab standing up out of the
+        // gable, a pointed opening through it with a bell hung in it, under a little gable cap.
+        if (s.bellCote && s.roof == RoofKind::Gable && s.shape == BuildingShape::Rectangle && !roofs.empty()) {
+            const bool ridgeY = s.depth > s.width;  // (the ridge along the longer side: its gable ends across it)
+            const double half = (ridgeY ? s.width : s.depth) / 2 * k + std::max(0.0, o);
+            const double apex = top + e + half * t;
+            const double cw = std::min(1400.0 * k, 0.8 * half), cd = std::max(T, 400.0 * k), ch = std::max(2000.0 * k, 1.5 * cw);
+            const double z0 = apex - (cw / 2) * t - e - std::max(sm, 50.0 * k);
+            std::vector<MeshSolid> cote;
+            // In its own frame: across the gable along X, through it along Y, the gable's middle at (0, 0).
+            cote.push_back(box({-cw / 2, -cd / 2, z0}, {cw / 2, cd / 2, apex + ch}));
+            const double over = std::max(80.0 * k, sm), capT = std::max(120.0 * k, 1.5 * sm);
+            cote.push_back(prism({{-cw / 2 - over, apex + ch}, {cw / 2 + over, apex + ch}, {cw / 2 + over, apex + ch + capT},
+                                  {0, apex + ch + capT + (cw / 2 + over)}, {-cw / 2 - over, apex + ch + capT}},
+                                 {0, cd / 2 + over, 0}, {0, -cd - 2 * over, 0}, {1, 0, 0}, {0, 0, 1}));
+            const double ow = 0.5 * cw, zb = apex + 0.15 * ch, zt = apex + 0.85 * ch;
+            const double rise = ow / 2 * 1.2;
+            const MeshSolid opening = prism(archOutline(ArchShape::Pointed, -ow / 2, ow / 2, zb, zt - rise, rise), {0, cd / 2 + 1, 0},
+                                            {0, -cd - 2, 0}, {1, 0, 0}, {0, 0, 1});
+            MeshSolid body = meshkernel::subtracted(meshkernel::merged(cote), {opening});
+            // Its bell, on a beam across the opening's head.
+            const double bar = std::max(60.0 * k, sm), hang = zt - rise - bar;
+            std::vector<MeshSolid> bell{box({-ow / 2 - 0.01, -bar / 2, hang}, {ow / 2 + 0.01, bar / 2, hang + bar})};
+            const double bh = std::min(0.5 * (hang - zb), 0.9 * ow), br = 0.42 * ow;
+            const Mesh b = lathe::turned(6, 24, [&](int i, double) {
+                static const double rr[] = {0.0, 1.0, 0.7, 0.55, 0.45, 0.0}, zz[] = {0.0, 0.0, 0.35, 0.7, 1.0, 1.0};
+                return std::array<double, 2>{std::max(1e-3, rr[i] * br), hang - bh + zz[i] * bh};
+            });
+            bell.push_back(meshkernel::fromTriangles(b.positions, b.indices));
+            body = meshkernel::merged({body, meshkernel::merged(bell)});
+            // Onto the front gable (its wall's middle line), or the left one if the ridge runs across.
+            const double wy = -s.depth / 2 * k + T / 2, wx = -s.width / 2 * k + T / 2;
+            roofs.push_back(meshkernel::transformed(body, ridgeY ? Transform::translation({0, wy, 0})
+                                                                 : Transform::translation({wx, 0, 0}) * Transform::rotationXYZ(0, 0, 90)));
+        } else if (s.bellCote && !quick) {
+            made.notes.push_back("A bell cote stands on a gable: it needs a gable roof on a rectangular building.");
+        }
         if (!roofs.empty()) {
             MeshSolid r = roofs.size() == 1 ? roofs[0] : meshkernel::merged(roofs);
             if (!recesses.empty())
@@ -4116,16 +4238,18 @@ Made make(const BuildingSpec& s, bool quick)
     if (!roofParts.empty() && !towerGeo.empty()) {
         std::vector<MeshSolid> cuts;
         for (const TowerGeo& g : towerGeo)
-            cuts.push_back(column(g.cx, g.cy, g.R - 0.01, g.round, -1.0, g.topZ + 1000.0));
+            cuts.push_back(column(g.cx, g.cy, g.R - 0.01, g.sides, -1.0, g.topZ + 1000.0));
         roofParts[0] = meshkernel::subtracted(roofParts[0], {meshkernel::merged(cuts)});
     }
     for (const TowerGeo& g : towerGeo) {
         if (g.t->top != TowerTop::Roof || s.ruin > 0)  // (a ruin's towers have lost theirs)
             continue;
         const double over = std::max(0.12 * g.R, sm), rise = g.round ? 1.8 * g.R : 1.4 * g.R;
-        const auto base = ringOf(0, 0, g.R + over, g.round);
+        const auto base = ringOf(0, 0, g.R + over, g.sides);
         Mesh cone;
-        if (s.roofCovering == RoofCovering::Thatch) {
+        if (g.sides > 4) {
+            // (six or eight sides: a plain spire)
+        } else if (s.roofCovering == RoofCovering::Thatch) {
             const double te = thatch::thickness(k, sm);
             cone = thatch::cone(g.cx, g.cy, g.walk, g.R + over, std::max(0.5 * rise, rise - te), g.round, k, sm,
                                 s.seed + std::uint32_t(&g - towerGeo.data()), quick);
@@ -4191,7 +4315,7 @@ Made make(const BuildingSpec& s, bool quick)
             }
         for (const TowerGeo& g : towerGeo)
             if (g.t->top == TowerTop::Battlements)
-                add(ringOf(g.cx, g.cy, g.R, g.round), g.walk, g.topZ - g.walk);
+                add(ringOf(g.cx, g.cy, g.R, g.sides), g.walk, g.topZ - g.walk);
         if (!trims.empty())
             walls = meshkernel::merged({walls, meshkernel::merged(trims)});
     }

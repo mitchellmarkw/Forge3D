@@ -297,6 +297,10 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     m_roofSeparate = new QCheckBox(tr("The roof its own shape (it lifts off)"));
     m_roofSeparate->setToolTip(tr("Printed apart and set on; lift it off to see or furnish inside"));
     roofForm->addRow(m_roofSeparate);
+    m_bellCote = new QCheckBox(tr("A bell cote on the front gable"));  // slice 167
+    m_bellCote->setToolTip(tr("A stone bell cote standing up out of the gable, a bell hung in its pointed opening (a gable "
+                              "roof on a rectangular building)"));
+    roofForm->addRow(m_bellCote);
     roofLayout->addWidget(m_roofDetails);
     layout->addWidget(roofBox);
 
@@ -342,7 +346,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     auto* towerLayout = new QVBoxLayout(m_towerDetails);
     towerLayout->setContentsMargins(0, 0, 0, 0);
     m_towerShape = new QComboBox;
-    for (TowerShape t : {TowerShape::Round, TowerShape::Square})
+    for (TowerShape t : {TowerShape::Round, TowerShape::Square, TowerShape::Hexagonal, TowerShape::Octagonal})
         m_towerShape->addItem(tr(building::title(t)));
     towerLayout->addWidget(labelled(tr("Tower shape:"), m_towerShape));
     auto* towerForm = new QFormLayout;
@@ -437,6 +441,11 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
                              "(portcullis down) and round towers at its front corners. Change any of it after"));
     gates->addWidget(gatehouse);
     open->addLayout(gates);
+    auto* chapelButton = new QPushButton(tr("Make a Chapel"));  // slice 167
+    chapelButton->setToolTip(tr("Start again as a chapel: a stone nave with its gable to the front, a pointed doorway, "
+                                "tall pointed windows down its sides, a big one at the back, and a bell cote. Change "
+                                "any of it after"));
+    open->addWidget(chapelButton);
     m_addDormer = new QPushButton(tr("Add Dormer"));
     m_addDormer->setCheckable(true);
     m_addDormer->setToolTip(tr("A gabled dormer with a window, standing out of the roof's slope: then click on the "
@@ -567,7 +576,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
             if (!m_loading)
                 showMaterial();
         });
-    for (QCheckBox* c : {m_mortar, m_quoins, m_roofSeparate, m_playset, m_floor})
+    for (QCheckBox* c : {m_mortar, m_quoins, m_roofSeparate, m_bellCote, m_playset, m_floor})
         connect(c, &QCheckBox::toggled, this, [this] {
             if (m_loading)
                 return;
@@ -698,6 +707,20 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
         m_selected = -1;
         m_tower = -1;
         setSpec(building::gatehouse(m_spec));
+        emit changed();
+        emit selectionChanged(-1);
+        emit towerSelectionChanged(-1);
+    });
+    connect(chapelButton, &QPushButton::clicked, this, [this] {
+        if (!m_spec.openings.empty() || !m_spec.towers.empty()) {
+            if (QMessageBox::question(this, tr("Make a Chapel"),
+                                      tr("Start this building again as a chapel? Its doors, windows and towers go.")) !=
+                QMessageBox::Yes)
+                return;
+        }
+        m_selected = -1;
+        m_tower = -1;
+        setSpec(building::chapel(m_spec.scale));
         emit changed();
         emit selectionChanged(-1);
         emit towerSelectionChanged(-1);
@@ -961,6 +984,7 @@ void BuildingPanel::load()
     m_pitch->setValue(m_spec.pitch);
     m_overhang->setValue(m_spec.overhang);
     m_roofSeparate->setChecked(m_spec.roofSeparate);
+    m_bellCote->setChecked(m_spec.bellCote);
     m_covering->setCurrentIndex(int(m_spec.roofCovering));
     m_smallest->setValue(m_spec.smallest);
     m_battlements->setChecked(m_spec.battlements);
@@ -1024,6 +1048,7 @@ void BuildingPanel::readFields()
     m_spec.pitch = m_pitch->value();
     m_spec.overhang = m_overhang->value();
     m_spec.roofSeparate = m_roofSeparate->isChecked();
+    m_spec.bellCote = m_bellCote->isChecked();
     m_spec.roofCovering = RoofCovering(m_covering->currentIndex());
     m_spec.smallest = m_smallest->value();
     m_spec.battlements = m_battlements->isChecked();

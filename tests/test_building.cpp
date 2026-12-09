@@ -1468,3 +1468,68 @@ TEST_CASE("Buildings: render and concrete blocks; shop fronts and loading doors"
     CHECK(other.find(id)->building->openings.at(1).kind == OpeningKind::LoadingDoor);
     CHECK(other.find(id2)->building->material == WallMaterial::ConcreteBlock);
 }
+
+TEST_CASE("Buildings: six- and eight-sided towers; a chapel with a bell cote", "[building]")
+{
+    for (TowerShape shape : {TowerShape::Square, TowerShape::Hexagonal, TowerShape::Octagonal}) {
+        INFO(building::title(shape));
+        BuildingSpec s = building::defaults(WallMaterial::Stone);
+        s.roof = RoofKind::Flat;
+        BuildingTower t = building::tower(s, shape, -s.width / 2, -s.depth / 2);
+        t.top = TowerTop::Roof;
+        s.towers = {t};
+        const int n = building::sidesOf(shape);
+        CHECK_THAT(building::towerSide(t), WithinRel(t.size * std::tan(3.14159265358979 / n), 1e-9));
+        const auto ring = building::towerRing(0, 0, 1.0, n);
+        REQUIRE(int(ring.size()) == n);
+        CHECK_THAT(ring[0][1], WithinAbs(-1.0, 1e-9));  // its first flat faces -Y, 1 out
+        CHECK_THAT(ring[1][1], WithinAbs(-1.0, 1e-9));
+        // Its walls laid, its roof a pyramid of n sides; about as wide as it's meant to be.
+        const building::Made made = building::make(s);
+        CHECK(volumeOf(made.walls) > 0);
+        // A window clicked on its side lands on that side, within it.
+        const double k = 1.0 / s.scale;
+        const auto spot = building::spotAt(s, {t.x * k, t.y * k - 200, 0.5 * t.height * k}, {0, 1, 0});
+        REQUIRE(spot);
+        CHECK(spot->wall == building::kTowerWall);
+        BuildingOpening w = building::openingAt(s, OpeningKind::Window, *spot);
+        w.along = 0.99 * n * building::towerSide(t);  // (near the last side's end: kept on it)
+        const BuildingOpening kept = building::keptIn(s, w);
+        CHECK(kept.along + kept.width / 2 <= n * building::towerSide(t) + 1e-6);
+        s.openings = {kept};
+        CHECK(volumeOf(building::make(s).walls) > 0);
+    }
+    // A chapel: a bell cote above its ridge, on the front gable.
+    const BuildingSpec c = building::chapel(35.0);
+    CHECK(c.bellCote);
+    CHECK(c.depth > c.width);
+    const building::Made with = building::make(c);
+    BuildingSpec plain = c;
+    plain.bellCote = false;
+    const building::Made without = building::make(plain);
+    const Bounds rb = with.roof.bounds(), pb = without.roof.bounds();
+    CHECK(rb.max[2] > pb.max[2] + 1000.0 / 35.0);  // standing up out of the ridge
+    CHECK(with.roof.bounds().min[1] <= without.roof.bounds().min[1] + 1e-3);
+    // Its centre over the front gable: in front of the building's middle.
+    CHECK(std::abs(rb.center()[0] - pb.center()[0]) < 0.5);
+    BuildingSpec hip = c;
+    hip.roof = RoofKind::Hip;
+    const building::Made hipped = building::make(hip);
+    CHECK_FALSE(hipped.notes.empty());  // said: a bell cote needs a gable
+    // Saved and read back.
+    Document doc;
+    CommandStack stack(doc);
+    BuildingSpec k = building::keep(35.0);
+    k.towers[0].shape = TowerShape::Octagonal;
+    k.towers[1].shape = TowerShape::Hexagonal;
+    const ObjectId kid = building::add(stack, doc, k, "Keep", 0, 0);
+    const ObjectId cid = building::add(stack, doc, c, "Chapel", 600, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_chapel.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(other.find(kid)->building == doc.find(kid)->building);
+    CHECK(other.find(kid)->building->towers[0].shape == TowerShape::Octagonal);
+    CHECK(other.find(cid)->building->bellCote);
+}

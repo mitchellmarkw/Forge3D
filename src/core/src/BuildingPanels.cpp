@@ -100,7 +100,8 @@ Panels panels(const BuildingSpec& s, const MeshSolid& all)
             for (int i = 0; i < 48; ++i)
                 ring.push_back({t.x * k + r * std::cos(i * 2 * M_PI / 48), t.y * k + r * std::sin(i * 2 * M_PI / 48)});
         else
-            ring = {{t.x * k - r, t.y * k - r}, {t.x * k + r, t.y * k - r}, {t.x * k + r, t.y * k + r}, {t.x * k - r, t.y * k + r}};
+            for (const auto& p : building::towerRing(t.x * k, t.y * k, r, building::sidesOf(t.shape)))
+                ring.push_back({p[0], p[1]});
         towers.push_back(prism(ring, zLo - 1, zHi + 1));
     }
 

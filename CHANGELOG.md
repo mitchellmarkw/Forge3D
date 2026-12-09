@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.174.0 Beta — Slice 167: opens Scenery's six- and eight-sided towers and chapels (2026-12-09)
+
+- Forge3D opens Scenery 0.52's six- and eight-sided towers (on buildings and walls) and bell cotes.
+- File format 98 (a tower's shape "hexagonal" or "octagonal"; a building's "bellCote").
+
 ## 0.173.0 Beta — Slice 166: opens Scenery's rendered and concrete-block buildings, shop fronts, loading doors (2026-12-08)
 
 - Forge3D opens Scenery 0.51's buildings in plaster or render and in concrete blocks, and their shop fronts and

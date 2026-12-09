@@ -396,7 +396,8 @@ json bodyToJson(const Body& b)
         static const char* tops[] = {"flat", "battlements", "roof"};
         json towers = json::array();
         for (const auto& t : s.towers) {
-            json tj{{"shape", t.shape == TowerShape::Square ? "square" : "round"},
+            static const char* towerShapes[] = {"round", "square", "hexagonal", "octagonal"};  // (six- and eight-sided: slice 167)
+            json tj{{"shape", towerShapes[int(t.shape)]},
                     {"at", {t.x, t.y}},
                     {"size", t.size},
                     {"height", t.height},
@@ -456,6 +457,8 @@ json bodyToJson(const Body& b)
         }
         if (building::ruined(s))  // slice 156
             j["building"]["ruin"] = json{{"broken", s.ruin}, {"missing", s.missing}, {"shellHoles", s.shellHoles}, {"rubble", s.rubble}};
+        if (s.bellCote)
+            j["building"]["bellCote"] = true;  // slice 167
         if (s.material == WallMaterial::Rendered && !s.quoins)
             j["building"]["quoins"] = false;  // slice 166
         if (s.material == WallMaterial::Timbered) {  // slice 152
@@ -585,7 +588,10 @@ json bodyToJson(const Body& b)
                              {"parapet", {t.parapetHeight, t.merlonWidth, t.crenelWidth}},
                              {"outsideLeft", t.outsideLeft},
                              {"towers", t.towers},
-                             {"tower", {{"shape", t.towerShape == TowerShape::Square ? "square" : "round"},
+                             {"tower", {{"shape", t.towerShape == TowerShape::Square      ? "square"
+                                                  : t.towerShape == TowerShape::Hexagonal ? "hexagonal"
+                                                  : t.towerShape == TowerShape::Octagonal ? "octagonal"
+                                                                                          : "round"},
                                         {"size", t.towerSize},
                                         {"rise", t.towerRise},
                                         {"top", t.towerTop == TowerTop::Flat ? "flat" : t.towerTop == TowerTop::Roof ? "roof" : "battlements"}}},
@@ -1071,6 +1077,7 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                          : m == "concrete" ? WallMaterial::ConcreteBlock
                                          : WallMaterial::Brick;
             s.quoins = bj->value("quoins", true);
+            s.bellCote = bj->value("bellCote", false);
             if (const auto u = bj->find("unit"); u != bj->end() && u->is_array() && u->size() == 3) {
                 s.unitLength = (*u)[0].get<double>();
                 s.unitHeight = (*u)[1].get<double>();
@@ -1119,7 +1126,9 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             if (const auto ts = bj->find("towers"); ts != bj->end() && ts->is_array())
                 for (const auto& tj : *ts) {
                     BuildingTower t;
-                    t.shape = tj.value("shape", std::string("round")) == "square" ? TowerShape::Square : TowerShape::Round;
+                    const std::string shape = tj.value("shape", std::string("round"));
+                    t.shape = shape == "square" ? TowerShape::Square : shape == "hexagonal" ? TowerShape::Hexagonal
+                            : shape == "octagonal" ? TowerShape::Octagonal : TowerShape::Round;
                     if (const auto at = tj.find("at"); at != tj.end() && at->is_array() && at->size() == 2)
                         t.x = (*at)[0].get<double>(), t.y = (*at)[1].get<double>();
                     t.size = tj.value("size", t.size);
@@ -1395,7 +1404,9 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             t.outsideLeft = bj->value("outsideLeft", false);
             t.towers = bj->value("towers", false);
             if (const auto tj = bj->find("tower"); tj != bj->end() && tj->is_object()) {
-                t.towerShape = tj->value("shape", std::string("round")) == "square" ? TowerShape::Square : TowerShape::Round;
+                const std::string shape = tj->value("shape", std::string("round"));
+                t.towerShape = shape == "square" ? TowerShape::Square : shape == "hexagonal" ? TowerShape::Hexagonal
+                             : shape == "octagonal" ? TowerShape::Octagonal : TowerShape::Round;
                 t.towerSize = tj->value("size", t.towerSize);
                 t.towerRise = tj->value("rise", t.towerRise);
                 const std::string top = tj->value("top", std::string("battlements"));
