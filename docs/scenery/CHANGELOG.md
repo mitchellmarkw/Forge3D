@@ -1,5 +1,17 @@
 # Forge3D Scenery changelog
 
+## 0.49.0 Beta — Gates, gaps and more fences (2026-12-08)
+
+- **Gates and gaps** in any wall, fence or hedge: **Add Gate or Gap** (a wall: Add Gateway or Gap; a hedge: Add
+  Gap), then click on it. **In the opening** chooses a wall's **Gateway** (as before), a **Gap** (the wall or fence
+  just stops, a pier or post either side) or a **Gate** hung in the gap (framed and braced boards; pointed
+  boards in a picket fence or palisade; bars with spear points in railings). A hedge's gate stands between two
+  posts. Width, height (a gate's, no higher than what it's in) and where along the run, as before.
+- New fences: **Palisade** (pointed logs side by side, their tops a little uneven, two rails behind), **Ranch
+  fence** (wide boards on the posts' face; Boards sets how many), **Iron railings** (bars with spear points
+  between rails, on stout capped posts) and **Hurdles** (woven panels, each with its own uprights, on stakes).
+- Saved in file format 95 (Forge3D 0.171 or later opens it).
+
 ## 0.48.0 Beta — Turning (2026-12-08)
 
 - **Turn Left 90°** and **Turn Right 90°** (also on the Edit menu, Ctrl+[ and Ctrl+]) turn the shape picked in

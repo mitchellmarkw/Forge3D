@@ -103,6 +103,9 @@ private:
     QPushButton* m_addGate = nullptr;
     QListWidget* m_gateList = nullptr;
     QWidget* m_gateDetails = nullptr;
+    QComboBox* m_gateStyle = nullptr;  // slice 164
+    QWidget* m_gatewayOnly = nullptr;
+    QLabel* m_gatesHint = nullptr;
     QComboBox* m_gateArch = nullptr;
     QCheckBox* m_gateStones = nullptr;
     QCheckBox* m_gateLeft = nullptr;

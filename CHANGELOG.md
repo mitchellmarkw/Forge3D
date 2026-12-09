@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.171.0 Beta — Slice 164: opens Scenery's new fences, gates and gaps (2026-12-08)
+
+- Forge3D opens Scenery 0.49's palisades, ranch fences, iron railings and hurdles, and gates and gaps in walls,
+  fences and hedges.
+- File format 95 (a wall's or fence's kind "palisade", "ranch", "railings" or "hurdles"; a gate's "style").
+
 ## 0.170.0 Beta — Slice 163: Brick Figure's head sized across the face (2026-12-08)
 
 - **Brick Figure: Pick Two Points** sizes the head across the face instead of by its height, so hair or a hat

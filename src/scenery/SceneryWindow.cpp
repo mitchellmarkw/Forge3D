@@ -3781,12 +3781,15 @@ bool SceneryWindow::boundaryClicked(const QVector3D& origin, const QVector3D& di
         // A gateway where the wall's clicked (slice 126).
         const auto g = boundary::gateAt(spec, o, d);
         if (!g) {
-            statusBar()->showMessage(tr("That's not on the wall: click on the wall itself."), 4000);
+            statusBar()->showMessage(tr("That's not on it: click on the wall, fence or hedge itself."), 4000);
             return true;
         }
         spec.gates.push_back(*g);
         m_boundaryPanel->setPlacingGate(false);
-        statusBar()->showMessage(tr("Gateway put in: change it on the right. Click it again to pick it."), 6000);
+        statusBar()->showMessage(g->style == GateStyle::Gateway ? tr("Gateway put in: change it on the right. Click it again to pick it.")
+                                 : g->style == GateStyle::Gate ? tr("Gate put in: change it on the right. Click it again to pick it.")
+                                                               : tr("Gap put in: change it on the right. Click it again to pick it."),
+                                 6000);
         m_boundaryPanel->setSpec(spec);
         m_boundaryPanel->selectGate(int(spec.gates.size()) - 1);
         updateBoundaryPreview(true);

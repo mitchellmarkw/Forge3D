@@ -15,6 +15,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
+#include <QStandardItemModel>
 #include <QRandomGenerator>
 #include <QSettings>
 #include <QSignalBlocker>
@@ -87,7 +88,8 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
 
     m_kind = new QComboBox;
     for (BoundaryKind k : {BoundaryKind::Wall, BoundaryKind::Picket, BoundaryKind::PostRail, BoundaryKind::Wattle,
-                           BoundaryKind::ChainLink, BoundaryKind::BarbedWire, BoundaryKind::Hedge})
+                           BoundaryKind::ChainLink, BoundaryKind::BarbedWire, BoundaryKind::Hedge, BoundaryKind::Palisade,
+                           BoundaryKind::Ranch, BoundaryKind::IronRailings, BoundaryKind::Hurdles})
         m_kind->addItem(tr(boundary::title(k)));
     m_kind->setToolTip(tr("A wall in brick or stone, a fence, or a hedge"));
     layout->addLayout(labelled(tr("Kind:"), m_kind));
@@ -225,49 +227,60 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
     layout->addWidget(m_ruinBox);
 
     // A wall's gateways (slice 126).
-    auto* gatesBox = new QGroupBox(tr("Gateways"));
+    auto* gatesBox = new QGroupBox(tr("Gateways, gates and gaps"));
     m_gatesBox = gatesBox;
     auto* gates = new QVBoxLayout(gatesBox);
     m_addGate = new QPushButton(tr("Add Gateway"));
     m_addGate->setCheckable(true);
     m_addGate->setToolTip(tr("Then click on the wall where the gateway goes"));
     gates->addWidget(m_addGate);
-    gates->addWidget(wrapped(tr("Click on the wall to put it there: it stands in a block of its own, as high as it "
-                                "needs. Click one to pick it.")));
+    m_gatesHint = wrapped({});
+    gates->addWidget(m_gatesHint);
     m_gateList = new QListWidget;
     m_gateList->setMaximumHeight(80);
     gates->addWidget(m_gateList);
     m_gateDetails = new QWidget;
     auto* gd = new QVBoxLayout(m_gateDetails);
     gd->setContentsMargins(0, 0, 0, 0);
+    // What's in it (slice 164), its label resting on its list.
+    m_gateStyle = new QComboBox;
+    for (GateStyle g : {GateStyle::Gateway, GateStyle::Gap, GateStyle::Gate})
+        m_gateStyle->addItem(tr(boundary::title(g)));
+    m_gateStyle->setToolTip(tr("A wall's gateway stands in a block of its own with an arch; a gap is just an opening "
+                               "(piers or posts either side); a gate hangs in the opening"));
+    gd->addWidget(labelledRow(tr("In the opening:"), m_gateStyle));
+    m_gatewayOnly = new QWidget;  // (a gateway's own settings)
+    auto* gw = new QVBoxLayout(m_gatewayOnly);
+    gw->setContentsMargins(0, 0, 0, 0);
     m_gateArch = new QComboBox;
     for (ArchShape a : {ArchShape::Flat, ArchShape::Round, ArchShape::Pointed, ArchShape::Segmental})
         m_gateArch->addItem(tr(building::title(a)));
-    gd->addWidget(labelledRow(tr("Top:"), m_gateArch));
+    gw->addWidget(labelledRow(tr("Top:"), m_gateArch));
     m_gateStones = new QCheckBox(tr("Arch stones round it (voussoirs, a keystone)"));
-    gd->addWidget(m_gateStones);
+    gw->addWidget(m_gateStones);
     m_gateLeft = new QCheckBox(tr("Its front on the line's other side"));
     m_gateLeft->setToolTip(tr("Which side the drawbridge lies out on (and the portcullis is nearer): the right of the "
                               "line as you go from point to point, or ticked, its left"));
-    gd->addWidget(m_gateLeft);
+    gw->addWidget(m_gateLeft);
     m_gatePortcullis = new QComboBox;
     for (Portcullis p : {Portcullis::None, Portcullis::Raised, Portcullis::Lowered, Portcullis::Separate})
         m_gatePortcullis->addItem(tr(building::title(p)));
-    gd->addWidget(labelledRow(tr("Portcullis:"), m_gatePortcullis));
+    gw->addWidget(labelledRow(tr("Portcullis:"), m_gatePortcullis));
     m_gateBridge = new QComboBox;
     for (Drawbridge d : {Drawbridge::None, Drawbridge::Down, Drawbridge::Up, Drawbridge::Separate})
         m_gateBridge->addItem(tr(building::title(d)));
-    gd->addWidget(labelledRow(tr("Drawbridge:"), m_gateBridge));
+    gw->addWidget(labelledRow(tr("Drawbridge:"), m_gateBridge));
     m_gateHinge = new QComboBox;
     for (Hinge h : {Hinge::FilamentPin, Hinge::PrintedPin, Hinge::SnapPegs})
         m_gateHinge->addItem(tr(building::title(h)));
     m_gateHingeRow = labelledRow(tr("Hinge:"), m_gateHinge);
-    gd->addWidget(m_gateHingeRow);
+    gw->addWidget(m_gateHingeRow);
     m_gateChains = new QComboBox;
     for (Chains c : {Chains::None, Chains::Holes, Chains::Modelled})
         m_gateChains->addItem(tr(building::title(c)));
     m_gateChainsRow = labelledRow(tr("Chains:"), m_gateChains);
-    gd->addWidget(m_gateChainsRow);
+    gw->addWidget(m_gateChainsRow);
+    gd->addWidget(m_gatewayOnly);
     auto* gateForm = new QFormLayout;
     gateForm->setContentsMargins(0, 0, 0, 0);
     m_gateWidth = spin(300, 20000, 0, 50, real, tr("The gateway's width"));
@@ -277,7 +290,7 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
     m_gateAlong = spin(0, 1000000, 0, 100, real, tr("Its middle, from the start of the run it's in"));
     gateForm->addRow(tr("Along the run:"), m_gateAlong);
     gd->addLayout(gateForm);
-    auto* removeGate = new QPushButton(tr("Remove Gateway"));
+    auto* removeGate = new QPushButton(tr("Remove This Opening"));
     gd->addWidget(removeGate);
     gates->addWidget(m_gateDetails);
     layout->addWidget(gatesBox);
@@ -292,7 +305,7 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
         m_gate = row;
         showGate();
     });
-    for (QComboBox* c : {m_gateArch, m_gatePortcullis, m_gateBridge, m_gateHinge, m_gateChains})
+    for (QComboBox* c : {m_gateStyle, m_gateArch, m_gatePortcullis, m_gateBridge, m_gateHinge, m_gateChains})
         connect(c, &QComboBox::currentIndexChanged, this, [this] { readGate(); });
     for (QCheckBox* c : {m_gateStones, m_gateLeft})
         connect(c, &QCheckBox::toggled, this, [this] { readGate(); });
@@ -495,10 +508,12 @@ void BoundaryPanel::fillGates()
     m_loading = true;
     m_gateList->clear();
     for (const BoundaryGate& g : m_spec.gates)
-        m_gateList->addItem(tr("Gateway, run %1, %2 x %3 mm")
-                                .arg(g.segment + 1)
-                                .arg(g.gate.width, 0, 'f', 0)
-                                .arg(g.gate.height, 0, 'f', 0));
+        m_gateList->addItem(g.style == GateStyle::Gap ? tr("Gap, run %1, %2 mm wide").arg(g.segment + 1).arg(g.gate.width, 0, 'f', 0)
+                            : tr("%1, run %2, %3 x %4 mm")
+                                  .arg(g.style == GateStyle::Gate ? tr("Gate") : tr("Gateway"))
+                                  .arg(g.segment + 1)
+                                  .arg(g.gate.width, 0, 'f', 0)
+                                  .arg(g.gate.height, 0, 'f', 0));
     if (m_gate >= int(m_spec.gates.size()))
         m_gate = -1;
     m_gateList->setCurrentRow(m_gate);
@@ -515,6 +530,9 @@ void BoundaryPanel::showGate()
     const BoundaryGate& g = m_spec.gates[std::size_t(m_gate)];
     const bool was = m_loading;
     m_loading = true;
+    m_gateStyle->setCurrentIndex(int(g.style));
+    m_gatewayOnly->setVisible(g.style == GateStyle::Gateway);
+    m_gateHeight->setEnabled(g.style != GateStyle::Gap);
     m_gateArch->setCurrentIndex(int(g.gate.arch));
     m_gateStones->setChecked(g.gate.voussoirs);
     m_gateLeft->setChecked(g.leftSide);
@@ -535,6 +553,7 @@ void BoundaryPanel::readGate()
     if (m_loading || m_gate < 0 || m_gate >= int(m_spec.gates.size()))
         return;
     BoundaryGate& g = m_spec.gates[std::size_t(m_gate)];
+    g.style = GateStyle(m_gateStyle->currentIndex());
     g.gate.arch = ArchShape(m_gateArch->currentIndex());
     g.gate.voussoirs = m_gateStones->isChecked();
     g.leftSide = m_gateLeft->isChecked();
@@ -671,7 +690,14 @@ void BoundaryPanel::showKind()
     const bool wall = m_spec.kind == BoundaryKind::Wall;
     const bool hedgeKind = m_spec.kind == BoundaryKind::Hedge;
     m_wall->setVisible(wall);
-    m_gatesBox->setVisible(wall);
+    // Openings in anything (slice 164): a wall's gateways or gaps, a fence's gates or gaps, a hedge's gaps.
+    m_addGate->setText(wall ? tr("Add Gateway or Gap") : hedgeKind ? tr("Add Gap") : tr("Add Gate or Gap"));
+    m_gatesHint->setText(wall ? tr("Click on the wall to put a gateway there (in a block of its own, as high as it needs); "
+                                   "make it a gap or a gate below. Click one to pick it.")
+                              : tr("Click on it to put an opening there (a fence: a gate; a hedge: a gap); make it a gap "
+                                   "or a gate below. Click one to pick it."));
+    if (auto* model = qobject_cast<QStandardItemModel*>(m_gateStyle->model()))
+        model->item(0)->setEnabled(wall);  // (only a wall has gateways)
     m_fence->setVisible(!wall && !hedgeKind);
     m_hedge->setVisible(hedgeKind);
     const bool field = m_spec.material == WallMaterial::Fieldstone;
@@ -690,10 +716,14 @@ void BoundaryPanel::showKind()
     m_towerFields->setVisible(m_spec.towers);
     m_buttressSpacing->setEnabled(m_spec.buttresses);
     m_coping->setEnabled(!m_spec.battlements);
-    const bool railed = m_spec.kind == BoundaryKind::PostRail || m_spec.kind == BoundaryKind::BarbedWire;
-    m_railsLabel->setText(m_spec.kind == BoundaryKind::BarbedWire ? tr("Strands:") : tr("Rails:"));
+    const bool railed = m_spec.kind == BoundaryKind::PostRail || m_spec.kind == BoundaryKind::BarbedWire ||
+                        m_spec.kind == BoundaryKind::Ranch;
+    m_railsLabel->setText(m_spec.kind == BoundaryKind::BarbedWire ? tr("Strands:")
+                          : m_spec.kind == BoundaryKind::Ranch    ? tr("Boards:")
+                                                                  : tr("Rails:"));
     m_railsLabel->setVisible(railed);
     m_rails->setVisible(railed);
+    m_postSpacing->setEnabled(m_spec.kind != BoundaryKind::Palisade);  // (a palisade: its logs side by side)
     m_closed->setEnabled(m_spec.points.size() >= 3);
     const double len = boundary::length(m_spec);
     m_points->setText(m_spec.points.empty() ? tr("No points yet.")
