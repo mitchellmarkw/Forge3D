@@ -279,6 +279,19 @@ double kerbWidth(const TerrainSpec& s, const TerrainFeature& f)
     return std::min(std::max(150.0 / s.scale, 2.5 * s.smallest), 0.06 * f.size / s.scale);
 }
 
+// A pad's level above the base's top (model mm): the ground's mean at its middle and corners.
+double padGround(const TerrainSpec& s, const Noise& noise, const TerrainFeature& f)
+{
+    const double k = 1.0 / s.scale, a = f.angle * kPi / 180.0, c = std::cos(a), sn = std::sin(a);
+    double sum = 2 * groundNoPaths(s, noise, f.x * k, f.y * k);
+    for (const double u : {-0.5, 0.5})
+        for (const double v : {-0.5, 0.5}) {
+            const double pu = u * f.size * k, pv = v * f.depth * k;
+            sum += groundNoPaths(s, noise, f.x * k + pu * c - pv * sn, f.y * k + pu * sn + pv * c);
+        }
+    return sum / 6;
+}
+
 // A road's level at model (cx, cy) on its middle line: the ground there, eased along it.
 double roadLevel(const TerrainSpec& s, const Noise& noise, const TerrainFeature& f, double cx, double cy)
 {
@@ -344,6 +357,19 @@ double ground(const TerrainSpec& s, const Noise& noise, double x, double y)
         const double level = groundNoPaths(s, noise, cx, cy) - f.depth * k;
         const double t = 1.0 - smoothstep(w / 2, w / 2 + 0.8 * w, d);  // its banks sloping off
         h += (level - h) * t;
+    }
+    // Pads (slice 170): level platforms, their sides sloping off.
+    for (const TerrainFeature& f : s.features) {
+        if (f.kind != TerrainFeatureKind::Pad)
+            continue;
+        const double a = f.angle * kPi / 180.0, dx = x - f.x * k, dy = y - f.y * k;
+        const double pu = dx * std::cos(a) + dy * std::sin(a), pv = -dx * std::sin(a) + dy * std::cos(a);
+        const double e = std::max(std::abs(pu) - f.size * k / 2, 0.0), g = std::max(std::abs(pv) - f.depth * k / 2, 0.0);
+        const double d = std::hypot(e, g), bank = std::max(0.3 * std::min(f.size, f.depth) * k, 1000.0 * k);
+        if (d > bank)
+            continue;
+        const double t = 1.0 - smoothstep(0.0, bank, d);
+        h += (padGround(s, noise, f) - h) * t;
     }
     // Rivers and trenches (slice 147).
     double parapet = 0.0;
@@ -591,6 +617,7 @@ const char* title(TerrainFeatureKind k)
     case TerrainFeatureKind::Moat: return "Moat";
     case TerrainFeatureKind::Well: return "Well";
     case TerrainFeatureKind::Road: return "Road";
+    case TerrainFeatureKind::Pad: return "Level pad";
     }
     return "";
 }
@@ -620,6 +647,7 @@ TerrainFeature feature(const TerrainSpec& s, TerrainFeatureKind k, double x, dou
     case TerrainFeatureKind::Moat: f.size = std::min(4000.0, most), f.depth = 1500.0; break;
     case TerrainFeatureKind::Well: f.size = std::min(1500.0, most), f.depth = 800.0; break;
     case TerrainFeatureKind::Road: f.size = std::min(7000.0, most), f.depth = 125.0, f.edged = true; break;
+    case TerrainFeatureKind::Pad: f.size = std::min(4000.0, most), f.depth = std::min(3000.0, most); break;
     }
     return f;
 }
@@ -1154,6 +1182,57 @@ static MeshSolid lineStones(const TerrainSpec& s, const TerrainFeature& f, const
     // (Never under the base.)
     const Mesh above = prism(outlinePoints(s, 0.0), 0.0, 1e4);
     return meshkernel::intersected({made, meshkernel::fromTriangles(above.positions, above.indices)});
+}
+
+double padLevel(const TerrainSpec& s, const TerrainFeature& pad)
+{
+    const Noise noise{s.seed * 2654435761u + 7u};
+    return std::max(s.baseThickness + padGround(s, noise, pad), std::max(std::min(0.4 * s.baseThickness, 2.0), 2 * s.smallest));
+}
+
+Seat seat(const TerrainSpec& s, const std::vector<std::array<double, 2>>& points, double angle, bool pad)
+{
+    Seat out{s, 0.0};
+    if (points.empty())
+        return out;
+    const double a = angle * kPi / 180.0, c = std::cos(a), sn = std::sin(a);
+    if (!pad) {
+        // On the lowest of the ground under it (a few of its points, and its middle).
+        double lo = 1e300;
+        const std::size_t step = std::max<std::size_t>(1, points.size() / 400);
+        for (std::size_t i = 0; i < points.size(); i += step) {
+            lo = std::min(lo, heightAt(s, points[i][0] * s.scale, points[i][1] * s.scale));
+        }
+        out.z = lo;
+        return out;
+    }
+    // Its footprint, square to its turn, a little more all round.
+    double u0 = 1e300, u1 = -1e300, v0 = 1e300, v1 = -1e300;
+    for (const auto& p : points) {
+        const double u = p[0] * c + p[1] * sn, v = -p[0] * sn + p[1] * c;
+        u0 = std::min(u0, u), u1 = std::max(u1, u), v0 = std::min(v0, v), v1 = std::max(v1, v);
+    }
+    const double margin = 300.0 / s.scale;
+    u0 -= margin, u1 += margin, v0 -= margin, v1 += margin;
+    const double um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
+    TerrainFeature f;
+    f.kind = TerrainFeatureKind::Pad;
+    f.x = (um * c - vm * sn) * s.scale;
+    f.y = (um * sn + vm * c) * s.scale;
+    f.size = (u1 - u0) * s.scale;
+    f.depth = (v1 - v0) * s.scale;
+    f.angle = angle;
+    // Pads already under it go (it's moved, or set again).
+    std::erase_if(out.spec.features, [&](const TerrainFeature& g) {
+        if (g.kind != TerrainFeatureKind::Pad)
+            return false;
+        const double gx = g.x / s.scale, gy = g.y / s.scale;
+        const double u = gx * c + gy * sn, v = -gx * sn + gy * c;
+        return u > u0 && u < u1 && v > v0 && v < v1;
+    });
+    out.spec.features.push_back(f);
+    out.z = padLevel(out.spec, f);
+    return out;
 }
 
 TerrainSpec techTile(double scale)

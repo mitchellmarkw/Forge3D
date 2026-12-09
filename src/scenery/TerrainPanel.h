@@ -98,6 +98,7 @@ private:
     QPushButton* m_addMoat = nullptr;  // (slice 168)
     QPushButton* m_addWell = nullptr;
     QPushButton* m_addRoad = nullptr;  // (slice 169)
+    QPushButton* m_addPad = nullptr;   // (slice 170)
     QWidget* m_featureSurfaceBox = nullptr;
     QLabel* m_featureSurfaceLabel = nullptr;
     QComboBox* m_featureSurface = nullptr;

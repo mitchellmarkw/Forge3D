@@ -20,7 +20,9 @@ enum class TerrainEdge { Plain, Bevelled };
 // coping), Well (a part: a stone well with a roof on posts, a winch and a bucket).
 // Slice 169: Road (a line: level across, kerbs and pavements or none, tarmac with a centre line or a
 // surface of its own).
-enum class TerrainFeatureKind { Crater, Crag, Path, River, Trench, ShellHole, Crate, Vent, Hatch, Console, Pylon, Pipe, Moat, Well, Road };
+// Slice 170: Pad (a level platform, cut into the ground or built up, its sides sloping off: for a
+// building set on the terrain; `size` its width, `depth` its length, turned by `angle`).
+enum class TerrainFeatureKind { Crater, Crag, Path, River, Trench, ShellHole, Crate, Vent, Hatch, Console, Pylon, Pipe, Moat, Well, Road, Pad };
 // A tech tile's part (slice 148), or a well: made as a solid on the ground, not shaped into it.
 inline bool isPart(TerrainFeatureKind k)
 {

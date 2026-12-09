@@ -41,6 +41,18 @@ std::optional<std::array<double, 2>> hitAt(const TerrainSpec& s, const std::arra
 std::optional<std::size_t> pickedFeature(const TerrainSpec& s, double x, double y);
 // Replaces the scattered features with new ones: craters, crags and paths, at random.
 void scatter(TerrainSpec& s, int craters, int crags, int paths, std::uint32_t seed, int shellHoles = 0, int techParts = 0);
+// Setting a shape on the terrain (slice 170). `points`: the shape's, seen from above (model mm, in the
+// terrain's own frame), `angle` its turn there (degrees). With `pad` (a building), a level pad is
+// put under them (pads already under them taken out); otherwise it goes on the lowest of the ground
+// under them. Returns the spec and the height (model mm above the underside) for its underside.
+struct Seat {
+    TerrainSpec spec;
+    double z = 0.0;
+};
+Seat seat(const TerrainSpec& s, const std::vector<std::array<double, 2>>& points, double angle, bool pad);
+// A pad's level (model mm above the underside).
+double padLevel(const TerrainSpec& s, const TerrainFeature& pad);
+
 // A tech tile (slice 148): a 6 inch square, flat, deck-plated, level at the edges.
 TerrainSpec techTile(double scale);
 

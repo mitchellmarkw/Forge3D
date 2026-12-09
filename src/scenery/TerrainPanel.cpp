@@ -304,6 +304,9 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     m_addCrag->setToolTip(tr("Then click on the ground where the rock outcrop goes"));
     m_addPath->setToolTip(tr("Then click where the path starts, and where it ends (chain them to wind it; pick one to "
                              "give it a surface of its own or edging stones)"));
+    m_addPad = new QPushButton(tr("Add Level Pad"));
+    m_addPad->setToolTip(tr("Then click where it goes: a level platform cut into the ground or built up, for a building "
+                            "to stand on (Set on Terrain puts one under a building for you)"));
     m_addRoad = new QPushButton(tr("Add Road"));
     m_addRoad->setToolTip(tr("Then click where the road starts, and where it ends: level across, cut into or built up "
                              "on the ground, kerbs and pavements each side, tarmac with a centre line (or cobbles...)"));
@@ -349,7 +352,7 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     feat->addLayout(buttons2);
     feat->addWidget(new QLabel(tr("Paths and roads:")));
     auto* ways = new QHBoxLayout;
-    for (QPushButton* b : {m_addPath, m_addRoad}) {
+    for (QPushButton* b : {m_addPath, m_addRoad, m_addPad}) {
         b->setCheckable(true);
         ways->addWidget(b);
     }
@@ -512,6 +515,7 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     placer(m_addMoat, TerrainFeatureKind::Moat);
     placer(m_addWell, TerrainFeatureKind::Well);
     placer(m_addRoad, TerrainFeatureKind::Road);
+    placer(m_addPad, TerrainFeatureKind::Pad);
     connect(m_featureSurface, &QComboBox::currentIndexChanged, this, [this](int i) {
         if (m_loading || m_selected < 0 || m_selected >= int(m_spec.features.size()))
             return;
@@ -662,8 +666,9 @@ void TerrainPanel::selectFeature(int index)
 void TerrainPanel::setPlacing(int kind)
 {
     const QSignalBlocker a(m_addCrater), b(m_addCrag), c(m_addPath), d(m_addRiver), e(m_addTrench), f(m_addShellHole),
-        g(m_addCrate), h(m_addVent), i(m_addHatch), j(m_addConsole), l(m_addPylon), m(m_addPipe), n(m_addMoat), o(m_addWell), p(m_addRoad);
+        g(m_addCrate), h(m_addVent), i(m_addHatch), j(m_addConsole), l(m_addPylon), m(m_addPipe), n(m_addMoat), o(m_addWell), p(m_addRoad), q(m_addPad);
     m_addRoad->setChecked(kind == int(TerrainFeatureKind::Road));
+    m_addPad->setChecked(kind == int(TerrainFeatureKind::Pad));
     m_addMoat->setChecked(kind == int(TerrainFeatureKind::Moat));
     m_addWell->setChecked(kind == int(TerrainFeatureKind::Well));
     m_addCrate->setChecked(kind == int(TerrainFeatureKind::Crate));
@@ -901,6 +906,11 @@ void TerrainPanel::showFeature()
         m_featureDepthLabel->setText(tr("Wall height:"));
         m_featureDepth->setToolTip(tr("How high its stone ring stands (the roof above it)"));
         break;
+    case TerrainFeatureKind::Pad:
+        m_featureSizeLabel->setText(tr("Width:"));
+        m_featureDepthLabel->setText(tr("Length:"));
+        m_featureDepth->setToolTip(tr("How long it is, along its turn (its level is the ground's there)"));
+        break;
     case TerrainFeatureKind::Road:
         m_featureSizeLabel->setText(tr("Width:"));
         m_featureDepthLabel->setText(tr("Kerb height:"));
@@ -924,7 +934,7 @@ void TerrainPanel::showFeature()
     m_featureEdged->setChecked(f.edged);
     m_featureDepthLabel->setVisible(!(f.kind == TerrainFeatureKind::Road && !f.edged));
     m_featureDepth->setVisible(!(f.kind == TerrainFeatureKind::Road && !f.edged));
-    const bool turns = isPart(f.kind) && !isLine(f.kind);
+    const bool turns = (isPart(f.kind) && !isLine(f.kind)) || f.kind == TerrainFeatureKind::Pad;
     m_featureAngleLabel->setVisible(turns);
     m_featureAngle->setVisible(turns);
     m_featureAngle->setValue(f.angle);

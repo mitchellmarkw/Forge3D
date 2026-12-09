@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.177.0 Beta — Slice 170: opens Scenery's terrain with level pads (2026-12-09)
+
+- Forge3D opens Scenery 0.55's terrain with level pads (as Set on Terrain makes under a building).
+- File format 101 (a terrain feature's kind "pad").
+
 ## 0.176.0 Beta — Slice 169: opens Scenery's roads and laid paths (2026-12-09)
 
 - Forge3D opens Scenery 0.54's terrain with roads, and paths with their own surfaces and edging stones.
