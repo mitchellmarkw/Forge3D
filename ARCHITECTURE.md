@@ -2217,6 +2217,22 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Roads; paths' own surfaces (slice 169, Forge3D 0.176.0, Scenery 0.54.0, file format 100)
+
+- `TerrainFeatureKind::Road` (a line). `TerrainFeature` gains `surface` (a `GroundTexture`; None is a path's "as
+  the ground" or a road's tarmac) and `edged` (a path's edging, a road's kerbs and pavements). `isPart` is now
+  an explicit list (Crate..Pipe, Well).
+- `textureAt` became `textureOf(s, texture, size, ...)` so a path or road can use any surface; `alongLine` gives
+  a point in a line's frame (along, out to its left) so rows and ruts follow it; `surfaceSize` is a surface's
+  piece size big enough to print.
+- `ground()`: a road levels its width to `roadLevel` (the ground on its middle line, a weighted mean over ±its
+  width along it), banks out over max(0.35w, 1.5 m). In the surface step a path's or road's own surface replaces
+  the ground's inside its width (eased at its edge); with kerbs the pavement beyond `carriageway` + a part of
+  `kerbWidth` stands `depth` up, flagstones on it, the step hidden under the kerb.
+- `lineStones`: kerbs (900 mm stones with joints, tops flush with the pavement), tarmac's raised centre-line
+  dashes, a path's edging stones (on the path's level, buried in a bank); clipped to the base's prism and above
+  its underside; merged with the parts. `make` refines its step for paths' and roads' surfaces.
+
 ## Moats and wells (slice 168, Forge3D 0.175.0, Scenery 0.53.0, file format 99)
 
 - `TerrainFeatureKind` gains Moat (a line: `isLine`, not `isPart`) and Well (a part: `isPart`, turned by its

@@ -550,6 +550,92 @@ TEST_CASE("Tech tiles: plated, with parts standing on them", "[scenery][terrain]
         CHECK(isPart(f.kind));
 }
 
+// Slice 169: roads; paths' own surfaces and edging.
+TEST_CASE("Roads: level across, kerbs and pavements, a centre line; paths laid with their own surface", "[scenery][terrain][roads]")
+{
+    TerrainSpec s = terrain::defaults();
+    s.width = 12000;
+    s.depth = 9000;
+    s.baseThickness = 6;
+    const double k = 1.0 / s.scale;
+    CHECK(isLine(TerrainFeatureKind::Road));
+    CHECK(!isPart(TerrainFeatureKind::Road));
+    CHECK(terrain::title(TerrainFeatureKind::Road) == std::string("Road"));
+    const auto vol = [](const Mesh& m) { return meshkernel::volume(meshkernel::fromTriangles(m.positions, m.indices)); };
+    const auto pieces = [](const Mesh& m) {
+        int real = 0;
+        for (const MeshSolid& p : meshkernel::pieces(meshkernel::fromTriangles(m.positions, m.indices)))
+            real += meshkernel::volume(p) > 0.5 ? 1 : 0;
+        return real;
+    };
+
+    // A road across the hills, kerbs and pavements to start.
+    TerrainSpec road = s;
+    road.features = {terrain::feature(s, TerrainFeatureKind::Road, -5000, -1500, 5000, -500)};
+    TerrainFeature& r = road.features[0];
+    CHECK(r.edged);
+    CHECK(r.surface == GroundTexture::None);
+    CHECK(r.depth > 50);
+    const double w = r.size;
+    // Level across its carriageway, wherever along it; its pavements up at the kerbs' height.
+    for (const double x : {-3000.0, 0.0, 3000.0}) {
+        const double y = -1000 + x / 10;  // (on its middle line)
+        const double mid = terrain::heightAt(road, x, y);
+        CHECK(std::abs(terrain::heightAt(road, x, y + 0.2 * w) - mid) < 0.3);
+        CHECK(std::abs(terrain::heightAt(road, x, y - 0.2 * w) - mid) < 0.3);
+        const double pave = terrain::heightAt(road, x, y + 0.43 * w) - mid;
+        CHECK(pave > 0.7 * r.depth * k);
+        CHECK(pave < r.depth * k + 1.0);
+    }
+    const Mesh kerbed = terrain::make(road, true);
+    CHECK(pieces(kerbed) == 1);
+    // Without: the whole width's carriageway; no kerbs.
+    TerrainSpec plain = road;
+    plain.features[0].edged = false;
+    CHECK(std::abs(terrain::heightAt(plain, 0, -1000 + 0.43 * w) - terrain::heightAt(plain, 0, -1000)) < 0.3);
+    // Cobbled: the stones show (and no centre line).
+    TerrainSpec cobbled = plain;
+    cobbled.features[0].surface = GroundTexture::Cobbles;
+    double lo = 1e9, hi = -1e9;
+    for (double u = -500; u <= 500; u += 37)
+        for (double v = -600; v <= 600; v += 41) {
+            const double h = terrain::heightAt(cobbled, u, -1000 + u / 10 + v);
+            lo = std::min(lo, h), hi = std::max(hi, h);
+        }
+    CHECK(hi - lo > 0.3 * 0.22 * terrain::textureSize(GroundTexture::Cobbles) * k);
+    CHECK(pieces(terrain::make(cobbled, true)) == 1);
+
+    // A path with flagstones and edging stones: laid along it; the edging adds stone.
+    TerrainSpec path = s;
+    path.features = {terrain::feature(s, TerrainFeatureKind::Path, -3000, 2000, 3000, 2000)};
+    const double bare = vol(terrain::make(path, true));
+    path.features[0].surface = GroundTexture::Flagstones;
+    // (the slabs' rows run along it: across it, the joints come every row; along a row, fewer)
+    const double before = terrain::heightAt(path, 0, 2000);
+    path.features[0].edged = true;
+    const Mesh edged = terrain::make(path, true);
+    CHECK(vol(edged) > bare + 0.5);
+    CHECK(pieces(edged) == 1);
+    CHECK(std::abs(terrain::heightAt(path, 0, 2000) - before) < 1e-9);  // (the edging's a solid on it)
+
+    // Saved and loaded.
+    Document doc;
+    CommandStack stack(doc);
+    TerrainSpec both = s;
+    both.features = {road.features[0], path.features[0], cobbled.features[0]};
+    terrain::add(stack, doc, both, "Roads", 0, 0);
+    const auto file = std::filesystem::temp_directory_path() / "forge_roads.f3d";
+    file::save(doc, file, "test");
+    const auto bodies = file::load(file);
+    std::filesystem::remove(file);
+    REQUIRE(bodies.size() == 1);
+    REQUIRE(bodies[0].terrain);
+    REQUIRE(bodies[0].terrain->features.size() == 3);
+    CHECK(bodies[0].terrain->features[0] == road.features[0]);
+    CHECK(bodies[0].terrain->features[1] == path.features[0]);
+    CHECK(bodies[0].terrain->features[2] == cobbled.features[0]);
+}
+
 // Slice 168: a moat (its sides lined with stone) and a well.
 TEST_CASE("Moats: level water, a flat bed, stone sides under a coping; wells stand up", "[scenery][terrain][castle]")
 {

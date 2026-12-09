@@ -484,12 +484,18 @@ json bodyToJson(const Body& b)
     if (b.terrain) {
         const TerrainSpec& t = *b.terrain;
         static const char* kinds[] = {"crater", "crag", "path", "river", "trench", "shellHole",
-                                      "crate", "vent", "hatch", "console", "pylon", "pipe", "moat", "well"};
+                                      "crate", "vent", "hatch", "console", "pylon", "pipe", "moat", "well", "road"};
         json features = json::array();
-        for (const TerrainFeature& f : t.features)
-            features.push_back(json{{"kind", kinds[int(f.kind)]}, {"at", {f.x, f.y}},     {"to", {f.x2, f.y2}},
-                                    {"size", f.size},             {"depth", f.depth}, {"scattered", f.scattered},
-                                    {"angle", f.angle}});
+        for (const TerrainFeature& f : t.features) {
+            json fj{{"kind", kinds[int(f.kind)]}, {"at", {f.x, f.y}},     {"to", {f.x2, f.y2}},
+                    {"size", f.size},             {"depth", f.depth}, {"scattered", f.scattered},
+                    {"angle", f.angle}};
+            if (f.surface != GroundTexture::None)
+                fj["surface"] = textureName(f.surface);
+            if (f.edged)
+                fj["edged"] = true;
+            features.push_back(fj);
+        }
         j["terrain"] = json{{"scale", t.scale},
                             {"base", t.base == TerrainBase::Round ? "round" : t.base == TerrainBase::Hexagon ? "hexagon" : "rectangle"},
                             {"size", {t.width, t.depth}},
@@ -1250,9 +1256,9 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     const std::string k = fj.value("kind", std::string("crater"));
                     {
                         static const char* names[] = {"crater", "crag", "path", "river", "trench", "shellHole",
-                                                      "crate", "vent", "hatch", "console", "pylon", "pipe", "moat", "well"};
+                                                      "crate", "vent", "hatch", "console", "pylon", "pipe", "moat", "well", "road"};
                         f.kind = TerrainFeatureKind::Crater;
-                        for (int n = 0; n < 14; ++n)
+                        for (int n = 0; n < 15; ++n)
                             if (k == names[n])
                                 f.kind = TerrainFeatureKind(n);
                     }
@@ -1264,6 +1270,15 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     f.depth = fj.value("depth", f.depth);
                     f.scattered = fj.value("scattered", f.scattered);
                     f.angle = fj.value("angle", 0.0);
+                    {
+                        const std::string sf = fj.value("surface", std::string("none"));
+                        for (GroundTexture g : {GroundTexture::Grass, GroundTexture::Gravel, GroundTexture::Cobbles, GroundTexture::Flagstones,
+                                                GroundTexture::Mud, GroundTexture::DeckPlates, GroundTexture::TreadPlate,
+                                                GroundTexture::Grating})
+                            if (sf == textureName(g))
+                                f.surface = g;
+                    }
+                    f.edged = fj.value("edged", false);
                     t.features.push_back(f);
                 }
             t.seed = tj->value("seed", t.seed);

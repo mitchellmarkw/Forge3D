@@ -1,5 +1,18 @@
 # Forge3D Scenery changelog
 
+## 0.54.0 Beta — Roads; paths laid with cobbles, flags or gravel (2026-12-09)
+
+- **Add Road** (Terrain, under Paths and roads): click where it starts and where it ends. Level across, cut into
+  the hills or built up over the hollows, its level eased along it, its banks sloping off. To start with, kerbs
+  each side (long stones, their joints between) and paved footways behind them, up at the kerbs' height; tarmac
+  between, with a centre line of dashes raised a little to paint. Its **Width** and **Kerb height** are set;
+  **Kerbs and pavements** off makes it a plain carriageway its whole width.
+- A path or road's **Surface**: as the ground (a path) or tarmac (a road), grass, gravel, cobbles, flagstones,
+  mud (rutted along it), or the tech surfaces; laid along it, so rows of slabs and ruts follow its line.
+- A path's **Edging stones**: small stones set on edge along both sides.
+- The terrain panel's buttons are regrouped: craters, crags and shell holes; rivers and trenches; paths and roads.
+- Saved in file format 100 (Forge3D 0.176 or later opens it).
+
 ## 0.53.0 Beta — Moats and wells (2026-12-09)
 
 - **Add Moat** (Terrain, under Castle): click where it starts and where it ends, as for a river. A flat-bedded

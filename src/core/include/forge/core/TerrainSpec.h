@@ -18,17 +18,19 @@ enum class TerrainEdge { Plain, Bevelled };
 // desk), a Pylon (a banded column), a Pipe (a line, on supports).
 // Slice 168: Moat (a line: a flat-bedded channel with water, its sides lined with stone under a
 // coping), Well (a part: a stone well with a roof on posts, a winch and a bucket).
-enum class TerrainFeatureKind { Crater, Crag, Path, River, Trench, ShellHole, Crate, Vent, Hatch, Console, Pylon, Pipe, Moat, Well };
+// Slice 169: Road (a line: level across, kerbs and pavements or none, tarmac with a centre line or a
+// surface of its own).
+enum class TerrainFeatureKind { Crater, Crag, Path, River, Trench, ShellHole, Crate, Vent, Hatch, Console, Pylon, Pipe, Moat, Well, Road };
 // A tech tile's part (slice 148), or a well: made as a solid on the ground, not shaped into it.
 inline bool isPart(TerrainFeatureKind k)
 {
-    return k >= TerrainFeatureKind::Crate && k != TerrainFeatureKind::Moat;
+    return (k >= TerrainFeatureKind::Crate && k <= TerrainFeatureKind::Pipe) || k == TerrainFeatureKind::Well;
 }
 // Whether it runs from (x, y) to (x2, y2) rather than sitting at (x, y).
 inline bool isLine(TerrainFeatureKind k)
 {
     return k == TerrainFeatureKind::Path || k == TerrainFeatureKind::River || k == TerrainFeatureKind::Trench ||
-           k == TerrainFeatureKind::Pipe || k == TerrainFeatureKind::Moat;
+           k == TerrainFeatureKind::Pipe || k == TerrainFeatureKind::Moat || k == TerrainFeatureKind::Road;
 }
 // How tiles join (slice 144): none; dog-bone clips (a slot under each edge, half on each tile, a clip
 // printed apart pressed into both); magnet holes underneath (to hold to a steel sheet).
@@ -53,6 +55,10 @@ struct TerrainFeature {
     double depth = 600.0;   // a crater's depth; a crag's height; how far a path, river or trench is sunk
     bool scattered = false;  // put there by Scatter (Scatter again replaces it)
     double angle = 0.0;      // slice 148: a part's turn about the vertical (degrees)
+    // Slice 169, a path or road: its own surface, laid along it (None: a path's as the ground's, a
+    // road's tarmac); `edged`: a path's edging stones, a road's kerbs and pavements.
+    GroundTexture surface = GroundTexture::None;
+    bool edged = false;
     bool operator==(const TerrainFeature&) const = default;
 };
 

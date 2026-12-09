@@ -294,7 +294,7 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     layout->addWidget(groundBox);
 
     // Craters, crags and paths; rivers, trenches and shell holes (slice 147).
-    auto* featBox = new QGroupBox(tr("Craters, crags, paths, rivers and trenches"));
+    auto* featBox = new QGroupBox(tr("Craters, crags, rivers, paths and roads"));
     auto* feat = new QVBoxLayout(featBox);
     auto* buttons = new QHBoxLayout;
     m_addCrater = new QPushButton(tr("Add Crater"));
@@ -302,7 +302,11 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     m_addPath = new QPushButton(tr("Add Path"));
     m_addCrater->setToolTip(tr("Then click on the ground where the crater goes"));
     m_addCrag->setToolTip(tr("Then click on the ground where the rock outcrop goes"));
-    m_addPath->setToolTip(tr("Then click where the path starts, and where it ends"));
+    m_addPath->setToolTip(tr("Then click where the path starts, and where it ends (chain them to wind it; pick one to "
+                             "give it a surface of its own or edging stones)"));
+    m_addRoad = new QPushButton(tr("Add Road"));
+    m_addRoad->setToolTip(tr("Then click where the road starts, and where it ends: level across, cut into or built up "
+                             "on the ground, kerbs and pavements each side, tarmac with a centre line (or cobbles...)"));
     m_addRiver = new QPushButton(tr("Add River"));
     m_addTrench = new QPushButton(tr("Add Trench"));
     m_addShellHole = new QPushButton(tr("Add Shell Hole"));
@@ -332,17 +336,24 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
                              "lined with stone under a coping (chain them round a castle; the base must be thick enough, or hills high "
                              "enough, to take its depth)"));
     m_addWell->setToolTip(tr("Then click where it goes: a stone well, a roof on two posts, a winch, a bucket"));
-    for (QPushButton* b : {m_addCrater, m_addCrag, m_addPath}) {
+    for (QPushButton* b : {m_addCrater, m_addCrag, m_addShellHole}) {
         b->setCheckable(true);
         buttons->addWidget(b);
     }
     feat->addLayout(buttons);
     auto* buttons2 = new QHBoxLayout;
-    for (QPushButton* b : {m_addRiver, m_addTrench, m_addShellHole}) {
+    for (QPushButton* b : {m_addRiver, m_addTrench}) {
         b->setCheckable(true);
         buttons2->addWidget(b);
     }
     feat->addLayout(buttons2);
+    feat->addWidget(new QLabel(tr("Paths and roads:")));
+    auto* ways = new QHBoxLayout;
+    for (QPushButton* b : {m_addPath, m_addRoad}) {
+        b->setCheckable(true);
+        ways->addWidget(b);
+    }
+    feat->addLayout(ways);
     feat->addWidget(new QLabel(tr("Castle:")));
     auto* castle = new QHBoxLayout;
     for (QPushButton* b : {m_addMoat, m_addWell}) {
@@ -377,6 +388,25 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     m_featureDepth = spin(0, 100000, 0, 50, real, {});
     m_featureDepthLabel = new QLabel;
     featForm->addRow(m_featureDepthLabel, m_featureDepth);
+    // A path's or road's surface and edges (slice 169): the label resting on its combo.
+    m_featureSurface = new QComboBox;
+    for (GroundTexture t : {GroundTexture::None, GroundTexture::Grass, GroundTexture::Gravel, GroundTexture::Cobbles,
+                            GroundTexture::Flagstones, GroundTexture::Mud, GroundTexture::DeckPlates,
+                            GroundTexture::TreadPlate, GroundTexture::Grating})
+        m_featureSurface->addItem(tr(terrain::title(t)));
+    m_featureSurface->setToolTip(tr("What it's laid with, its rows and ruts along it"));
+    m_featureSurfaceBox = new QWidget;
+    {
+        auto* box = new QVBoxLayout(m_featureSurfaceBox);
+        box->setContentsMargins(0, 0, 0, 0);
+        box->setSpacing(0);
+        m_featureSurfaceLabel = new QLabel(tr("Surface:"));
+        box->addWidget(m_featureSurfaceLabel);
+        box->addWidget(m_featureSurface);
+    }
+    featForm->addRow(m_featureSurfaceBox);
+    m_featureEdged = new QCheckBox;
+    featForm->addRow(m_featureEdged);
     m_featureAngle = spin(-360, 360, 0, 15, tr("°"), tr("Its turn (a pipe follows its line)"));
     m_featureAngleLabel = new QLabel(tr("Turn:"));
     featForm->addRow(m_featureAngleLabel, m_featureAngle);
@@ -481,6 +511,24 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     placer(m_addPipe, TerrainFeatureKind::Pipe);
     placer(m_addMoat, TerrainFeatureKind::Moat);
     placer(m_addWell, TerrainFeatureKind::Well);
+    placer(m_addRoad, TerrainFeatureKind::Road);
+    connect(m_featureSurface, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (m_loading || m_selected < 0 || m_selected >= int(m_spec.features.size()))
+            return;
+        TerrainFeature& f = m_spec.features[std::size_t(m_selected)];
+        f.surface = GroundTexture(std::max(i, 0));
+        f.scattered = false;
+        emit changed();
+    });
+    connect(m_featureEdged, &QCheckBox::toggled, this, [this](bool on) {
+        if (m_loading || m_selected < 0 || m_selected >= int(m_spec.features.size()))
+            return;
+        TerrainFeature& f = m_spec.features[std::size_t(m_selected)];
+        f.edged = on;
+        f.scattered = false;
+        showFeature();  // (a road's kerb height shown or not)
+        emit changed();
+    });
     connect(m_featureAngle, &QDoubleSpinBox::valueChanged, this, [this](double v) {
         if (m_loading || m_selected < 0 || m_selected >= int(m_spec.features.size()))
             return;
@@ -614,7 +662,8 @@ void TerrainPanel::selectFeature(int index)
 void TerrainPanel::setPlacing(int kind)
 {
     const QSignalBlocker a(m_addCrater), b(m_addCrag), c(m_addPath), d(m_addRiver), e(m_addTrench), f(m_addShellHole),
-        g(m_addCrate), h(m_addVent), i(m_addHatch), j(m_addConsole), l(m_addPylon), m(m_addPipe), n(m_addMoat), o(m_addWell);
+        g(m_addCrate), h(m_addVent), i(m_addHatch), j(m_addConsole), l(m_addPylon), m(m_addPipe), n(m_addMoat), o(m_addWell), p(m_addRoad);
+    m_addRoad->setChecked(kind == int(TerrainFeatureKind::Road));
     m_addMoat->setChecked(kind == int(TerrainFeatureKind::Moat));
     m_addWell->setChecked(kind == int(TerrainFeatureKind::Well));
     m_addCrate->setChecked(kind == int(TerrainFeatureKind::Crate));
@@ -852,12 +901,29 @@ void TerrainPanel::showFeature()
         m_featureDepthLabel->setText(tr("Wall height:"));
         m_featureDepth->setToolTip(tr("How high its stone ring stands (the roof above it)"));
         break;
+    case TerrainFeatureKind::Road:
+        m_featureSizeLabel->setText(tr("Width:"));
+        m_featureDepthLabel->setText(tr("Kerb height:"));
+        m_featureDepth->setToolTip(tr("How far the pavements stand up from the road (with kerbs and pavements)"));
+        break;
     case TerrainFeatureKind::Pipe:
         m_featureSizeLabel->setText(tr("Across:"));
         m_featureDepthLabel->setText(tr("Raised by:"));
         m_featureDepth->setToolTip(tr("How high its supports hold it off the ground"));
         break;
     }
+    const bool laid = f.kind == TerrainFeatureKind::Path || f.kind == TerrainFeatureKind::Road;
+    m_featureSurfaceBox->setVisible(laid);
+    m_featureEdged->setVisible(laid);
+    m_featureSurface->setItemText(0, f.kind == TerrainFeatureKind::Road ? tr("Tarmac (a centre line)") : tr("As the ground"));
+    m_featureSurface->setCurrentIndex(int(f.surface));
+    m_featureEdged->setText(f.kind == TerrainFeatureKind::Road ? tr("Kerbs and pavements") : tr("Edging stones"));
+    m_featureEdged->setToolTip(f.kind == TerrainFeatureKind::Road
+                                   ? tr("Kerbs each side, paved footways behind them up at the kerbs' height")
+                                   : tr("Small stones set on edge along both sides"));
+    m_featureEdged->setChecked(f.edged);
+    m_featureDepthLabel->setVisible(!(f.kind == TerrainFeatureKind::Road && !f.edged));
+    m_featureDepth->setVisible(!(f.kind == TerrainFeatureKind::Road && !f.edged));
     const bool turns = isPart(f.kind) && !isLine(f.kind);
     m_featureAngleLabel->setVisible(turns);
     m_featureAngle->setVisible(turns);
