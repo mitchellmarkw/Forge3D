@@ -95,6 +95,8 @@ private:
     QPushButton* m_addConsole = nullptr;
     QPushButton* m_addPylon = nullptr;
     QPushButton* m_addPipe = nullptr;
+    QPushButton* m_addMoat = nullptr;  // (slice 168)
+    QPushButton* m_addWell = nullptr;
     QLabel* m_featureAngleLabel = nullptr;
     QDoubleSpinBox* m_featureAngle = nullptr;
     QSpinBox* m_techParts = nullptr;

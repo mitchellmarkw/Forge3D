@@ -550,6 +550,96 @@ TEST_CASE("Tech tiles: plated, with parts standing on them", "[scenery][terrain]
         CHECK(isPart(f.kind));
 }
 
+// Slice 168: a moat (its sides lined with stone) and a well.
+TEST_CASE("Moats: level water, a flat bed, stone sides under a coping; wells stand up", "[scenery][terrain][castle]")
+{
+    TerrainSpec s = terrain::defaults();
+    s.scale = 56;
+    s.width = 200 * 56.0;
+    s.depth = 150 * 56.0;
+    s.hillHeight = 0;
+    s.roughness = 0.1;
+    s.baseThickness = 30;
+    const double k = 1.0 / s.scale;
+    CHECK(isLine(TerrainFeatureKind::Moat));
+    CHECK(!isPart(TerrainFeatureKind::Moat));
+    CHECK(isPart(TerrainFeatureKind::Well));
+    CHECK(!isLine(TerrainFeatureKind::Well));
+    CHECK(terrain::title(TerrainFeatureKind::Moat) == std::string("Moat"));
+    CHECK(terrain::title(TerrainFeatureKind::Well) == std::string("Well"));
+    const double plain = terrain::heightAt(s, 3000, 3000);
+    const auto vol = [](const Mesh& m) { return meshkernel::volume(meshkernel::fromTriangles(m.positions, m.indices)); };
+    const auto pieces = [](const Mesh& m) {
+        int real = 0;
+        for (const MeshSolid& p : meshkernel::pieces(meshkernel::fromTriangles(m.positions, m.indices)))
+            real += meshkernel::volume(p) > 0.5 ? 1 : 0;
+        return real;
+    };
+    const double bare = vol(terrain::make(s, true));
+
+    // The moat, running off both ends of the piece.
+    TerrainSpec moat = s;
+    moat.features = {terrain::feature(s, TerrainFeatureKind::Moat, -6000, -2000, 6000, -2000)};
+    const TerrainFeature& m = moat.features[0];
+    CHECK(m.size > 2000);
+    CHECK(m.depth > 1000);
+    // Level water, well below the bank; a near-upright side (a little in from it, the bank's height).
+    const double w1 = terrain::heightAt(moat, -3000, -2000), w2 = terrain::heightAt(moat, 3000, -2000);
+    CHECK(std::abs(w1 - w2) < 0.3);
+    CHECK(w1 < plain - 0.3 * m.depth * k);
+    CHECK(terrain::heightAt(moat, 0, -2000 + 0.56 * m.size) > plain - 0.5);
+    // Without water (for resin): the bed is flat across most of its width.
+    TerrainSpec resin = moat;
+    resin.waterForResin = true;
+    const double bedMid = terrain::heightAt(resin, 0, -2000), bedSide = terrain::heightAt(resin, 0, -2000 + 0.4 * m.size);
+    CHECK(bedMid < plain - 0.8 * m.depth * k);
+    CHECK(std::abs(bedMid - bedSide) < 0.15 * m.depth * k);
+    // Its lining adds stone, stays one piece, and stays within the base.
+    const Mesh mm = terrain::make(moat, true);
+    CHECK(pieces(mm) == 1);
+    double lo = 1e9, hi = -1e9;
+    for (std::size_t i = 0; i < mm.positions.size(); i += 3)
+        lo = std::min<double>(lo, mm.positions[i]), hi = std::max<double>(hi, mm.positions[i]);
+    CHECK(lo > -s.width / 2 * k - 0.01);
+    CHECK(hi < s.width / 2 * k + 0.01);
+    // (the lining: solid in a thin slice along the side, inside the cut)
+    const auto slab = [&](const Mesh& mesh, double y) {
+        return meshkernel::volume(meshkernel::intersected(
+            {meshkernel::fromTriangles(mesh.positions, mesh.indices),
+             meshkernel::extruded({{{-20, y - 0.6}, {20, y - 0.6}, {20, y + 0.6}, {-20, y + 0.6}}}, 0, 200)}));
+    };
+    CHECK(slab(mm, (-2000 + 0.47 * m.size) * k) > 0.0);
+
+    // The well: on the ground, one piece with it, tall with its roof; turnable.
+    TerrainSpec well = s;
+    well.features = {terrain::feature(s, TerrainFeatureKind::Well, 1000, 1000)};
+    well.features[0].angle = 30;
+    const Mesh wm = terrain::make(well, true);
+    CHECK(vol(wm) > bare + 1.0);
+    CHECK(pieces(wm) == 1);
+    double top = -1e9;
+    for (std::size_t i = 2; i < wm.positions.size(); i += 3)
+        top = std::max<double>(top, wm.positions[i]);
+    CHECK(top > plain + (well.features[0].depth + 1500) * k);
+
+    // Saved and loaded.
+    Document doc;
+    CommandStack stack(doc);
+    TerrainSpec both = s;
+    both.features = {moat.features[0], well.features[0]};
+    terrain::add(stack, doc, both, "Castle Ground", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_moat_well.f3d";
+    file::save(doc, path, "test");
+    const auto bodies = file::load(path);
+    std::filesystem::remove(path);
+    REQUIRE(bodies.size() == 1);
+    REQUIRE(bodies[0].terrain);
+    REQUIRE(bodies[0].terrain->features.size() == 2);
+    CHECK(bodies[0].terrain->features[0].kind == TerrainFeatureKind::Moat);
+    CHECK(bodies[0].terrain->features[1].kind == TerrainFeatureKind::Well);
+    CHECK(bodies[0].terrain->features[1].angle == 30);
+}
+
 // Slice 149: curtain walls.
 TEST_CASE("Curtain walls: towers at the corners, stairs, buttresses", "[scenery][castle]")
 {

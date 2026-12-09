@@ -118,7 +118,7 @@ TEST_CASE("the JSON names its format and version", "[file]")
     fill(doc);
     const std::string json = file::toJson(doc, "Forge3D 9.9");
     CHECK_THAT(json, ContainsSubstring("\"format\": \"forge3d-document\""));
-    CHECK_THAT(json, ContainsSubstring("\"formatVersion\": 98"));
+    CHECK_THAT(json, ContainsSubstring("\"formatVersion\": 99"));
     CHECK_THAT(json, ContainsSubstring("\"radiusY\""));
     CHECK_THAT(json, ContainsSubstring("\"rotationX\""));
     CHECK_THAT(json, ContainsSubstring("\"createdBy\": \"Forge3D 9.9\""));
@@ -140,7 +140,7 @@ TEST_CASE("bad files give clear errors", "[file]")
     }
     SECTION("newer format version")
     {
-        CHECK_THROWS_WITH(file::fromJson(R"({"format":"forge3d-document","formatVersion":99,"bodies":[]})"),
+        CHECK_THROWS_WITH(file::fromJson(R"({"format":"forge3d-document","formatVersion":9999,"bodies":[]})"),
                           ContainsSubstring("newer version"));
     }
     SECTION("unknown shape type")

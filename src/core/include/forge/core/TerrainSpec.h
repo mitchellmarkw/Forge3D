@@ -16,17 +16,19 @@ enum class TerrainEdge { Plain, Bevelled };
 // a parapet each side), ShellHole (a sharp, ragged crater).
 // Slice 148, tech tiles' parts: a Crate, a Vent (slotted), a Hatch (round), a Console (a sloped
 // desk), a Pylon (a banded column), a Pipe (a line, on supports).
-enum class TerrainFeatureKind { Crater, Crag, Path, River, Trench, ShellHole, Crate, Vent, Hatch, Console, Pylon, Pipe };
-// A tech tile's part (slice 148): made as a solid on the ground, not shaped into it.
+// Slice 168: Moat (a line: a flat-bedded channel with water, its sides lined with stone under a
+// coping), Well (a part: a stone well with a roof on posts, a winch and a bucket).
+enum class TerrainFeatureKind { Crater, Crag, Path, River, Trench, ShellHole, Crate, Vent, Hatch, Console, Pylon, Pipe, Moat, Well };
+// A tech tile's part (slice 148), or a well: made as a solid on the ground, not shaped into it.
 inline bool isPart(TerrainFeatureKind k)
 {
-    return k >= TerrainFeatureKind::Crate;
+    return k >= TerrainFeatureKind::Crate && k != TerrainFeatureKind::Moat;
 }
 // Whether it runs from (x, y) to (x2, y2) rather than sitting at (x, y).
 inline bool isLine(TerrainFeatureKind k)
 {
     return k == TerrainFeatureKind::Path || k == TerrainFeatureKind::River || k == TerrainFeatureKind::Trench ||
-           k == TerrainFeatureKind::Pipe;
+           k == TerrainFeatureKind::Pipe || k == TerrainFeatureKind::Moat;
 }
 // How tiles join (slice 144): none; dog-bone clips (a slot under each edge, half on each tile, a clip
 // printed apart pressed into both); magnet holes underneath (to hold to a steel sheet).

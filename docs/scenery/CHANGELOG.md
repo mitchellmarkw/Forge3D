@@ -1,5 +1,18 @@
 # Forge3D Scenery changelog
 
+## 0.53.0 Beta — Moats and wells (2026-12-09)
+
+- **Add Moat** (Terrain, under Castle): click where it starts and where it ends, as for a river. A flat-bedded
+  channel with level water in it, most of the way up, its sides near upright and lined with stone, laid in
+  courses (every other one half a stone along) on a backing, and a coping of slabs along the top standing a
+  little out over the water. Its Width and Depth are set as a river's; chain moats round a castle. It may run
+  off the piece's edge (the stone stops at the edge, for the next piece), and never cuts through the base: give
+  the base enough thickness, or the hills enough height, for its depth.
+- **Add Well** (Terrain, under Castle): click where it goes. A round stone well (its courses grooved, a coping on
+  top, its shaft open), two posts carrying a little gable roof, a winch drum between them with a crank, and a
+  rope down to a bucket. Its Across and Wall height are set, and it turns as a tech part does.
+- Saved in file format 99 (Forge3D 0.175 or later opens it).
+
 ## 0.52.0 Beta — Six- and eight-sided towers; chapels (2026-12-09)
 
 - **Six-sided** and **Eight-sided** towers, on buildings (a tower's Shape) and castle walls (Towers): laid

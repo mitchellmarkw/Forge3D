@@ -196,6 +196,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 165 | Scenery's curved walls, fences and hedges (Scenery 0.50.0, file format 96) | Done (unreleased) |
 | 166 | Scenery's plaster or render and concrete-block walls; shop fronts and loading doors (Scenery 0.51.0, file format 97) | Done (unreleased) |
 | 167 | Scenery's six- and eight-sided towers; chapels and bell cotes (Scenery 0.52.0, file format 98) | Done (unreleased) |
+| 168 | Scenery's moats (stone-lined, with water) and wells (Scenery 0.53.0, file format 99) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 
