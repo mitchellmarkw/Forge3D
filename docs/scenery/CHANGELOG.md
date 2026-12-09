@@ -10,6 +10,7 @@
   panel on it and a cornice on top.
 - **Add Loading Door**: double planked doors with ledges up on an upper floor (a storey up to start), and a
   hoist beam out over them with a block hanging from its end, as on a warehouse or mill.
+- Fixed: a timber-framed building's preview while designing it was drawn in a wood colour, not its plaster's.
 - Saved in file format 97 (Forge3D 0.173 or later opens it).
 
 ## 0.50.0 Beta — Curved walls and fences (2026-12-08)

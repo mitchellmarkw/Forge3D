@@ -4199,6 +4199,15 @@ Made make(const BuildingSpec& s, bool quick)
     return made;
 }
 
+std::uint32_t colourOf(WallMaterial m)
+{
+    // The material's own colour (bricks red, stone grey, logs and planks wood, timber framing's
+    // plaster, render cream, concrete grey).
+    static const std::uint32_t colours[] = {0xB5563A, 0x9C978F, 0x8B5A2B, 0xC9B48C, 0x8F8579,
+                                            0x86735F, 0xE6DCC6, 0xE8DFC8, 0xA3A39C};
+    return colours[std::clamp(int(m), 0, int(std::size(colours)) - 1)];
+}
+
 std::vector<Body> bodies(const BuildingSpec& spec, const Made& made, const std::string& name, double x, double y)
 {
     std::vector<Body> out;
@@ -4207,9 +4216,7 @@ std::vector<Body> bodies(const BuildingSpec& spec, const Made& made, const std::
     s.offset = {walls.placement.x, walls.placement.y, walls.placement.z};
     walls.building = s;
     // The material's own colour (bricks red, stone grey, logs and planks wood, timber framing's plaster).
-    static const std::uint32_t colours[] = {0xB5563A, 0x9C978F, 0x8B5A2B, 0xC9B48C, 0x8F8579, 0x86735F, 0xE6DCC6,  // (timbered: plaster)
-                                            0xE8DFC8, 0xA3A39C};  // (rendered, concrete: slice 166)
-    walls.colour = colours[int(s.material)];
+    walls.colour = colourOf(s.material);
     walls.placement.x += x;
     walls.placement.y += y;
     out.push_back(std::move(walls));
