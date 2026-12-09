@@ -148,6 +148,9 @@ private:
     QPushButton* m_addDoor = nullptr;
     QPushButton* m_addWindow = nullptr;
     QPushButton* m_addSlit = nullptr;
+    QPushButton* m_addShop = nullptr;     // slice 166
+    QPushButton* m_addLoading = nullptr;
+    QCheckBox* m_quoins = nullptr;
     QPushButton* m_addDormer = nullptr;  // slice 153
     QComboBox* m_porch = nullptr;
     QWidget* m_porchRow = nullptr;

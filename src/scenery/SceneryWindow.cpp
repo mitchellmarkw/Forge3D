@@ -1090,8 +1090,7 @@ void SceneryWindow::refreshScene()
             };
             {
                 // The material's own colour, as the made shape gets.
-                static const std::uint32_t colours[] = {0xB5563A, 0x9C978F, 0x8B5A2B, 0xC9B48C, 0x8F8579, 0x86735F};
-                const std::uint32_t c = colours[std::clamp(int(m_buildingPanel->spec().material), 0, 5)];
+                const std::uint32_t c = building::colourOf(m_buildingPanel->spec().material);
                 // (Faint while a new outline's drawn over it, slice 137.)
                 add(m_build.walls, 0xB0000001ull,
                     QVector3D(float((c >> 16) & 0xFF) / 255.0f, float((c >> 8) & 0xFF) / 255.0f, float(c & 0xFF) / 255.0f),

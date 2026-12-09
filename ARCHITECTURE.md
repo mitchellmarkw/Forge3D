@@ -2217,6 +2217,20 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Render, concrete blocks, shop fronts, loading doors (slice 166, Forge3D 0.173.0, Scenery 0.51.0, file format 97)
+
+- `WallMaterial::Rendered`: the plain shells, then (not quick) a plinth band (450 mm, at most 15% of the height)
+  and, with `BuildingSpec::quoins`, quoins at each convex corner: courses `unitHeight` high from the plinth up,
+  `unitLength` and half of it in turn, the corner's two faces out of step so they interlock. `faceOut` is their
+  proud. `WallMaterial::ConcreteBlock` is laid exactly as Brick (layCourses' stretcher bond, `layingOf`,
+  towers' `laidUp`), at 440 x 215 x 100 mm.
+- `OpeningKind::ShopFront` (from the floor; `keptIn` leaves 600 mm over it for its fascia): the hole, then
+  pilasters and a fascia (with a raised sign panel and a cornice) as frames standing proud, a stall riser set
+  back, a stall board as a sill, and the glazing (a surround, mullions about 900 mm apart, a transom at 3/4).
+  `OpeningKind::LoadingDoor`: a door-like opening off the floor with a frame all round, two leaves with a
+  split and three ledges each, and a hoist beam (1 m out) over it with a hanging block, if there's room
+  under the wall's top (else a note).
+
 ## Curved walls, fences and hedges (slice 165, Forge3D 0.172.0, Scenery 0.50.0, file format 96)
 
 - `BoundarySpec::curved`. `curvePoint` is a centripetal Catmull-Rom spline through the points (mirrored past an

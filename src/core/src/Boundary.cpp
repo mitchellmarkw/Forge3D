@@ -1446,9 +1446,8 @@ std::optional<std::size_t> pickedPoint(const BoundarySpec& s, const std::array<d
 
 std::uint32_t colour(const BoundarySpec& s)
 {
-    static const std::uint32_t walls[] = {0xB5563A, 0x9C978F, 0x8B5A2B, 0xC9B48C, 0x8F8579, 0x86735F};
     switch (s.kind) {
-    case BoundaryKind::Wall: return walls[std::clamp(int(s.material), 0, 5)];
+    case BoundaryKind::Wall: return building::colourOf(s.material);
     case BoundaryKind::Picket: return 0xE6E1D6;
     case BoundaryKind::PostRail: return 0x8B6B47;
     case BoundaryKind::Wattle: return 0x9A7B4F;

@@ -94,7 +94,12 @@ MeshSolid blastBall(const std::array<double, 3>& at, double r, std::uint32_t see
 // Only its pieces standing on the ground (any left hanging dropped).
 MeshSolid standingOnly(const MeshSolid& m);
 // Doors and gateways stand on the floor; the rest have a bottom of their own.
-inline bool fromFloor(OpeningKind k) { return k == OpeningKind::Door || k == OpeningKind::Gateway; }
+// A wall material's own colour, as its building's walls are given (slice 166).
+std::uint32_t colourOf(WallMaterial m);
+inline bool fromFloor(OpeningKind k)
+{
+    return k == OpeningKind::Door || k == OpeningKind::Gateway || k == OpeningKind::ShopFront;
+}
 // A gatehouse (slice 124), at this one's scale and material: a 6 x 5 m block 4.5 m high, a gateway
 // through it front to back (round-arched, portcullis down) and round towers at its front corners.
 BuildingSpec gatehouse(const BuildingSpec& from);

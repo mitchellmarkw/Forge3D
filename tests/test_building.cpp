@@ -1399,3 +1399,72 @@ TEST_CASE("Buildings: a floor at the foot, its materials; a playset's towers kee
     // Just round from the back wall's line (west of the tower, at the back), against the mirror spot (north).
     CHECK_THAT(at(cx - R, cy), WithinRel(at(cx, cy + R), 0.25));
 }
+
+TEST_CASE("Buildings: render and concrete blocks; shop fronts and loading doors", "[building]")
+{
+    // Render: smooth, with a plinth and quoins standing out; concrete blocks laid as bricks.
+    BuildingSpec r = building::defaults(WallMaterial::Rendered);
+    r.width = 7000, r.depth = 5000, r.height = 6000;
+    r.roof = RoofKind::None;
+    const building::Made rendered = building::make(r);
+    CHECK(volumeOf(rendered.walls) > 0);
+    BuildingSpec plain = r;
+    plain.quoins = false;
+    const double withQuoins = volumeOf(rendered.walls), without = volumeOf(building::make(plain).walls);
+    CHECK(withQuoins > without);
+    CHECK(rendered.walls.bounds().max[0] > building::make(plain).walls.bounds().max[0] - 1e-3);  // (standing out at the corners)
+    BuildingSpec c = building::defaults(WallMaterial::ConcreteBlock, r);
+    CHECK(c.unitLength == 440.0);
+    CHECK(c.unitHeight == 215.0);
+    const building::Made blocks = building::make(c);
+    CHECK(volumeOf(blocks.walls) > 0);
+    CHECK(blocks.walls.triangleCount() > 4 * rendered.walls.triangleCount());  // (its blocks laid)
+    // A shop front: from the ground, 3 m wide; fascia, pilasters and riser added, the wall cut.
+    building::Spot spot;
+    spot.wall = 0;
+    spot.along = 3000;
+    spot.up = 1000;
+    const BuildingOpening shop = building::openingAt(r, OpeningKind::ShopFront, spot);
+    CHECK(shop.bottom == 0.0);
+    CHECK(shop.width == 3000.0);
+    CHECK(building::fromFloor(OpeningKind::ShopFront));
+    BuildingOpening tall = shop;
+    tall.height = 50000;
+    CHECK(building::keptIn(r, tall).height <= r.height - 600.0 + 1e-6);  // (room for its fascia)
+    BuildingSpec withShop = r;
+    withShop.openings = {shop};
+    const Mesh shopWalls = building::make(withShop).walls;
+    CHECK(volumeOf(shopWalls) > 0);
+    CHECK(shopWalls.bounds().min[1] < rendered.walls.bounds().min[1] - 0.5);  // (its fascia standing out)
+    // A loading door: up a storey, its hoist beam reaching out over the street.
+    spot.up = 4000;
+    const BuildingOpening loading = building::openingAt(r, OpeningKind::LoadingDoor, spot);
+    CHECK(loading.bottom >= 2000.0);
+    CHECK_FALSE(building::fromFloor(OpeningKind::LoadingDoor));
+    BuildingSpec withDoor = r;
+    withDoor.openings = {loading};
+    const building::Made door = building::make(withDoor);
+    CHECK(volumeOf(door.walls) > 0);
+    CHECK(door.walls.bounds().min[1] < rendered.walls.bounds().min[1] - 900.0 / r.scale);  // the beam, 1 m out
+    // Saved and read back.
+    Document doc;
+    CommandStack stack(doc);
+    BuildingSpec both = r;
+    both.quoins = false;
+    both.openings = {shop, loading};
+    const ObjectId id = building::add(stack, doc, both, "Shop", 0, 0);
+    BuildingSpec cb = c;
+    const ObjectId id2 = building::add(stack, doc, cb, "Blocks", 300, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_shop.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    REQUIRE(other.find(id)->building);
+    CHECK(other.find(id)->building == doc.find(id)->building);
+    CHECK(other.find(id)->building->material == WallMaterial::Rendered);
+    CHECK_FALSE(other.find(id)->building->quoins);
+    CHECK(other.find(id)->building->openings.at(0).kind == OpeningKind::ShopFront);
+    CHECK(other.find(id)->building->openings.at(1).kind == OpeningKind::LoadingDoor);
+    CHECK(other.find(id2)->building->material == WallMaterial::ConcreteBlock);
+}

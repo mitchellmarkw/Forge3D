@@ -16,7 +16,9 @@ namespace forge {
 // RoughStone: roughly squared, rock-faced stones in courses of varying height. Fieldstone:
 // rounded stones of every shape set in wide mortar (a "giraffe" stone house). (Slice 116.)
 // Timbered (slice 152): timber framed, oak timbers standing proud of smooth plaster infill.
-enum class WallMaterial { Brick, Stone, Logs, Planks, RoughStone, Fieldstone, Timbered };
+// Slice 166: Rendered: smooth plaster or render (stone quoins at the corners, a plinth along the
+// foot); ConcreteBlock: big concrete blocks, laid as bricks are.
+enum class WallMaterial { Brick, Stone, Logs, Planks, RoughStone, Fieldstone, Timbered, Rendered, ConcreteBlock };
 // A timber frame's pattern (slice 152): square panels (posts and a middle rail); close studding
 // (upright studs close together); braced (square panels, a brace in each end panel); crossed
 // (square panels, a St Andrew's cross in each lower one).
@@ -36,7 +38,10 @@ enum class RoofCovering { Plain, Thatch, Tiles, Slates, Metal };
 // right through to the far wall, maybe with a portcullis.
 // Dormer (slice 153): a gabled dormer with a window, standing out of the roof's slope above an
 // eaves wall; its `bottom` is how far back from the wall's face it stands.
-enum class OpeningKind { Door, Window, ArrowSlit, CrossSlit, Gateway, Dormer };
+// Slice 166: ShopFront: a wide shop window from the ground, a stall riser under it, pilasters either
+// side and a fascia (its sign board) over it. LoadingDoor: an upper floor's double doors with a hoist
+// beam over them.
+enum class OpeningKind { Door, Window, ArrowSlit, CrossSlit, Gateway, Dormer, ShopFront, LoadingDoor };
 // A door's porch (slice 153): none; a hood on brackets; a gabled porch on two posts.
 enum class PorchKind { None, Hood, Gabled };
 // A gateway's portcullis: none; fixed raised (its spiked bottom showing) or lowered; or its
@@ -135,6 +140,7 @@ struct BuildingSpec {
     // (the L's side wing, the T's stem, the U's arms, the courtyard's sides).
     double wingDepth = 3000.0, wingWidth = 3000.0;
     WallMaterial material = WallMaterial::Brick;
+    bool quoins = true;  // rendered walls' stone quoins at the corners (slice 166)
     // The wall's units: a brick's or block's length, height and depth; a log's diameter
     // is unitHeight; a plank's showing width is unitHeight.
     double unitLength = 194.0, unitHeight = 57.0, unitDepth = 92.0;
