@@ -27,6 +27,16 @@ Bounds boundsOf(const Mesh& m)
 {
     return m.bounds();
 }
+Mesh boxMesh(const Vec3& lo, const Vec3& hi)
+{
+    Mesh m;
+    for (int i = 0; i < 8; ++i)
+        for (int a = 0; a < 3; ++a)
+            m.positions.push_back(float(((i >> a) & 1) ? hi[std::size_t(a)] : lo[std::size_t(a)]));
+    const std::uint32_t f[] = {0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5};
+    m.indices.assign(std::begin(f), std::end(f));
+    return m;
+}
 BoundarySpec lShaped(BoundaryKind kind)
 {
     BoundarySpec s = boundary::defaults(kind);
@@ -38,7 +48,8 @@ BoundarySpec lShaped(BoundaryKind kind)
 TEST_CASE("Walls and fences: every kind along an L", "[boundary]")
 {
     for (BoundaryKind kind : {BoundaryKind::Wall, BoundaryKind::Picket, BoundaryKind::PostRail, BoundaryKind::Wattle,
-                              BoundaryKind::ChainLink, BoundaryKind::BarbedWire}) {
+                              BoundaryKind::ChainLink, BoundaryKind::BarbedWire, BoundaryKind::Palisade, BoundaryKind::Ranch,
+                              BoundaryKind::IronRailings, BoundaryKind::Hurdles}) {
         INFO(boundary::title(kind));
         const BoundarySpec s = lShaped(kind);
         const double k = 1.0 / s.scale;
@@ -146,10 +157,22 @@ TEST_CASE("Fences: every part right way out", "[boundary]")
 {
     // Each kind's quick (unjoined) parts: their volume adds up positive and about the joined one.
     for (BoundaryKind kind : {BoundaryKind::Picket, BoundaryKind::PostRail, BoundaryKind::Wattle, BoundaryKind::ChainLink,
-                              BoundaryKind::BarbedWire}) {
+                              BoundaryKind::BarbedWire, BoundaryKind::Palisade, BoundaryKind::Ranch, BoundaryKind::IronRailings,
+                              BoundaryKind::Hurdles}) {
         INFO(boundary::title(kind));
-        const BoundarySpec s = lShaped(kind);
+        BoundarySpec s = lShaped(kind);
         CHECK(volumeOf(boundary::make(s)) > 0);
+        // With a gate in it (slice 164): its parts right way out too (unjoined, they add up to more).
+        BoundaryGate g;
+        g.style = GateStyle::Gate;
+        g.along = 2500;
+        g.gate.width = 1200;
+        g.gate.height = s.height;
+        s.gates = {g};
+        const double joined = volumeOf(boundary::make(s));
+        CHECK(joined > 0);
+        if (kind != BoundaryKind::Wattle && kind != BoundaryKind::Hurdles)  // (their quick rods are coarser)
+            CHECK(volumeOf(boundary::make(s, true)) > 0.98 * joined);
     }
 }
 
@@ -284,4 +307,62 @@ TEST_CASE("Walls: a gateway's separate portcullis slides up out of its block", "
             REQUIRE(meshkernel::volume(meshkernel::intersected({w, at})) < 1e-3);
         }
     }
+}
+
+TEST_CASE("Walls, fences and hedges: gaps and gates in them", "[boundary]")
+{
+    // Something solid in a box (model mm) about the opening's middle, above the strip it stands on?
+    const auto solidIn = [](const Mesh& m, const Vec3& lo, const Vec3& hi) {
+        const MeshSolid probe = meshkernel::fromTriangles(boxMesh(lo, hi).positions, boxMesh(lo, hi).indices);
+        return meshkernel::volume(meshkernel::intersected({meshkernel::fromTriangles(m.positions, m.indices), probe}));
+    };
+    for (BoundaryKind kind : {BoundaryKind::Wall, BoundaryKind::Picket, BoundaryKind::PostRail, BoundaryKind::Wattle,
+                              BoundaryKind::ChainLink, BoundaryKind::BarbedWire, BoundaryKind::Palisade, BoundaryKind::Ranch,
+                              BoundaryKind::IronRailings, BoundaryKind::Hurdles, BoundaryKind::Hedge}) {
+        INFO(boundary::title(kind));
+        BoundarySpec s = lShaped(kind);
+        const double k = 1.0 / s.scale;
+        // Picked on the first run: a wall's a gateway, a fence's a gate, a hedge's a gap.
+        const auto picked = boundary::gateAt(s, {2500 * k, -100, 0.5 * s.height * k}, {0, 1, 0});
+        REQUIRE(picked);
+        CHECK(picked->style == (kind == BoundaryKind::Wall ? GateStyle::Gateway : kind == BoundaryKind::Hedge ? GateStyle::Gap : GateStyle::Gate));
+        BoundaryGate g;
+        g.along = 2500;
+        g.gate.width = 1200;
+        g.gate.height = s.height;
+        g.style = GateStyle::Gap;
+        s.gates = {g};
+        const Vec3 lo{2500 * k - 0.3 * 1200 * k, -3.0, 0.3 * s.height * k}, hi{2500 * k + 0.3 * 1200 * k, 3.0, 0.9 * s.height * k};
+        const double before = solidIn(boundary::make(lShaped(kind)), lo, hi);
+        CHECK(before > 0);
+        CHECK(solidIn(boundary::make(s), lo, hi) < 1e-3);  // a gap: nothing there
+        s.gates[0].style = GateStyle::Gate;
+        CHECK(solidIn(boundary::make(s), lo, hi) > 0);      // a gate hung in it
+        // Kept: a gate no higher than the fence; a fence's gateway's a gate.
+        BoundaryGate tall = s.gates[0];
+        tall.gate.height = 3 * s.height;
+        CHECK(boundary::keptIn(s, tall).gate.height <= s.height);
+        tall.style = GateStyle::Gateway;
+        CHECK(boundary::keptIn(s, tall).style == (kind == BoundaryKind::Wall ? GateStyle::Gateway : GateStyle::Gate));
+    }
+    // Saved and read back.
+    Document doc;
+    CommandStack stack(doc);
+    BoundarySpec s = lShaped(BoundaryKind::IronRailings);
+    BoundaryGate g;
+    g.along = 2500;
+    g.gate.width = 1200;
+    g.gate.height = 1000;
+    g.style = GateStyle::Gap;
+    s.gates = {g};
+    const ObjectId id = boundary::add(stack, doc, s, "Railings", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_fence_gap.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    REQUIRE(other.find(id)->boundary);
+    CHECK(other.find(id)->boundary->kind == BoundaryKind::IronRailings);
+    CHECK(other.find(id)->boundary->gates.at(0).style == GateStyle::Gap);
+    CHECK(other.find(id)->boundary == doc.find(id)->boundary);
 }

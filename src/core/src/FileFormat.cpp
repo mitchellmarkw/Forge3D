@@ -558,7 +558,8 @@ json bodyToJson(const Body& b)
     }
     if (b.boundary) {
         const BoundarySpec& t = *b.boundary;
-        static const char* kinds[] = {"wall", "picket", "postrail", "wattle", "chainlink", "barbed", "hedge"};
+        static const char* kinds[] = {"wall", "picket", "postrail", "wattle", "chainlink", "barbed", "hedge",
+                                      "palisade", "ranch", "railings", "hurdles"};  // (palisade on: slice 164)
         static const char* mats[] = {"brick", "stone", "logs", "planks", "rough", "fieldstone", "timbered"};
         json pts = json::array();
         for (const auto& p : t.points)
@@ -601,6 +602,8 @@ json bodyToJson(const Body& b)
                                       gj["at"] = g.along;  // ("along" is its gateway's own)
                                       if (g.leftSide)
                                           gj["leftSide"] = true;
+                                      if (g.style != GateStyle::Gateway)
+                                          gj["style"] = g.style == GateStyle::Gap ? "gap" : "gate";  // slice 164
                                       gs.push_back(gj);
                                   }
                                   return gs;
@@ -1346,6 +1349,10 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                      : kind == "chainlink" ? BoundaryKind::ChainLink
                      : kind == "barbed"    ? BoundaryKind::BarbedWire
                      : kind == "hedge"     ? BoundaryKind::Hedge
+                     : kind == "palisade"  ? BoundaryKind::Palisade
+                     : kind == "ranch"     ? BoundaryKind::Ranch
+                     : kind == "railings"  ? BoundaryKind::IronRailings
+                     : kind == "hurdles"   ? BoundaryKind::Hurdles
                                            : BoundaryKind::Wall;
             if (const auto pj = bj->find("points"); pj != bj->end() && pj->is_array())
                 for (const auto& p : *pj)
@@ -1405,6 +1412,8 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     g.segment = gj.value("segment", 0);
                     g.along = gj.value("at", 0.0);
                     g.leftSide = gj.value("leftSide", false);
+                    const std::string style = gj.value("style", std::string("gateway"));
+                    g.style = style == "gap" ? GateStyle::Gap : style == "gate" ? GateStyle::Gate : GateStyle::Gateway;
                     t.gates.push_back(g);
                 }
             t.seed = bj->value("seed", t.seed);

@@ -2217,6 +2217,22 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Gates, gaps and more fences (slice 164, Forge3D 0.171.0, Scenery 0.49.0, file format 95)
+
+- `BoundaryGate::style` (`GateStyle`: Gateway, Gap, Gate; Gateway by default, so older files are unchanged).
+  `gateBlockWidth` for a gap or gate is the opening and a pier (walls with piers) or post (`postWidth(kind)`)
+  each side; `keptIn` makes a fence's or hedge's gateway a gate and keeps a gate no higher than what it's in;
+  `gateAt` works on every kind (a fence: a 1 m gate; a hedge: a gap).
+- Walls: a gap or gate ends the stretches at the opening (at a pier's middle if it has piers), adds piers either
+  side, and hangs `gatePanel` in a gate's.
+- Fences: each run's infill (rails, boards, pickets, mesh, wire, weave, logs, bars) is collected and has a box
+  over each opening subtracted (the strip under it kept); posts in an opening are dropped and one added either
+  side; a gate's `gatePanel` (stiles, rails, a brace, and boards, pointed boards or spear-topped bars by kind)
+  is hung in it. Hedges: the opening subtracted from the level set; a gate's posts and panel added.
+- New kinds: Palisade (logs `postWidth` across, pointed by `pointed`, uneven by seed, rails behind; no separate
+  posts), Ranch (`rails` boards on the posts' front face), IronRailings (bars `pitch` apart, spear points,
+  stout capped posts), Hurdles (per post-gap panels with their own uprights, woven by the shared `weave`).
+
 ## Brick Figure's head sized across the face (slice 163, Forge3D 0.170.0)
 
 - `firstHit(mesh, ray)` (Picking.h): where a ray first meets one mesh (Möller–Trumbore over every triangle).

@@ -16,7 +16,14 @@ namespace forge {
 // rails between posts. PostRail: posts and rails. Wattle: woven rods round stakes. ChainLink:
 // a diamond mesh on round posts. BarbedWire: strands of barbed wire on posts.
 // Hedge (slice 120): a hedge along the line, clipped neat or grown wild.
-enum class BoundaryKind { Wall, Picket, PostRail, Wattle, ChainLink, BarbedWire, Hedge };
+// Slice 164: Palisade: pointed logs side by side on rails. Ranch: wide boards on the posts' face.
+// IronRailings: upright bars with spear tops between rails, on stout posts. Hurdles: woven panels
+// on stakes, each its own.
+enum class BoundaryKind { Wall, Picket, PostRail, Wattle, ChainLink, BarbedWire, Hedge, Palisade, Ranch, IronRailings, Hurdles };
+
+// What's in an opening (slice 164): a wall's gateway in a block of its own (slice 126), a gap
+// (the wall or fence just stops, with piers or posts either side), or a gate hung in the gap.
+enum class GateStyle { Gateway, Gap, Gate };
 
 // A gateway in a wall (slice 126): in a block of the wall's own, taller than the wall if it
 // needs to be, round its arch. Its front (the drawbridge's, the portcullis's way) is on the
@@ -25,7 +32,9 @@ struct BoundaryGate {
     int segment = 0;       // the run it's in: from point `segment` to the next
     double along = 0.0;    // its middle, from that run's start (real mm)
     bool leftSide = false;  // its front on the line's left
+    GateStyle style = GateStyle::Gateway;  // slice 164
     BuildingOpening gate;   // a gateway's: width, height, top, arch stones, portcullis, drawbridge, hinge, chains
+                            // (a gap's or a gate's: its width; a gate's height)
     bool operator==(const BoundaryGate&) const = default;
 };
 

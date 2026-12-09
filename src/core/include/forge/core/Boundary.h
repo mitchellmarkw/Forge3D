@@ -22,6 +22,9 @@ namespace boundary {
 
 BoundarySpec defaults(BoundaryKind k, const BoundarySpec& from = {});
 const char* title(BoundaryKind k);
+const char* title(GateStyle g);  // slice 164
+// A fence's posts' width (real mm; a hedge's gate's posts), slice 164.
+double postWidth(BoundaryKind k);
 // Throws std::invalid_argument, in plain words, if it can't be made.
 void check(const BoundarySpec& s);
 // How long its line is (real mm).
