@@ -1,5 +1,17 @@
 # Forge3D Scenery changelog
 
+## 0.51.0 Beta — Render, concrete blocks, shop fronts and loading doors (2026-12-08)
+
+- New wall materials: **Plaster or render** (smooth walls, a plinth along the foot, and **Stone quoins at the
+  corners**, long and short in turn, standing out of the render; their length and height set) and **Concrete
+  blocks** (440 x 215 mm blocks, laid as bricks are, mortared).
+- **Add Shop Front**: a wide shop window from the ground (3 m to start), a stall riser and stall board under it,
+  the glass divided by mullions and a transom, pilasters either side and a fascia over it, a raised sign
+  panel on it and a cornice on top.
+- **Add Loading Door**: double planked doors with ledges up on an upper floor (a storey up to start), and a
+  hoist beam out over them with a block hanging from its end, as on a warehouse or mill.
+- Saved in file format 97 (Forge3D 0.173 or later opens it).
+
 ## 0.50.0 Beta — Curved walls and fences (2026-12-08)
 
 - **Curved: smoothly through its points** (under the line's points): a wall, fence or hedge bends smoothly through

@@ -771,7 +771,8 @@ BuildingSpec kept(BuildingSpec s)
 BuildingSpec gatehouse(const BuildingSpec& from)
 {
     BuildingSpec s = from;
-    if (s.material == WallMaterial::Brick || s.material == WallMaterial::Logs || s.material == WallMaterial::Planks)
+    if (s.material == WallMaterial::Brick || s.material == WallMaterial::Logs || s.material == WallMaterial::Planks ||
+        s.material == WallMaterial::Rendered || s.material == WallMaterial::ConcreteBlock)
         s = defaults(WallMaterial::Stone, s);  // a stone gatehouse, unless it's stone of some kind already
     s.scale = from.scale;
     s.seed = from.seed;
@@ -970,6 +971,8 @@ const char* title(OpeningKind k)
     case OpeningKind::CrossSlit: return "Cross slit";
     case OpeningKind::Gateway: return "Gateway";
     case OpeningKind::Dormer: return "Dormer";
+    case OpeningKind::ShopFront: return "Shop front";
+    case OpeningKind::LoadingDoor: return "Loading door";
     }
     return "";
 }
@@ -1461,6 +1464,8 @@ const char* title(WallMaterial m)
     case WallMaterial::RoughStone: return "Rough-hewn stone";
     case WallMaterial::Fieldstone: return "Fieldstone (irregular)";
     case WallMaterial::Timbered: return "Timber framed";
+    case WallMaterial::Rendered: return "Plaster or render";
+    case WallMaterial::ConcreteBlock: return "Concrete blocks";
     }
     return "";
 }
@@ -1545,6 +1550,12 @@ BuildingSpec defaults(WallMaterial m, const BuildingSpec& from)
         if (s.storey > s.height)
             s.storey = std::max(1500.0, s.height);
         break;
+    case WallMaterial::Rendered:  // render on a 250 mm wall; its quoins 450 x 300 mm stones
+        s.unitLength = 450, s.unitHeight = 300, s.unitDepth = 30, s.joint = 10, s.wallThickness = 250, s.mortar = false;
+        break;
+    case WallMaterial::ConcreteBlock:  // 440 x 215 x 100 mm blocks, 10 mm joints, on a 215 mm wall
+        s.unitLength = 440, s.unitHeight = 215, s.unitDepth = 100, s.joint = 10, s.wallThickness = 215, s.mortar = true;
+        break;
     }
     return s;
 }
@@ -1565,8 +1576,8 @@ void check(const BuildingSpec& s)
         throw std::invalid_argument("The walls are too thick for the building's size (or thinner than 20 mm).");
     if (!(s.unitHeight >= 10))
         throw std::invalid_argument("The units (bricks, blocks, logs or planks) must be at least 10 mm high.");
-    if ((s.material == WallMaterial::Brick || s.material == WallMaterial::Stone ||
-         s.material == WallMaterial::RoughStone || s.material == WallMaterial::Fieldstone) &&
+    if ((s.material == WallMaterial::Brick || s.material == WallMaterial::Stone || s.material == WallMaterial::ConcreteBlock ||
+         s.material == WallMaterial::RoughStone || s.material == WallMaterial::Fieldstone || s.material == WallMaterial::Rendered) &&
         !(s.unitLength >= 20))
         throw std::invalid_argument("The bricks or blocks must be at least 20 mm long.");
     if (!(s.joint >= 0 && s.joint <= 100))
@@ -1803,7 +1814,9 @@ BuildingOpening keptIn(const BuildingSpec& s, BuildingOpening o)
     }
     if (fromFloor(o.kind)) {
         o.bottom = 0;
-        o.height = std::clamp(o.height, 100.0, std::max(100.0, top - (o.kind == OpeningKind::Gateway ? 400.0 : 150.0)));
+        o.height = std::clamp(o.height, 100.0, std::max(100.0, top - (o.kind == OpeningKind::Gateway    ? 400.0
+                                                                       : o.kind == OpeningKind::ShopFront ? 600.0  // (its fascia)
+                                                                                                          : 150.0)));
     } else {
         o.height = std::clamp(o.height, 100.0, std::max(100.0, top - 300.0));
         o.bottom = std::clamp(o.bottom, 150.0, std::max(150.0, top - o.height - 150.0));
@@ -1825,6 +1838,12 @@ BuildingOpening openingAt(const BuildingSpec& s, OpeningKind kind, const Spot& s
         o.voussoirs = true;
     } else if (kind == OpeningKind::Dormer) {
         o.width = 900, o.height = 900, o.bottom = 300;  // (its window; 300 back from the wall's face)
+    } else if (kind == OpeningKind::ShopFront) {
+        o.width = 3000, o.height = 2400, o.bottom = 0;
+    } else if (kind == OpeningKind::LoadingDoor) {
+        // An upper floor's: a storey up if there's room, else where it was clicked.
+        o.width = 1200, o.height = 2000;
+        o.bottom = s.height - 2700 >= 2000 ? std::min(s.storey > 0 ? s.storey : 3000.0, s.height - 2700) : spot.up - o.height / 2;
     } else if (kind == OpeningKind::ArrowSlit || kind == OpeningKind::CrossSlit) {
         o.width = 120, o.height = 1500;
         o.bottom = spot.up - o.height / 2;
@@ -2373,6 +2392,7 @@ Made make(const BuildingSpec& s, bool quick)
         switch (m.material) {
         case WallMaterial::Brick:
         case WallMaterial::Stone:
+        case WallMaterial::ConcreteBlock:
             if (m.mortar) {
                 l.jw = std::max(m.joint * k, sm);
                 if (notes && m.joint * k < sm)
@@ -2421,6 +2441,8 @@ Made make(const BuildingSpec& s, bool quick)
         }
         case WallMaterial::Logs:
         case WallMaterial::Planks:
+        case WallMaterial::Timbered:
+        case WallMaterial::Rendered:
             break;
         }
         return l;
@@ -2429,7 +2451,8 @@ Made make(const BuildingSpec& s, bool quick)
     bool pattern = !quick;
     switch (s.material) {
     case WallMaterial::Brick:
-    case WallMaterial::Stone: {
+    case WallMaterial::Stone:
+    case WallMaterial::ConcreteBlock: {
         const Laying l = layingOf(s, &made.notes);
         pattern = l.pattern;
         if (!pattern) {
@@ -2658,6 +2681,40 @@ Made make(const BuildingSpec& s, bool quick)
             parts.push_back(meshkernel::merged(timbers));
         break;
     }
+    case WallMaterial::Rendered: {
+        // Plaster or render (slice 166): smooth walls; a plinth along the foot; stone quoins at the
+        // outside corners, long and short in turn (each corner's two faces' in step, so they
+        // interlock round it).
+        for (auto& p : shells(0))
+            parts.push_back(std::move(p));
+        if (!pattern)
+            break;
+        const double tp = std::max({30.0 * k, 0.75 * sm, 0.3});
+        faceOut = tp;
+        const double plinth = std::min(450.0 * k, 0.15 * H), gap = std::max(s.joint * k, 0.6 * sm);
+        const double qh = std::max(uh, 3 * sm), ql = std::max(ul, 2 * qh), qs = 0.5 * ql;
+        std::vector<MeshSolid> dressing;
+        for (const Wall& wl : wallList) {
+            const Face& f = wl.f;
+            const double e0 = wl.convexStart ? tp : 0.0, e1 = wl.convexEnd ? tp : 0.0;
+            if (plinth >= 2 * sm)
+                dressing.push_back(wallBox(f, -e0, f.length + e1, 0, plinth, -0.05, tp));
+            if (!s.quoins || qh < 2.5 * sm || ql > 0.45 * f.length)
+                continue;
+            int n = 0;
+            for (double z = plinth; z + qh <= H - 0.5 * qh; z += qh, ++n) {
+                const double z0 = z + gap / 2, z1 = z + qh - gap / 2;
+                // At its start the long stone on even courses; at its end on odd ones.
+                if (wl.convexStart)
+                    dressing.push_back(wallBox(f, -tp, (n % 2 == 0 ? ql : qs), z0, z1, -0.05, tp));
+                if (wl.convexEnd)
+                    dressing.push_back(wallBox(f, f.length - (n % 2 == 1 ? ql : qs), f.length + tp, z0, z1, -0.05, tp));
+            }
+        }
+        if (!dressing.empty())
+            parts.push_back(meshkernel::merged(dressing));
+        break;
+    }
     case WallMaterial::Planks: {
         for (auto& p : shells(0))
             parts.push_back(std::move(p));
@@ -2750,7 +2807,8 @@ Made make(const BuildingSpec& s, bool quick)
         const Laying l = layingOf(m, nullptr);
         const double mul = m.unitLength * k, muh = m.unitHeight * k;
         const std::uint32_t seed = s.seed * 131u + std::uint32_t(ti) * 7907u;
-        const bool laidUp = l.pattern && (m.material == WallMaterial::Brick || m.material == WallMaterial::Stone);
+        const bool laidUp = l.pattern && (m.material == WallMaterial::Brick || m.material == WallMaterial::Stone ||
+                                           m.material == WallMaterial::ConcreteBlock);
         const bool skinned = l.pattern && (m.material == WallMaterial::RoughStone || m.material == WallMaterial::Fieldstone);
         parts.push_back(laidUp ? meshkernel::faceted(towerCore(g, l.recess), std::max(25.0, 12 * mul)) : towerCore(g, skinned ? l.recess : 0.0));
         if (laidUp) {
@@ -3078,6 +3136,40 @@ Made make(const BuildingSpec& s, bool quick)
                 holes.push_back(faceShape(f, archOutline(o.arch, c - W / 2, c + W / 2, eb, b + h - er + 0.05 * h, er), -in - 1.0, cut));
             }
             stoneLine = archTop(o.arch, a0, a1, spring, rise);
+        } else if (o.kind == OpeningKind::ShopFront) {
+            // A shop front (slice 166): the opening from the ground; pilasters either side and a
+            // fascia over it (its sign board, a raised panel on it, a cornice on top), standing
+            // proud of the wall; inside the opening, a stall riser under a stall board, then the
+            // glass divided by mullions and a transom, set back.
+            holes.push_back(faceShape(f, shape, -in - 1.0, fp2 + 1.0));
+            const double pw = std::max(150.0 * k, 2 * sm), out = fp2 + std::max(40.0 * k, sm);
+            const double fasciaTop = std::min(top - sm, b + h + std::clamp(0.18 * h, 3 * sm, 600.0 * k));
+            const double ch = std::max(40.0 * k, sm);
+            for (const double x : {a0 - pw, a1})
+                frames.push_back(wallBox(f, x, x + pw, 0, fasciaTop, -0.01, out));
+            frames.push_back(wallBox(f, a0 - pw, a1 + pw, b + h, fasciaTop, -0.01, out));
+            if (fasciaTop + ch <= top + 1e-6)
+                frames.push_back(wallBox(f, a0 - pw - ch, a1 + pw + ch, fasciaTop, fasciaTop + ch, -0.01, out + ch));
+            const double fasciaH = fasciaTop - (b + h);
+            if (fasciaH > 5 * sm)
+                frames.push_back(wallBox(f, a0 + 0.3 * pw, a1 - 0.3 * pw, b + h + 0.22 * fasciaH, fasciaTop - 0.22 * fasciaH,
+                                         out - 0.01, out + std::max(12.0 * k, 0.5 * sm)));
+            const double back = std::min(0.3 * in, 60.0 * k), riser = std::clamp(0.22 * h, 3 * sm, 700.0 * k);
+            const double bar = std::max(40.0 * k, sm), sb = std::max(40.0 * k, sm);
+            fittings.push_back(wallBox(f, a0, a1, b, b + riser, -0.5 * in, -back));
+            sills.push_back(wallBox(f, a0, a1, b + riser, b + riser + sb, -0.5 * in, std::max(0.0, fp2 - 0.01)));
+            const double g0 = -back - bar, g1 = -back;
+            const double glass0 = b + riser + sb, glass1 = b + h;
+            for (const double x : {a0, a1 - bar})  // the frame round the glass
+                fittings.push_back(wallBox(f, x, x + bar, glass0, glass1, g0, g1));
+            fittings.push_back(wallBox(f, a0, a1, glass1 - bar, glass1, g0, g1));
+            const int panes = std::max(2, int(std::lround(w / std::max(900.0 * k, 6 * bar))));
+            for (int i = 1; i < panes; ++i) {
+                const double x = a0 + w * i / panes;
+                fittings.push_back(wallBox(f, x - bar / 2, x + bar / 2, glass0, glass1, g0, g1));
+            }
+            const double tz = glass0 + 0.75 * (glass1 - glass0);  // the transom: small lights over the big panes
+            fittings.push_back(wallBox(f, a0, a1, tz - bar / 2, tz + bar / 2, g0, g1));
         } else {
             holes.push_back(faceShape(f, shape, -in - 1.0, fp2 + 1.0));
             // The frame: the opening's shape grown by the frame's width, less the opening.
@@ -3111,6 +3203,28 @@ Made make(const BuildingSpec& s, bool quick)
                     fittings.push_back(wallBox(f, c - bar / 2, c + bar / 2, b, b + h, g0, g1));
                     const double z = std::min(b + h / 2, spring);
                     fittings.push_back(wallBox(f, a0, a1, z - bar / 2, z + bar / 2, g0, g1));
+                }
+            } else if (o.kind == OpeningKind::LoadingDoor) {
+                // A loading door (slice 166): two planked leaves, ledges across each, and a hoist beam
+                // out over it, a block hanging from its end.
+                const double inset = std::min(50.0 * k, 0.3 * in), leaf = std::min(std::max(40.0 * k, 2 * sm), in - inset);
+                const double split = std::max(sm, 10.0 * k) / 2;
+                fittings.push_back(wallBox(f, a0, c - split, b, b + h, -inset - leaf, -inset));
+                fittings.push_back(wallBox(f, c + split, a1, b, b + h, -inset - leaf, -inset));
+                const double lh = std::max(100.0 * k, 1.5 * sm), lp = std::max(25.0 * k, 0.5 * sm), lm = std::max(60.0 * k, sm);
+                for (const double z : {b + 0.15 * h, b + 0.5 * h, b + 0.85 * h})
+                    for (const auto& [u0, u1] : {std::pair{a0 + lm, c - split - lm}, std::pair{c + split + lm, a1 - lm}})
+                        if (u1 - u0 > lh)
+                            fittings.push_back(wallBox(f, u0, u1, z - lh / 2, z + lh / 2, -inset - 0.01, -inset + lp));
+                const double bw = std::max(150.0 * k, 2 * sm), bh = std::max(200.0 * k, 2 * sm), reach = std::max(1000.0 * k, 4 * bw);
+                const double z0 = b + h + fw + std::max(150.0 * k, sm);
+                if (z0 + bh <= top - sm) {
+                    fittings.push_back(wallBox(f, c - bw / 2, c + bw / 2, z0, z0 + bh, -0.5 * in, fp2 + reach));
+                    const double blk = std::max(120.0 * k, 1.5 * sm);
+                    fittings.push_back(wallBox(f, c - blk / 2, c + blk / 2, z0 - 2.2 * blk, z0 + 0.01,
+                                               fp2 + reach - 1.6 * bw, fp2 + reach - 1.6 * bw + blk));
+                } else {
+                    made.notes.push_back("A loading door's hoist beam needs room over it, under the eaves: none there.");
                 }
             } else {
                 const double inset = std::min(50.0 * k, 0.3 * in), leaf = std::min(std::max(40.0 * k, 2 * sm), in - inset);
@@ -4093,7 +4207,8 @@ std::vector<Body> bodies(const BuildingSpec& spec, const Made& made, const std::
     s.offset = {walls.placement.x, walls.placement.y, walls.placement.z};
     walls.building = s;
     // The material's own colour (bricks red, stone grey, logs and planks wood, timber framing's plaster).
-    static const std::uint32_t colours[] = {0xB5563A, 0x9C978F, 0x8B5A2B, 0xC9B48C, 0x8F8579, 0x86735F, 0xE6DCC6};  // (timbered: plaster)
+    static const std::uint32_t colours[] = {0xB5563A, 0x9C978F, 0x8B5A2B, 0xC9B48C, 0x8F8579, 0x86735F, 0xE6DCC6,  // (timbered: plaster)
+                                            0xE8DFC8, 0xA3A39C};  // (rendered, concrete: slice 166)
     walls.colour = colours[int(s.material)];
     walls.placement.x += x;
     walls.placement.y += y;

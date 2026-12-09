@@ -292,6 +292,8 @@ BuildingOpening openingFromJson(const json& oj)
                              : kind == "crossSlit" ? OpeningKind::CrossSlit
                              : kind == "gateway"   ? OpeningKind::Gateway
                              : kind == "dormer"    ? OpeningKind::Dormer
+                             : kind == "shopFront" ? OpeningKind::ShopFront    // slice 166
+                             : kind == "loadingDoor" ? OpeningKind::LoadingDoor
                                                    : OpeningKind::Window;
                     const std::string porch = oj.value("porch", std::string("none"));  // slice 153
                     o.porch = porch == "hood" ? PorchKind::Hood : porch == "gabled" ? PorchKind::Gabled : PorchKind::None;
@@ -328,9 +330,9 @@ BuildingOpening openingFromJson(const json& oj)
 
 json openingToJson(const BuildingOpening& o)
 {
-            static const char* kinds[] = {"door", "window", "arrowSlit", "crossSlit", "gateway", "dormer"};
+            static const char* kinds[] = {"door", "window", "arrowSlit", "crossSlit", "gateway", "dormer", "shopFront", "loadingDoor"};
             static const char* arches[] = {"flat", "round", "pointed", "segmental"};
-            json oj{{"kind", kinds[std::clamp(int(o.kind), 0, 5)]},
+            json oj{{"kind", kinds[std::clamp(int(o.kind), 0, 7)]},
                     {"along", o.along},
                     {"bottom", o.bottom},
                     {"width", o.width},
@@ -385,7 +387,7 @@ json bodyToJson(const Body& b)
         j["jointFor"] = b.jointFor;
     if (b.building) {
         const BuildingSpec& s = *b.building;
-        static const char* materials[] = {"brick", "stone", "logs", "planks", "rough", "fieldstone", "timbered"};
+        static const char* materials[] = {"brick", "stone", "logs", "planks", "rough", "fieldstone", "timbered", "rendered", "concrete"};
         static const char* roofs[] = {"none", "flat", "gable", "hip", "leanTo", "sawtooth", "dome"};  // (lean-to on: slice 155)
         json openings = json::array();
         for (const auto& o : s.openings)
@@ -454,6 +456,8 @@ json bodyToJson(const Body& b)
         }
         if (building::ruined(s))  // slice 156
             j["building"]["ruin"] = json{{"broken", s.ruin}, {"missing", s.missing}, {"shellHoles", s.shellHoles}, {"rubble", s.rubble}};
+        if (s.material == WallMaterial::Rendered && !s.quoins)
+            j["building"]["quoins"] = false;  // slice 166
         if (s.material == WallMaterial::Timbered) {  // slice 152
             static const char* patterns[] = {"square", "close", "braced", "crossed"};
             static const char* sides[] = {"front", "frontBack", "allRound"};
@@ -560,7 +564,7 @@ json bodyToJson(const Body& b)
         const BoundarySpec& t = *b.boundary;
         static const char* kinds[] = {"wall", "picket", "postrail", "wattle", "chainlink", "barbed", "hedge",
                                       "palisade", "ranch", "railings", "hurdles"};  // (palisade on: slice 164)
-        static const char* mats[] = {"brick", "stone", "logs", "planks", "rough", "fieldstone", "timbered"};
+        static const char* mats[] = {"brick", "stone", "logs", "planks", "rough", "fieldstone", "timbered", "rendered", "concrete"};
         json pts = json::array();
         for (const auto& p : t.points)
             pts.push_back({p[0], p[1]});
@@ -1063,7 +1067,10 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                          : m == "logs"       ? WallMaterial::Logs
                          : m == "planks" ? WallMaterial::Planks
                          : m == "timbered" ? WallMaterial::Timbered
+                         : m == "rendered" ? WallMaterial::Rendered
+                         : m == "concrete" ? WallMaterial::ConcreteBlock
                                          : WallMaterial::Brick;
+            s.quoins = bj->value("quoins", true);
             if (const auto u = bj->find("unit"); u != bj->end() && u->is_array() && u->size() == 3) {
                 s.unitLength = (*u)[0].get<double>();
                 s.unitHeight = (*u)[1].get<double>();
@@ -1126,6 +1133,8 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                                      : m == "fieldstone" ? WallMaterial::Fieldstone
                                      : m == "logs"       ? WallMaterial::Logs
                                      : m == "planks"     ? WallMaterial::Planks
+                                     : m == "rendered"   ? WallMaterial::Rendered
+                                     : m == "concrete"   ? WallMaterial::ConcreteBlock
                                                          : WallMaterial::Brick;
                     }
                     t.hollow = tj.value("hollow", false);

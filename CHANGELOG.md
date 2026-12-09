@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.173.0 Beta — Slice 166: opens Scenery's rendered and concrete-block buildings, shop fronts, loading doors (2026-12-08)
+
+- Forge3D opens Scenery 0.51's buildings in plaster or render and in concrete blocks, and their shop fronts and
+  loading doors.
+- File format 97 (a building's material "rendered" and its "quoins", or "concrete"; an opening's kind
+  "shopFront" or "loadingDoor").
+
 ## 0.172.0 Beta — Slice 165: opens Scenery's curved walls and fences (2026-12-08)
 
 - Forge3D opens Scenery 0.50's curved walls, fences and hedges.

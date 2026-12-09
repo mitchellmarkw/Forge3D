@@ -108,7 +108,8 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     walls->addWidget(m_drawFields);
     m_material = new QComboBox;
     for (WallMaterial m : {WallMaterial::Brick, WallMaterial::Stone, WallMaterial::Logs, WallMaterial::Planks,
-                           WallMaterial::RoughStone, WallMaterial::Fieldstone, WallMaterial::Timbered})
+                           WallMaterial::RoughStone, WallMaterial::Fieldstone, WallMaterial::Timbered, WallMaterial::Rendered,
+                           WallMaterial::ConcreteBlock})
         m_material->addItem(tr(building::title(m)));
     m_material->setToolTip(tr("What the walls are built of. Choosing one sets its usual sizes (a standard brick is "
                               "194 x 92 x 57 mm)"));
@@ -183,6 +184,9 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     m_joint = spin(1, 100, 0, 1, real, tr("The mortar joint's width (widened if it's too fine to print)"));
     m_jointLabel = new QLabel(tr("Joint:"));
     unitForm->addRow(m_jointLabel, m_joint);
+    m_quoins = new QCheckBox(tr("Stone quoins at the corners"));  // slice 166
+    m_quoins->setToolTip(tr("Dressed stones up the outside corners, long and short in turn, standing out of the render"));
+    unitForm->addRow(m_quoins);
     layout->addWidget(m_unitsBox);
 
     // A timber frame (slice 152).
@@ -411,6 +415,18 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     m_addSlit->setToolTip(tr("An arrow slit: then click on a wall or a tower where it goes"));
     buttons->addWidget(m_addSlit);
     open->addLayout(buttons);
+    auto* trade = new QHBoxLayout;  // slice 166
+    m_addShop = new QPushButton(tr("Add Shop Front"));
+    m_addShop->setCheckable(true);
+    m_addShop->setToolTip(tr("A wide shop window from the ground, a stall riser under it, pilasters either side and a "
+                             "fascia (sign board) over it: then click on a wall where it goes"));
+    m_addLoading = new QPushButton(tr("Add Loading Door"));
+    m_addLoading->setCheckable(true);
+    m_addLoading->setToolTip(tr("Double doors up on an upper floor with a hoist beam over them, as on a warehouse or mill: "
+                                "then click on a wall where it goes"));
+    trade->addWidget(m_addShop);
+    trade->addWidget(m_addLoading);
+    open->addLayout(trade);
     auto* gates = new QHBoxLayout;
     m_addGateway = new QPushButton(tr("Add Gateway"));
     m_addGateway->setCheckable(true);
@@ -437,7 +453,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
     openForm->setContentsMargins(0, 0, 0, 0);
     m_openKind = new QComboBox;
     for (OpeningKind k : {OpeningKind::Door, OpeningKind::Window, OpeningKind::ArrowSlit, OpeningKind::CrossSlit, OpeningKind::Gateway,
-                          OpeningKind::Dormer})
+                          OpeningKind::Dormer, OpeningKind::ShopFront, OpeningKind::LoadingDoor})
         m_openKind->addItem(tr(building::title(k)));
     m_openKind->setToolTip(tr("What it is: a door (from the floor), a window (frame, sill and bars), a slit "
                               "(narrow outside, splayed wide inside; a cross slit has a bar across) or a gateway "
@@ -551,7 +567,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
             if (!m_loading)
                 showMaterial();
         });
-    for (QCheckBox* c : {m_mortar, m_roofSeparate, m_playset, m_floor})
+    for (QCheckBox* c : {m_mortar, m_quoins, m_roofSeparate, m_playset, m_floor})
         connect(c, &QCheckBox::toggled, this, [this] {
             if (m_loading)
                 return;
@@ -694,6 +710,14 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent)
         setPlacing(on ? int(OpeningKind::Dormer) : -1);
         emit placeRequested(on ? int(OpeningKind::Dormer) : -1);
     });
+    connect(m_addShop, &QPushButton::clicked, this, [this](bool on) {
+        setPlacing(on ? int(OpeningKind::ShopFront) : -1);
+        emit placeRequested(on ? int(OpeningKind::ShopFront) : -1);
+    });
+    connect(m_addLoading, &QPushButton::clicked, this, [this](bool on) {
+        setPlacing(on ? int(OpeningKind::LoadingDoor) : -1);
+        emit placeRequested(on ? int(OpeningKind::LoadingDoor) : -1);
+    });
     const auto openingChanged = [this] {
         if (m_loading || m_selected < 0 || m_selected >= int(m_spec.openings.size()))
             return;
@@ -826,7 +850,10 @@ void BuildingPanel::selectOpening(int index)
 
 void BuildingPanel::setPlacing(int kind)
 {
-    const QSignalBlocker a(m_addDoor), b(m_addWindow), c(m_addTower), d(m_addSlit), e(m_addGateway), f(m_addDormer);
+    const QSignalBlocker a(m_addDoor), b(m_addWindow), c(m_addTower), d(m_addSlit), e(m_addGateway), f(m_addDormer),
+        g(m_addShop), h(m_addLoading);
+    m_addShop->setChecked(kind == int(OpeningKind::ShopFront));
+    m_addLoading->setChecked(kind == int(OpeningKind::LoadingDoor));
     m_addDormer->setChecked(kind == int(OpeningKind::Dormer));
     m_addGateway->setChecked(kind == int(OpeningKind::Gateway));
     m_addDoor->setChecked(kind == int(OpeningKind::Door));
@@ -928,6 +955,7 @@ void BuildingPanel::load()
     m_unitLength->setValue(std::max(20.0, m_spec.unitLength));
     m_unitHeight->setValue(m_spec.unitHeight);
     m_mortar->setChecked(m_spec.mortar);
+    m_quoins->setChecked(m_spec.quoins);
     m_joint->setValue(std::max(1.0, m_spec.joint));
     m_roof->setCurrentIndex(int(m_spec.roof));
     m_pitch->setValue(m_spec.pitch);
@@ -986,8 +1014,9 @@ void BuildingPanel::readFields()
     m_spec.wallThickness = m_thickness->value();
     const WallMaterial mat = m_spec.material;
     if (mat == WallMaterial::Brick || mat == WallMaterial::Stone || mat == WallMaterial::RoughStone ||
-        mat == WallMaterial::Fieldstone)
+        mat == WallMaterial::Fieldstone || mat == WallMaterial::Rendered || mat == WallMaterial::ConcreteBlock)
         m_spec.unitLength = m_unitLength->value();
+    m_spec.quoins = m_quoins->isChecked();
     m_spec.unitHeight = mat == WallMaterial::Fieldstone ? m_spec.unitLength : m_unitHeight->value();
     m_spec.mortar = m_mortar->isChecked();
     m_spec.joint = m_joint->value();
@@ -1034,7 +1063,7 @@ void BuildingPanel::showMaterial()
     m_timberBox->setVisible(timbered);
     m_missing->setEnabled(m_ruinBox->isChecked() &&
                           (m_spec.material == WallMaterial::Brick || m_spec.material == WallMaterial::Stone ||
-                           m_spec.material == WallMaterial::RoughStone || m_spec.material == WallMaterial::Fieldstone));  // (laid ones)
+                           m_spec.material == WallMaterial::RoughStone || m_spec.material == WallMaterial::Fieldstone || m_spec.material == WallMaterial::ConcreteBlock));  // (laid ones)
     m_jettySidesRow->setVisible(m_spec.jetty > 0);
     if (timbered) {
         const int n = building::storeys(m_spec);
@@ -1049,19 +1078,23 @@ void BuildingPanel::showMaterial()
     m_floor->setEnabled(!m_spec.solid);
     const WallMaterial m = m_spec.material;
     const bool field = m == WallMaterial::Fieldstone;
-    const bool laid = m == WallMaterial::Brick || m == WallMaterial::Stone || m == WallMaterial::RoughStone || field;
-    m_unitsBox->setTitle(m == WallMaterial::Timbered ? tr("Timbers")
+    const bool concrete = m == WallMaterial::ConcreteBlock, rendered = m == WallMaterial::Rendered;
+    const bool laid = m == WallMaterial::Brick || m == WallMaterial::Stone || m == WallMaterial::RoughStone || field || concrete;
+    m_quoins->setVisible(rendered);
+    m_unitsBox->setTitle(rendered ? tr("Render: its quoins") : concrete ? tr("Concrete blocks") : m == WallMaterial::Timbered ? tr("Timbers")
                          : m == WallMaterial::Brick        ? tr("Bricks")
                          : m == WallMaterial::Stone      ? tr("Stone blocks")
                          : m == WallMaterial::RoughStone ? tr("Rough-hewn stones")
                          : field                         ? tr("Fieldstones")
                          : m == WallMaterial::Logs  ? tr("Logs")
                                                     : tr("Planks"));
-    m_unitLengthLabel->setText(m == WallMaterial::Stone        ? tr("Block length (average):")
+    m_unitLengthLabel->setText(rendered                       ? tr("Quoin length (the long one):")
+                               : concrete                     ? tr("Block length:")
+                               : m == WallMaterial::Stone        ? tr("Block length (average):")
                                : m == WallMaterial::RoughStone ? tr("Stone length (average):")
                                : field                         ? tr("Stone size (average):")
                                                                : tr("Brick length:"));
-    m_unitHeightLabel->setText(m == WallMaterial::Brick   ? tr("Brick height:")
+    m_unitHeightLabel->setText(rendered ? tr("Quoin height:") : concrete ? tr("Block height:") : m == WallMaterial::Brick   ? tr("Brick height:")
                                : m == WallMaterial::Stone || m == WallMaterial::RoughStone ? tr("Course height (average):")
                                : m == WallMaterial::Logs  ? tr("Log diameter:")
                                : m == WallMaterial::Timbered ? tr("Timber width:")
@@ -1071,8 +1104,8 @@ void BuildingPanel::showMaterial()
                                                            : tr("How tall each course is"));
     m_unitHeightLabel->setVisible(!field);
     m_unitHeight->setVisible(!field);
-    m_unitLengthLabel->setVisible(laid);
-    m_unitLength->setVisible(laid);
+    m_unitLengthLabel->setVisible(laid || rendered);
+    m_unitLength->setVisible(laid || rendered);
     m_mortar->setVisible(laid);
     m_jointLabel->setVisible(laid && m_spec.mortar);
     m_joint->setVisible(laid && m_spec.mortar);
