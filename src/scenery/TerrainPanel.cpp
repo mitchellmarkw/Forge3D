@@ -325,6 +325,13 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     m_addConsole->setToolTip(tr("Then click where it goes: a control desk, its top sloping up to the back"));
     m_addPylon->setToolTip(tr("Then click where it goes: a banded column"));
     m_addPipe->setToolTip(tr("Then click where the pipe starts, and where it ends: on supports, a flange at each end"));
+    // Castle (slice 168).
+    m_addMoat = new QPushButton(tr("Add Moat"));
+    m_addWell = new QPushButton(tr("Add Well"));
+    m_addMoat->setToolTip(tr("Then click where the moat starts, and where it ends: flat-bedded, water in it, its sides "
+                             "lined with stone under a coping (chain them round a castle; the base must be thick enough, or hills high "
+                             "enough, to take its depth)"));
+    m_addWell->setToolTip(tr("Then click where it goes: a stone well, a roof on two posts, a winch, a bucket"));
     for (QPushButton* b : {m_addCrater, m_addCrag, m_addPath}) {
         b->setCheckable(true);
         buttons->addWidget(b);
@@ -336,6 +343,13 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
         buttons2->addWidget(b);
     }
     feat->addLayout(buttons2);
+    feat->addWidget(new QLabel(tr("Castle:")));
+    auto* castle = new QHBoxLayout;
+    for (QPushButton* b : {m_addMoat, m_addWell}) {
+        b->setCheckable(true);
+        castle->addWidget(b);
+    }
+    feat->addLayout(castle);
     feat->addWidget(new QLabel(tr("Tech parts:")));
     auto* tech1 = new QHBoxLayout;
     auto* tech2 = new QHBoxLayout;
@@ -465,6 +479,8 @@ TerrainPanel::TerrainPanel(QWidget* parent) : QWidget(parent)
     placer(m_addConsole, TerrainFeatureKind::Console);
     placer(m_addPylon, TerrainFeatureKind::Pylon);
     placer(m_addPipe, TerrainFeatureKind::Pipe);
+    placer(m_addMoat, TerrainFeatureKind::Moat);
+    placer(m_addWell, TerrainFeatureKind::Well);
     connect(m_featureAngle, &QDoubleSpinBox::valueChanged, this, [this](double v) {
         if (m_loading || m_selected < 0 || m_selected >= int(m_spec.features.size()))
             return;
@@ -598,7 +614,9 @@ void TerrainPanel::selectFeature(int index)
 void TerrainPanel::setPlacing(int kind)
 {
     const QSignalBlocker a(m_addCrater), b(m_addCrag), c(m_addPath), d(m_addRiver), e(m_addTrench), f(m_addShellHole),
-        g(m_addCrate), h(m_addVent), i(m_addHatch), j(m_addConsole), l(m_addPylon), m(m_addPipe);
+        g(m_addCrate), h(m_addVent), i(m_addHatch), j(m_addConsole), l(m_addPylon), m(m_addPipe), n(m_addMoat), o(m_addWell);
+    m_addMoat->setChecked(kind == int(TerrainFeatureKind::Moat));
+    m_addWell->setChecked(kind == int(TerrainFeatureKind::Well));
     m_addCrate->setChecked(kind == int(TerrainFeatureKind::Crate));
     m_addVent->setChecked(kind == int(TerrainFeatureKind::Vent));
     m_addHatch->setChecked(kind == int(TerrainFeatureKind::Hatch));
@@ -823,6 +841,16 @@ void TerrainPanel::showFeature()
         m_featureSizeLabel->setText(tr("Across:"));
         m_featureDepthLabel->setText(tr("Height:"));
         m_featureDepth->setToolTip(tr("How far it stands up from the deck"));
+        break;
+    case TerrainFeatureKind::Moat:
+        m_featureSizeLabel->setText(tr("Width:"));
+        m_featureDepthLabel->setText(tr("Depth:"));
+        m_featureDepth->setToolTip(tr("How deep its bed is below the bank (the water a little below the coping)"));
+        break;
+    case TerrainFeatureKind::Well:
+        m_featureSizeLabel->setText(tr("Across:"));
+        m_featureDepthLabel->setText(tr("Wall height:"));
+        m_featureDepth->setToolTip(tr("How high its stone ring stands (the roof above it)"));
         break;
     case TerrainFeatureKind::Pipe:
         m_featureSizeLabel->setText(tr("Across:"));

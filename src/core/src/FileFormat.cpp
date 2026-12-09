@@ -484,7 +484,7 @@ json bodyToJson(const Body& b)
     if (b.terrain) {
         const TerrainSpec& t = *b.terrain;
         static const char* kinds[] = {"crater", "crag", "path", "river", "trench", "shellHole",
-                                      "crate", "vent", "hatch", "console", "pylon", "pipe"};
+                                      "crate", "vent", "hatch", "console", "pylon", "pipe", "moat", "well"};
         json features = json::array();
         for (const TerrainFeature& f : t.features)
             features.push_back(json{{"kind", kinds[int(f.kind)]}, {"at", {f.x, f.y}},     {"to", {f.x2, f.y2}},
@@ -1250,9 +1250,9 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                     const std::string k = fj.value("kind", std::string("crater"));
                     {
                         static const char* names[] = {"crater", "crag", "path", "river", "trench", "shellHole",
-                                                      "crate", "vent", "hatch", "console", "pylon", "pipe"};
+                                                      "crate", "vent", "hatch", "console", "pylon", "pipe", "moat", "well"};
                         f.kind = TerrainFeatureKind::Crater;
-                        for (int n = 0; n < 12; ++n)
+                        for (int n = 0; n < 14; ++n)
                             if (k == names[n])
                                 f.kind = TerrainFeatureKind(n);
                     }

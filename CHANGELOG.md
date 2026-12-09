@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.0 Beta — Slice 168: opens Scenery's moats and wells (2026-12-09)
+
+- Forge3D opens Scenery 0.53's terrain with moats and wells.
+- File format 99 (a terrain feature's kind "moat" or "well").
+
 ## 0.174.0 Beta — Slice 167: opens Scenery's six- and eight-sided towers and chapels (2026-12-09)
 
 - Forge3D opens Scenery 0.52's six- and eight-sided towers (on buildings and walls) and bell cotes.
