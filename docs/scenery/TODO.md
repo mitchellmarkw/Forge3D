@@ -82,7 +82,7 @@ section; move an item to the roadmap when it's picked up.
 
 ## Forge3D (figures)
 
-- Brick Figure: the pegs', axle's and post's fit, once a test print says how tight they are.
+- Brick Figure: first print (2026-12-08) fitted well; size and arm pegs changed in 0.169. Next print: check the arms' new pegs.
 
 ## Releases
 

@@ -25,8 +25,8 @@ namespace brickfig {
 enum class Build { Parts, OnePiece };
 
 struct Settings {
-    double height = 60.0;    // mm, the whole figure printed, head included
-    double headSize = 1.0;   // the head's size against the usual (the top 30% of the height)
+    double height = 41.0;    // mm, the whole figure printed, head included (the toys' own: slice 162)
+    double headSize = 1.0;   // the head's size against the usual (the top 27% of the height, as the toys)
     Build build = Build::Parts;
     double fit = 0.15;       // mm: room round each peg in its hole
     double grip = 3.0;       // mm: the hands' grip holes (0: none); Accessories' handles are 3 mm
@@ -45,6 +45,7 @@ struct Settings {
     bool operator==(const Settings&) const = default;
 };
 inline constexpr double kLeastHeight = 20.0, kMostHeight = 400.0;
+inline constexpr double kStandardHeight = 41.0;  // the toys' own height, head and post included (slice 162)
 inline constexpr double kLeastHeadSize = 0.6, kMostHeadSize = 1.6;
 
 // Throws std::invalid_argument (in plain words) if it can't be made.

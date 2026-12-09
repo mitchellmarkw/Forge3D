@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.169.0 Beta — Slice 162: Brick Figure at the toys' size; pegs on the arms (2026-12-08)
+
+From the first test print:
+- **The toys' size and proportions**: Brick Figure starts at 41 mm tall, as the brick-compatible toys are, and
+  **Standard Size (41 mm)** sets it back. The body follows the toys' own drawing (at 41 mm): legs 15 mm tall
+  with 2.5 mm feet, hips 14 mm wide, a torso 13 mm tall, 15 mm wide at the waist and 11 mm at the shoulders,
+  7.5 mm deep, the arms 25 mm across, the head 11 mm over the torso, and the neck post 5 mm across (it was
+  3.3 mm); other heights scale it all.
+- **The arms' pegs are on the arms**, going into holes in the torso's sides, and longer: 60% of the way to the
+  torso's middle (3.8 mm at 41 mm; before, a peg through the torso went only 2 mm into each arm), so the arms
+  stay on.
+- The hands are a little bigger (6.2% of the height), so a 3 mm handle still fits at 41 mm.
+
 ## 0.168.0 Beta — Slice 161: Scenery's turned shapes kept turned (2026-12-08)
 
 - A Scenery shape turned in Forge3D (or in Scenery 0.48) stays turned, and where it was, when Scenery changes it:

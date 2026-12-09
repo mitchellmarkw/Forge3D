@@ -109,7 +109,7 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     m_headSize->setRange(int(brickfig::kLeastHeadSize * 100), int(brickfig::kMostHeadSize * 100));
     m_headSize->setSingleStep(5);
     m_headSize->setSuffix(tr(" %"));
-    m_headSize->setToolTip(tr("The head's size: 100% is the usual (the top 30% of the height); more makes a bigger "
+    m_headSize->setToolTip(tr("The head's size: 100% is the usual (the top 27% of the height, as the toys); more makes a bigger "
                               "head on the same body"));
     headForm->addRow(tr("Head size:"), m_headSize);
     m_forward = spin(-40.0, 40.0, 1, 0.5, tr(" mm"),
@@ -137,8 +137,12 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     bodyLayout->addLayout(buildColumn);
     auto* bodyForm = new QFormLayout;
     m_height = spin(brickfig::kLeastHeight, brickfig::kMostHeight, 1, 5.0, tr(" mm"),
-                    tr("How tall the brick figure is printed, head included"));
+                    tr("How tall the brick figure is printed, head included (the toys are 41 mm)"));
     bodyForm->addRow(tr("Height:"), m_height);
+    auto* standard = new QPushButton(tr("Standard Size (41 mm)"));
+    standard->setToolTip(tr("The height of the brick-compatible toys, so it stands with them"));
+    connect(standard, &QPushButton::clicked, this, [this] { m_height->setValue(brickfig::kStandardHeight); });
+    bodyForm->addRow(QString(), standard);
     m_fit = spin(0.0, 1.0, 2, 0.05, tr(" mm"),
                  tr("Room round each peg and the axle in their holes, and round the head's post: more if the parts "
                     "are tight"));
@@ -209,7 +213,8 @@ void BrickFigurePanel::start(const QString& title, double figureHeight)
     m_headCut->setCurrentIndex(0);
     showHeadCut();
     setMaskStrokes(0);
-    const double offered = std::clamp(figureHeight, brickfig::kLeastHeight, brickfig::kMostHeight);
+    (void)figureHeight;
+    const double offered = brickfig::kStandardHeight;  // (the toys' own size the first time: slice 162)
     m_height->setValue(s.value(QStringLiteral("brickFigure/height"), offered).toDouble());
     m_headSize->setValue(s.value(QStringLiteral("brickFigure/headSize"), 100).toInt());
     m_build->setCurrentIndex(s.value(QStringLiteral("brickFigure/onePiece"), false).toBool() ? 1 : 0);
