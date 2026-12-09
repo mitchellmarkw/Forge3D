@@ -8,6 +8,7 @@
 #include "forge/core/BrickFigure.h"
 #include "forge/core/FigureStyle.h"
 #include "forge/core/Layout.h"
+#include "forge/core/Picking.h"
 #include "forge/core/LimbCut.h"
 #include "forge/core/MeshKernel.h"
 #include "forge/core/Rig.h"
@@ -390,4 +391,40 @@ TEST_CASE("Brick figure: the head's cut dragged in the view", "[brickfig]")
     CHECK(tipped[0] == 0.0);
     // ...and up: back.
     CHECK(figurestyle::dragDisc(*edge, {front[0] + 100, front[1], front[2] + 2.0}, {-1, 0, 0})[1] < -3.0);
+}
+
+TEST_CASE("Brick figure: the head sized across the face by two points", "[brickfig]")
+{
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId figure = addFigure(stack, doc, trianglesOf(tFigure()));
+    const Mesh surface = onPlate(doc, figure);
+    const PosedFinish skeleton = rig::fit(surface);
+    brickfig::Settings s;
+    s.height = 80.0;
+    // The points picked on the head's sides, as clicked in the view (straight on).
+    const auto left = firstHit(surface, Ray{{60, 0, 137}, {-1, 0, 0}});
+    const auto right = firstHit(surface, Ray{{-60, 0, 137}, {1, 0, 0}});
+    REQUIRE(left);
+    REQUIRE(right);
+    CHECK_THAT((*left)[0], WithinAbs(10.0, 0.8));
+    s.headWidthPoints = std::array<Vec3, 2>{Vec3{(*left)[0], (*left)[1], (*left)[2]}, Vec3{(*right)[0], (*right)[1], (*right)[2]}};
+    const double across = (*left)[0] - (*right)[0];
+    // The head as wide as the toys' face (10 mm at 41 mm) between them, whatever its height.
+    const auto parts = brickfig::build(doc, figure, skeleton.points, s, true);
+    const Bounds head = parts[0].mesh.bounds();
+    const double want = 10.0 / 41 * s.height;
+    CHECK_THAT(double(head.size()[0]), WithinAbs(want * 20.0 / across, 0.8));
+    // Their own width; Head size on top.
+    s.headWidth = 12.0;
+    s.headSize = 1.2;
+    const Bounds bigger = brickfig::build(doc, figure, skeleton.points, s, true)[0].mesh.bounds();
+    CHECK_THAT(double(bigger.size()[0]), WithinAbs(12.0 * 1.2 * 20.0 / across, 0.8));
+    // The same point twice: said.
+    s.headWidthPoints = std::array<Vec3, 2>{(*s.headWidthPoints)[0], (*s.headWidthPoints)[0]};
+    CHECK_THROWS_AS(brickfig::build(doc, figure, skeleton.points, s, true), std::invalid_argument);
+    // Too wide: checked.
+    s.headWidthPoints.reset();
+    s.headWidth = 0.7 * s.height;
+    CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
 }

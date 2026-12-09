@@ -112,6 +112,28 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     m_headSize->setToolTip(tr("The head's size: 100% is the usual (the top 27% of the height, as the toys); more makes a bigger "
                               "head on the same body"));
     headForm->addRow(tr("Head size:"), m_headSize);
+    // Sized by two points across the face instead (slice 163), not fooled by hair or a hat.
+    auto* widthHint = wrapped(tr("Hair or a hat making the head the wrong size? Size it across the face instead: "
+                                 "click Pick Two Points, then (looking at the face straight on) click its left and "
+                                 "right temple, or its cheeks."));
+    headForm->addRow(widthHint);
+    m_pickWidth = new QPushButton(tr("Pick Two Points"));
+    m_pickWidth->setToolTip(tr("Turns the view to the front; then click one side of the face and the other"));
+    m_clearWidth = new QPushButton(tr("Size by Height"));
+    m_clearWidth->setToolTip(tr("Forget the two points: size the head by its height again"));
+    auto* widthButtons = new QHBoxLayout;
+    widthButtons->addWidget(m_pickWidth);
+    widthButtons->addWidget(m_clearWidth);
+    headForm->addRow(widthButtons);
+    m_widthState = wrapped({});
+    headForm->addRow(m_widthState);
+    m_headWidth = spin(0.0, 200.0, 1, 0.5, tr(" mm"),
+                       tr("How far apart the two points are on the brick head; the toys' face is 10 mm across at 41 mm "
+                          "(Head size still makes it bigger or smaller)"));
+    m_headWidth->setSpecialValueText(tr("As the toys' face"));
+    headForm->addRow(tr("Between the points:"), m_headWidth);
+    connect(m_pickWidth, &QPushButton::clicked, this, &BrickFigurePanel::pickWidthRequested);
+    connect(m_clearWidth, &QPushButton::clicked, this, &BrickFigurePanel::clearWidthRequested);
     m_forward = spin(-40.0, 40.0, 1, 0.5, tr(" mm"),
                      tr("The middle of the head's neck sits on the post's middle; move the head forward (more) or "
                         "back (less than 0) from there"));
@@ -177,7 +199,7 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
 
     for (QDoubleSpinBox* box : {m_raise, m_tilt})
         connect(box, &QDoubleSpinBox::valueChanged, this, &BrickFigurePanel::cutChanged);
-    for (QDoubleSpinBox* box : {m_raise, m_tilt, m_forward, m_side, m_post, m_height, m_fit, m_grip})
+    for (QDoubleSpinBox* box : {m_raise, m_tilt, m_forward, m_side, m_post, m_height, m_fit, m_grip, m_headWidth})
         connect(box, &QDoubleSpinBox::valueChanged, this, &BrickFigurePanel::changed);
     connect(m_headSize, &QSpinBox::valueChanged, this, &BrickFigurePanel::changed);
     connect(m_build, &QComboBox::currentIndexChanged, this, &BrickFigurePanel::changed);
@@ -207,9 +229,11 @@ void BrickFigurePanel::start(const QString& title, double figureHeight)
     const QSignalBlocker a(m_raise), b(m_tilt);
     m_raise->setValue(0.0);  // each figure's own cut
     m_tilt->setValue(0.0);
-    const QSignalBlocker c(m_forward), d(m_headCut), sideBlock(m_side), postBlock(m_post);
+    const QSignalBlocker c(m_forward), d(m_headCut), sideBlock(m_side), postBlock(m_post), widthBlock(m_headWidth);
     m_forward->setValue(0.0);
     m_side->setValue(0.0);
+    m_headWidth->setValue(0.0);
+    setWidthPicking(0, 0);
     m_headCut->setCurrentIndex(0);
     showHeadCut();
     setMaskStrokes(0);
@@ -257,6 +281,17 @@ void BrickFigurePanel::remember() const
     p.setValue(QStringLiteral("brickFigure/postHeight"), m_post->value());
 }
 
+void BrickFigurePanel::setWidthPicking(int stage, int points)
+{
+    m_pickWidth->setText(stage == 0 ? tr("Pick Two Points") : tr("Stop Picking"));
+    m_clearWidth->setEnabled(points == 2 && stage == 0);
+    m_headWidth->setEnabled(points == 2);
+    m_widthState->setText(stage == 1   ? tr("Click one side of the face (a temple or a cheek).")
+                          : stage == 2 ? tr("Now the other side, level with it.")
+                          : points == 2 ? tr("Sized across the face, by the two points (1 and 2 in the view).")
+                                        : tr("Sized by its height."));
+}
+
 void BrickFigurePanel::setCut(double raise, double tilt)
 {
     m_raise->setValue(raise);
@@ -275,6 +310,7 @@ brickfig::Settings BrickFigurePanel::settings() const
     s.tilt = m_tilt->value();
     s.headForward = m_forward->value();
     s.headSide = m_side->value();
+    s.headWidth = m_headWidth->value();
     s.postHeight = m_post->value();
     return s;
 }

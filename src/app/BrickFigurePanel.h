@@ -9,6 +9,7 @@ class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
+class QPushButton;
 class QSpinBox;
 
 namespace forge::app {
@@ -30,6 +31,9 @@ public:
     void setStatus(const QString& text, bool problem);
     // The head's cut, dragged in the view (slice 159).
     void setCut(double raise, double tilt);
+    // The head's width points (slice 163): 0 not picking, 1 or 2 the point wanted next; `points`
+    // how many are set (2: the head's sized by them).
+    void setWidthPicking(int stage, int points);
 
 signals:
     void cutChanged();
@@ -37,6 +41,8 @@ signals:
     void paintHeadRequested();
     void applyRequested();
     void cancelRequested();
+    void pickWidthRequested();   // Pick Two Points (or Stop Picking)
+    void clearWidthRequested();  // back to sizing by the head's height
 
 private:
     QLabel* m_title = nullptr;
@@ -51,6 +57,10 @@ private:
     QSpinBox* m_headSize = nullptr;
     QDoubleSpinBox* m_forward = nullptr;
     QDoubleSpinBox* m_side = nullptr;  // slice 160
+    QPushButton* m_pickWidth = nullptr;  // slice 163
+    QPushButton* m_clearWidth = nullptr;
+    QLabel* m_widthState = nullptr;
+    QDoubleSpinBox* m_headWidth = nullptr;
     QDoubleSpinBox* m_post = nullptr;
     QComboBox* m_build = nullptr;
     QDoubleSpinBox* m_height = nullptr;

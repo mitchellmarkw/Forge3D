@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.170.0 Beta — Slice 163: Brick Figure's head sized across the face (2026-12-08)
+
+- **Brick Figure: Pick Two Points** sizes the head across the face instead of by its height, so hair or a hat
+  doesn't make it too small. The view turns to the front; click the face's left and right temple (or its cheeks),
+  and the head is sized so those points are as far apart as the toys' face (10 mm at 41 mm), or **Between the
+  points**. Head size still makes it bigger or smaller; **Size by Height** goes back. The points show as 1 and 2.
+
 ## 0.169.0 Beta — Slice 162: Brick Figure at the toys' size; pegs on the arms (2026-12-08)
 
 From the first test print:

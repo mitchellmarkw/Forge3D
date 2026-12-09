@@ -6,6 +6,7 @@
 #include "forge/core/Rig.h"
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,11 @@ struct Settings {
     double tilt = 0.0;
     double headForward = 0.0;  // mm the head sits forward of the post's middle (less: back)
     double headSide = 0.0;     // mm to the right as you face it, +X (less: left), slice 160
+    // Slice 163: the head sized by two points clicked on the figure's head, straight on (its
+    // temples, or its cheeks): they're made `headWidth` apart across the brick head (0: as the
+    // toys' face, 10 mm at 41 mm), so hair or a hat doesn't change its size. None: by its height.
+    std::optional<std::array<Vec3, 2>> headWidthPoints;
+    double headWidth = 0.0;
     double postHeight = 5.8;   // mm the head's post stands above the torso (slice 160; was 5% of the height)
     // Or the head is what's masked (slice 109; plate coordinates): cut flat through the
     // mask's edge. Empty: the neck's cut above.
@@ -68,6 +74,8 @@ struct Seat {
     double postHeight = 0.0;
 };
 Seat seatFor(const Settings& s);
+// How far apart the head-width points are put (Settings::headWidth, or the toys' face).
+double headWidthFor(const Settings& s);
 
 // Every part as it will be made (the head first; one piece: one part), where it will be on
 // the plate: beside the figure, where there's room (Settings::plate). `preview`: quickly, coarser, the head without its socket.
