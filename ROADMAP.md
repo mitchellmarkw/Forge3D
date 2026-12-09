@@ -191,6 +191,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 160 | Brick Figure: the head moved sideways on its post; the post's height (5.8 mm) | Done (released 0.167.0) |
 | 161 | Scenery's turned shapes kept turned when changed (Scenery 0.48.0: turning) | Done (unreleased) |
 | 162 | Brick Figure at the toys' size (41 mm, 15 mm hips); the arms' pegs on the arms, longer, into the torso | Done (unreleased) |
+| 163 | Brick Figure's head sized across the face by two clicked points (temples or cheeks) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

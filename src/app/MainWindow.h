@@ -1010,6 +1010,8 @@ private:
         std::vector<MaskDab> headMask;        // the head painted (plate coordinates), slice 109
         std::shared_ptr<const Mesh> preview;  // the brick figure, quickly
         std::optional<figurestyle::DiscGrip> grip;  // the cut's disc being dragged (slice 159)
+        int widthPicking = 0;                       // the head's width point wanted next (slice 163)
+        std::vector<Vec3> widthPoints;              // plate coordinates; two: the head's sized by them
     };
     BrickMode m_brickMode;
     std::optional<BrickMode> m_brickPainting;  // Brick Figure set aside while the head's painted
@@ -1022,6 +1024,8 @@ private:
     void updateBrickPreview();
     void applyBrickFigure();
     bool brickDiscGrab(const QVector3D& origin, const QVector3D& direction);
+    bool brickWidthClick(const QVector3D& origin, const QVector3D& direction);
+    void showBrickWidthPoints();
     void brickDiscDrag(const QVector3D& origin, const QVector3D& direction);
     AccessoryPanel* m_accessoryPanel = nullptr;
     QTimer* m_accessoryTimer = nullptr;

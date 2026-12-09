@@ -46,6 +46,27 @@ double intersect(V3 o, V3 d, V3 a, V3 b, V3 c)
 
 }  // namespace
 
+std::optional<std::array<double, 3>> firstHit(const Mesh& mesh, const Ray& ray)
+{
+    const V3 o{ray.origin[0], ray.origin[1], ray.origin[2]};
+    V3 d{ray.direction[0], ray.direction[1], ray.direction[2]};
+    const double l = std::sqrt(dot(d, d));
+    if (l <= 0)
+        return std::nullopt;
+    d = {d.x / l, d.y / l, d.z / l};
+    const auto& p = mesh.positions;
+    const auto at = [&](std::uint32_t i) { return V3{p[3 * i], p[3 * i + 1], p[3 * i + 2]}; };
+    double best = -1.0;
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const double t = intersect(o, d, at(mesh.indices[i]), at(mesh.indices[i + 1]), at(mesh.indices[i + 2]));
+        if (t > 0 && (best < 0 || t < best))
+            best = t;
+    }
+    if (best < 0)
+        return std::nullopt;
+    return std::array<double, 3>{o.x + d.x * best, o.y + d.y * best, o.z + d.z * best};
+}
+
 std::optional<PickHit> pick(const Document& doc, const Ray& ray, const PickClip* clip,
                             const std::map<ObjectId, Transform>* posed)
 {

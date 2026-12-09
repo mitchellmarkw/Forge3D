@@ -2708,6 +2708,28 @@ void MainWindow::createDocks()
     connect(m_brickPanel, &BrickFigurePanel::paintHeadRequested, this, &MainWindow::paintBrickHead);
     connect(m_brickPanel, &BrickFigurePanel::applyRequested, this, &MainWindow::applyBrickFigure);
     connect(m_brickPanel, &BrickFigurePanel::cancelRequested, this, &MainWindow::endBrickFigure);
+    connect(m_brickPanel, &BrickFigurePanel::pickWidthRequested, this, [this] {
+        auto& mode = m_brickMode;
+        if (mode.widthPicking) {
+            mode.widthPicking = 0;  // (stopped: the points as they were)
+            if (mode.widthPoints.size() == 1)
+                mode.widthPoints.clear();
+        } else {
+            mode.widthPicking = 1;
+            mode.widthPoints.clear();
+            m_viewport->turnTo(QVector3D(0.0f, -1.0f, 0.0f));  // the face straight on (the front)
+            statusBar()->showMessage(tr("Click one side of the face (a temple or a cheek), then the other."), 8000);
+        }
+        m_brickPanel->setWidthPicking(mode.widthPicking, int(mode.widthPoints.size()));
+        showBrickWidthPoints();
+    });
+    connect(m_brickPanel, &BrickFigurePanel::clearWidthRequested, this, [this] {
+        m_brickMode.widthPicking = 0;
+        m_brickMode.widthPoints.clear();
+        m_brickPanel->setWidthPicking(0, 0);
+        showBrickWidthPoints();
+        m_brickTimer->start();
+    });
     m_accessoryTimer = new QTimer(this);
     m_accessoryTimer->setSingleShot(true);
     m_accessoryTimer->setInterval(250);
@@ -3547,7 +3569,7 @@ void MainWindow::onLeftPressed(const QVector3D& origin, const QVector3D& directi
         return;
     }
     if (m_brickMode.active) {
-        if (brickDiscGrab(origin, direction))  // the head's cut (slice 159)
+        if (brickWidthClick(origin, direction) || brickDiscGrab(origin, direction))  // (slices 163, 159)
             m_pressOnHandle = true;
         return;
     }
@@ -12997,6 +13019,8 @@ brickfig::Settings MainWindow::brickSettings() const
     if (m_brickPanel->headByMask())
         s.headMask = m_brickMode.headMask;
     s.plate = printerVolume();  // (put where there's room on it: slice 159)
+    if (m_brickMode.widthPoints.size() == 2)
+        s.headWidthPoints = std::array<Vec3, 2>{m_brickMode.widthPoints[0], m_brickMode.widthPoints[1]};
     return s;
 }
 
@@ -13054,6 +13078,7 @@ void MainWindow::endBrickFigure()
         return;
     m_brickTimer->stop();
     m_brickMode = BrickMode{};
+    m_viewport->setLabels({});
     m_brickPanel->hide();
     m_properties->show();
     QTimer::singleShot(0, this, [this] { resizeDocks({m_propsDock}, {m_propsDockWidth}, Qt::Horizontal); });
@@ -13082,6 +13107,42 @@ void MainWindow::updateBrickPreview()
         m_brickPanel->setStatus(QString::fromUtf8(e.what()), true);
     }
     refreshScene();
+}
+
+bool MainWindow::brickWidthClick(const QVector3D& origin, const QVector3D& direction)
+{
+    auto& mode = m_brickMode;
+    if (!mode.widthPicking)
+        return false;
+    const auto at = firstHit(*mode.surface, Ray{{origin.x(), origin.y(), origin.z()}, {direction.x(), direction.y(), direction.z()}});
+    if (!at) {
+        statusBar()->showMessage(tr("Click on the figure's head itself."), 5000);
+        return true;
+    }
+    mode.widthPoints.push_back(Vec3{(*at)[0], (*at)[1], (*at)[2]});
+    if (mode.widthPicking == 1) {
+        mode.widthPicking = 2;
+    } else {
+        mode.widthPicking = 0;
+        m_brickTimer->start();
+        statusBar()->showMessage(tr("The head is sized across the face now: the two points %1 mm apart on the brick head.")
+                                     .arg(brickfig::headWidthFor(brickSettings()) * m_brickPanel->settings().headSize, 0, 'f', 1),
+                                 8000);
+    }
+    m_brickPanel->setWidthPicking(mode.widthPicking, int(mode.widthPoints.size()));
+    showBrickWidthPoints();
+    return true;
+}
+
+void MainWindow::showBrickWidthPoints()
+{
+    std::vector<app::Viewport::Label> labels;
+    for (std::size_t i = 0; i < m_brickMode.widthPoints.size(); ++i) {
+        const Vec3& p = m_brickMode.widthPoints[i];
+        const QVector3D at{float(p[0]), float(p[1]), float(p[2])};
+        labels.push_back({at, at, QString::number(i + 1)});
+    }
+    m_viewport->setLabels(labels);
 }
 
 bool MainWindow::brickDiscGrab(const QVector3D& origin, const QVector3D& direction)

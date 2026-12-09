@@ -250,8 +250,15 @@ void moveBy(Mesh& m, const Vec3& by)
 
 }  // namespace
 
+double headWidthFor(const Settings& s)
+{
+    return s.headWidth > 0 ? s.headWidth : 10.0 / 41.0 * s.height;
+}
+
 void check(const Settings& s)
 {
+    if (!(s.headWidth >= 0.0 && s.headWidth <= 0.6 * s.height))
+        throw std::invalid_argument("The head's width between the points must be at most 60% of the height.");
     if (!(s.height >= kLeastHeight && s.height <= kMostHeight))
         throw std::invalid_argument("The brick figure must be from 20 to 400 mm tall.");
     if (!(s.headSize >= kLeastHeadSize && s.headSize <= kMostHeadSize))
@@ -436,7 +443,15 @@ std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points&
     head = meshkernel::transformed(head, turn);
     const Bounds hb = meshkernel::bounds(head);
     const double tall = std::max(1e-6, double(hb.max[2]));
-    const double scale = (z.T - z.torsoTop) * s.headSize / tall;  // (the rest of the height over the torso)
+    double scale = (z.T - z.torsoTop) * s.headSize / tall;  // (the rest of the height over the torso)
+    if (s.headWidthPoints) {
+        // By the two points instead: their distance across (along the cut, ignoring height).
+        const Vec3 a = turn.apply((*s.headWidthPoints)[0]), b = turn.apply((*s.headWidthPoints)[1]);
+        const double across = std::hypot(a[0] - b[0], a[1] - b[1]);
+        if (across < 1e-3)
+            throw std::invalid_argument("The two points on the head are in the same place: click one each side of the face.");
+        scale = headWidthFor(s) * s.headSize / across;
+    }
     Transform grow;
     for (int r = 0; r < 3; ++r)
         grow.m[std::size_t(r)][std::size_t(r)] = scale;

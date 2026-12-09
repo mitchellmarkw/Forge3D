@@ -2217,6 +2217,16 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Brick Figure's head sized across the face (slice 163, Forge3D 0.170.0)
+
+- `firstHit(mesh, ray)` (Picking.h): where a ray first meets one mesh (Möller–Trumbore over every triangle).
+- `brickfig::Settings::headWidthPoints` (plate coordinates, as the figure's surface) and `headWidth` (0: the
+  toys' face, 10/41 of the height; `headWidthFor`): `build` takes the points through the same turn as the head
+  (the cut's middle to the origin, its normal up) and scales by `headWidth·headSize` over their distance across
+  (X and Y only, so clicks at slightly different heights don't count), instead of by the head's height.
+- MainWindow's `BrickMode::widthPicking`/`widthPoints`: Pick Two Points turns the view to the front; presses hit
+  the figure's surface (`brickWidthClick`, before the disc's grip), shown as viewport labels 1 and 2.
+
 ## Brick Figure at the toys' size; pegs on the arms (slice 162, Forge3D 0.169.0)
 
 - `brickfig::kStandardHeight` (41 mm) is `Settings::height`'s default and what the panel offers the first time
