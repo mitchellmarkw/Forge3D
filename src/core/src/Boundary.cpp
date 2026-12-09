@@ -61,6 +61,143 @@ std::vector<std::pair<P2, P2>> segments(const BoundarySpec& s)
     return out;
 }
 
+// A curved line (slice 165) as short straight runs: its points through a smooth curve (a
+// centripetal Catmull-Rom spline through the points), each run of it cut into pieces no longer
+// than `most` (real mm), evenly along it. `corner`: which of the new points are the line's own;
+// `runOf`: for each new run, the line's run it's in and where it starts along that (real mm).
+struct Expanded {
+    BoundarySpec s;
+    std::vector<char> corner;
+    std::vector<std::pair<int, double>> runOf;
+};
+P2 curvePoint(const BoundarySpec& s, std::size_t run, double t)
+{
+    const std::size_t n = s.points.size();
+    const bool loop = s.closed && n > 2;
+    const auto at = [&](long i) -> P2 {
+        if (loop)
+            return s.points[std::size_t(((i % long(n)) + long(n)) % long(n))];
+        if (i < 0) {  // (beyond the ends: mirrored, so the curve leaves them straight)
+            const P2 a = s.points[0], b = s.points[1];
+            return {2 * a[0] - b[0], 2 * a[1] - b[1]};
+        }
+        if (i >= long(n)) {
+            const P2 a = s.points[n - 1], b = s.points[n - 2];
+            return {2 * a[0] - b[0], 2 * a[1] - b[1]};
+        }
+        return s.points[std::size_t(i)];
+    };
+    const long i = long(run);
+    const P2 p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    const auto knot = [](const P2& a, const P2& b) { return std::sqrt(std::max(std::hypot(b[0] - a[0], b[1] - a[1]), 1e-9)); };
+    const double t0 = 0, t1 = t0 + knot(p0, p1), t2 = t1 + knot(p1, p2), t3 = t2 + knot(p2, p3);
+    const double u = t1 + (t2 - t1) * t;
+    const auto lerp = [](const P2& a, const P2& b, double ta, double tb, double x) {
+        const double w = (x - ta) / (tb - ta);
+        return P2{a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w};
+    };
+    const P2 a1 = lerp(p0, p1, t0, t1, u), a2 = lerp(p1, p2, t1, t2, u), a3 = lerp(p2, p3, t2, t3, u);
+    const P2 b1 = lerp(a1, a2, t0, t2, u), b2 = lerp(a2, a3, t1, t3, u);
+    return lerp(b1, b2, t1, t2, u);
+}
+Expanded expand(const BoundarySpec& s, double most)
+{
+    Expanded e;
+    e.s = s;
+    e.s.curved = false;
+    e.s.points.clear();
+    e.s.gates.clear();
+    const std::size_t n = s.points.size();
+    const std::size_t runs = n < 2 ? 0 : (s.closed && n > 2 ? n : n - 1);
+    std::vector<std::vector<double>> arcAt(runs);  // (each run's length so far at 64 steps)
+    for (std::size_t r = 0; r < runs; ++r) {
+        std::vector<P2> fine;
+        for (int j = 0; j <= 64; ++j)
+            fine.push_back(curvePoint(s, r, j / 64.0));
+        std::vector<double> arc{0.0};
+        for (int j = 1; j <= 64; ++j)
+            arc.push_back(arc.back() + std::hypot(fine[std::size_t(j)][0] - fine[std::size_t(j - 1)][0],
+                                                  fine[std::size_t(j)][1] - fine[std::size_t(j - 1)][1]));
+        const double L = arc.back();
+        // Its openings each on a straight piece of their own (and a little either side); the rest
+        // cut evenly into pieces no longer than `most`.
+        std::vector<std::pair<double, double>> fixed;
+        for (const BoundaryGate& g : s.gates)
+            if (g.segment == int(r)) {
+                const double half = gateBlockWidth(s, g) / 2 + std::max(2 * s.thickness, 500.0);
+                fixed.push_back({std::max(0.0, g.along - half), std::min(L, g.along + half)});
+            }
+        std::sort(fixed.begin(), fixed.end());
+        std::vector<double> cuts;
+        double from = 0;
+        const auto even = [&](double a, double b) {
+            const int pieces = std::max(1, int(std::ceil((b - a) / most - 1e-9)));
+            for (int p = 0; p < pieces; ++p)
+                cuts.push_back(a + (b - a) * p / pieces);
+        };
+        for (auto [f0, f1] : fixed) {
+            if (f0 < from)
+                continue;  // (overlapping another: that one's piece holds it)
+            if (f0 - from < 0.5 * most)
+                f0 = from;  // (no sliver before it: its piece starts there)
+            else
+                even(from, f0);
+            cuts.push_back(f0);
+            from = f1;
+        }
+        if (cuts.empty() || L - from >= 0.5 * most)
+            even(from, L);  // (else its last piece runs on to the end)
+        for (std::size_t p = 0; p < cuts.size(); ++p) {
+            const double want = cuts[p];
+            std::size_t j = 1;
+            while (j < 64 && arc[j] < want)
+                ++j;
+            const double w = arc[j] > arc[j - 1] ? (want - arc[j - 1]) / (arc[j] - arc[j - 1]) : 0.0;
+            const P2 q{fine[j - 1][0] + (fine[j][0] - fine[j - 1][0]) * w, fine[j - 1][1] + (fine[j][1] - fine[j - 1][1]) * w};
+            e.s.points.push_back(p == 0 ? s.points[r] : q);
+            e.corner.push_back(p == 0 ? 1 : 0);
+            e.runOf.push_back({int(r), want});
+        }
+        arcAt[r] = std::move(arc);
+    }
+    if (!(s.closed && n > 2) && n >= 2) {
+        e.s.points.push_back(s.points[n - 1]);
+        e.corner.push_back(1);
+    }
+    // Its openings, moved to the new run they're in.
+    for (BoundaryGate g : s.gates) {
+        if (g.segment < 0 || g.segment >= int(runs))
+            continue;
+        int best = -1;
+        for (std::size_t i = 0; i < e.runOf.size(); ++i)
+            if (e.runOf[i].first == g.segment && e.runOf[i].second <= g.along + 1e-6)
+                best = int(i);
+        if (best < 0)
+            continue;
+        g.along -= e.runOf[std::size_t(best)].second;
+        g.segment = best;
+        e.s.gates.push_back(g);
+    }
+    return e;
+}
+// How long the line's run `i` is (real mm), curved or not.
+double runLength(const BoundarySpec& s, std::size_t i)
+{
+    const std::size_t n = s.points.size();
+    if (!s.curved) {
+        const P2 a = s.points[i], b = s.points[(i + 1) % n];
+        return std::hypot(b[0] - a[0], b[1] - a[1]);
+    }
+    double l = 0;
+    P2 prev = curvePoint(s, i, 0);
+    for (int j = 1; j <= 64; ++j) {
+        const P2 q = curvePoint(s, i, j / 64.0);
+        l += std::hypot(q[0] - prev[0], q[1] - prev[1]);
+        prev = q;
+    }
+    return l;
+}
+
 // A box (model mm) from its own corner `lo` to `hi`, turned `angle` (radians) about Z and
 // set at `at`.
 MeshSolid boxAt(const Vec3& lo, const Vec3& hi, double angle, const Vec3& at)
@@ -328,9 +465,9 @@ double thinnest(const BoundarySpec& s)
 double length(const BoundarySpec& s)
 {
     double l = 0;
-    for (const auto& [a, b] : segments(s))
-        l += std::hypot(b[0] - a[0], b[1] - a[1]);
-    return l * s.scale;
+    for (std::size_t i = 0; i < segments(s).size(); ++i)
+        l += runLength(s, i);
+    return l;
 }
 
 void check(const BoundarySpec& s)
@@ -409,8 +546,7 @@ BoundaryGate keptIn(const BoundarySpec& s, BoundaryGate g)
     const auto segs = segments(s);
     if (g.segment < 0 || g.segment >= int(segs.size()))
         return g;
-    const auto [a, b] = segs[std::size_t(g.segment)];
-    const double L = std::hypot(b[0] - a[0], b[1] - a[1]) * s.scale;
+    const double L = runLength(s, std::size_t(g.segment));  // (along its curve, if it's curved)
     const double sides = gateBlockWidth(s, g) - g.gate.width;
     g.gate.width = std::min(g.gate.width, std::max(300.0, L - sides - (g.style == GateStyle::Gateway ? 2 * s.thickness : 0.0)));
     const double half = gateBlockWidth(s, g) / 2;
@@ -418,7 +554,27 @@ BoundaryGate keptIn(const BoundarySpec& s, BoundaryGate g)
     return g;
 }
 
+namespace {
+std::optional<BoundaryGate> gateNear(const BoundarySpec& s, const std::array<double, 3>& o, const std::array<double, 3>& d, bool keep);
+}
+
 std::optional<BoundaryGate> gateAt(const BoundarySpec& s, const std::array<double, 3>& o, const std::array<double, 3>& d)
+{
+    if (s.curved && s.points.size() >= 2) {
+        // On its straight pieces, then back to the curved run it's in (slice 165).
+        const Expanded e = expand(s, 500.0);
+        auto g = gateNear(e.s, o, d, false);
+        if (!g)
+            return std::nullopt;
+        g->along += e.runOf[std::size_t(g->segment)].second;
+        g->segment = e.runOf[std::size_t(g->segment)].first;
+        return keptIn(s, *g);
+    }
+    return gateNear(s, o, d, true);
+}
+
+namespace {
+std::optional<BoundaryGate> gateNear(const BoundarySpec& s, const std::array<double, 3>& o, const std::array<double, 3>& d, bool keep)
 {
     const double k = 1.0 / s.scale, z = s.height * k / 2;
     const double reach = std::max((s.kind == BoundaryKind::Wall || s.kind == BoundaryKind::Hedge ? s.thickness : 400.0) * k * 1.5, 3.0);
@@ -456,10 +612,11 @@ std::optional<BoundaryGate> gateAt(const BoundarySpec& s, const std::array<doubl
             g.gate.width = s.kind == BoundaryKind::Palisade ? 2500.0 : 1000.0;
             g.gate.height = s.height;
         }
-        out = keptIn(s, g);
+        out = keep ? keptIn(s, g) : g;
     }
     return out;
 }
+}  // namespace
 
 std::optional<std::size_t> pickedGate(const BoundarySpec& s, const std::array<double, 3>& o, const std::array<double, 3>& d)
 {
@@ -474,12 +631,19 @@ std::optional<std::size_t> pickedGate(const BoundarySpec& s, const std::array<do
     return std::nullopt;
 }
 
-Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, std::vector<std::pair<std::string, Mesh>>* pieces)
+namespace {
+
+// It made along straight runs; `corner`: which of its points are its line's own (the rest
+// curve it: slice 165), empty for all of them.
+Mesh makeLine(const BoundarySpec& s, const std::vector<char>& corner, bool quick, std::vector<std::string>* notes,
+              std::vector<std::pair<std::string, Mesh>>* pieces)
 {
     check(s);
     const double k = 1.0 / s.scale, sm = s.smallest, thin = thinnest(s);
     const double H = s.height * k;
     const auto segs = segments(s);
+    const std::size_t pointCount = s.points.size();
+    const auto isCorner = [&](std::size_t i) { return corner.empty() || corner[i % corner.size()] != 0; };
     std::vector<MeshSolid> parts;
     std::set<std::string> noted;
     const auto note = [&](const std::string& n) {
@@ -570,6 +734,20 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
         std::sort(gates.begin(), gates.end(), [](const BoundaryGate& x, const BoundaryGate& y) {
             return x.segment != y.segment ? x.segment < y.segment : x.along < y.along;
         });
+        // Where its piers stand at its points: every one of the line's own, and where it curves,
+        // no more than their spacing apart.
+        std::vector<char> pierAtPt(pointCount, 0);
+        if (s.piers) {
+            double since = 0;
+            for (std::size_t i = 0; i < pointCount; ++i) {
+                if (isCorner(i) || since >= s.pierSpacing * k * 0.999) {
+                    pierAtPt[i] = 1;
+                    since = 0;
+                }
+                if (i < segs.size())
+                    since += std::hypot(segs[i].second[0] - segs[i].first[0], segs[i].second[1] - segs[i].first[1]);
+            }
+        }
         std::map<std::string, std::vector<MeshSolid>> gatePieces;
         double runLength = 0, holesSoFar = 0;
         for (const auto& [a, b] : segs)
@@ -579,7 +757,8 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
             const double L = std::hypot(b[0] - a[0], b[1] - a[1]), ang = angleOf(a, b);
             // Into the next run at a corner (with no pier there), so the corner's filled.
             const bool cornerStart = s.closed || i > 0, cornerEnd = s.closed || i + 1 < segs.size();
-            const double e0 = !s.piers && cornerStart ? T / 2 : 0.0, e1 = !s.piers && cornerEnd ? T / 2 : 0.0;
+            const double e0 = !pierAtPt[i] && cornerStart ? T / 2 : 0.0;
+            const double e1 = !pierAtPt[(i + 1) % pointCount] && cornerEnd ? T / 2 : 0.0;
             // The stretches: [u0, u1] along it, into a gate's block a little either side.
             std::vector<std::pair<double, double>> stretches;
             double from = -e0;
@@ -698,15 +877,15 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
                 for (int j = 0; j < m; ++j) {
                     // Not in a gate's block (its own sides stand in for piers there).
                     const double u = L * j / m;
-                    if (j == 0 && s.towers)
-                        continue;  // a tower there
+                    if (j == 0 && (!pierAtPt[i] || (s.towers && isCorner(i))))
+                        continue;  // a tower there (or, where it curves, not a pier's place)
                     bool inGate = false;
                     for (const BoundaryGate& g : gates)
                         inGate = inGate || (g.segment == int(i) && std::abs(u - g.along * k) < gateBlockWidth(s, g) * k / 2 + pier / 2);
                     if (!inGate)
                         spots.push_back({{a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m}, ang});
                 }
-                if (i + 1 == segs.size() && !s.closed && !s.towers)
+                if (i + 1 == segs.size() && !s.closed && !(s.towers && isCorner(i + 1)))
                     spots.push_back({b, ang});
                 // Either side of a gap or a gate.
                 for (const BoundaryGate& g : gates)
@@ -729,12 +908,17 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
         // A castle's curtain wall (slice 149).
         const double out = s.outsideLeft ? 1.0 : -1.0;  // its outside: the run's local -Y (right), or +Y
         const double towerR = s.towers ? towerAcross(s) * k / 2 : 0.0;
-        const double endClear = s.towers ? towerR : s.piers ? pier / 2 : 0.0;
+        // How far from a run's end its features keep: a tower's, a pier's, or nothing there.
+        const auto clearAt = [&](std::size_t pt) {
+            pt %= pointCount;
+            return s.towers && isCorner(pt) ? towerR : pierAtPt[pt] ? pier / 2 : 0.0;
+        };
         // Towers at its points (where piers were), the wall running into them.
         if (s.towers) {
             std::vector<std::pair<P2, double>> at;
             for (std::size_t i = 0; i < segs.size(); ++i)
-                at.push_back({segs[i].first, angleOf(segs[i].first, segs[i].second)});
+                if (isCorner(i))
+                    at.push_back({segs[i].first, angleOf(segs[i].first, segs[i].second)});
             if (!s.closed && !segs.empty())
                 at.push_back({segs.back().second, angleOf(segs.back().first, segs.back().second)});
             BuildingSpec tw = run;
@@ -783,9 +967,9 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
             for (std::size_t i = 0; i < segs.size(); ++i) {
                 const auto [a, b] = segs[i];
                 const double L = std::hypot(b[0] - a[0], b[1] - a[1]), ang = angleOf(a, b);
-                const double u0 = endClear + 0.3 * T;
-                if (u0 + flight > L - endClear || !clearOfGates(i, u0, u0 + flight))
-                    continue;  // (no room in this run)
+                const double u0 = clearAt(i) + 0.3 * T;
+                if (!isCorner(i) || u0 + flight > L - clearAt(i + 1) || !clearOfGates(i, u0, u0 + flight))
+                    continue;  // (no room in this run; one flight to a run of its line)
                 // Its inner face: +Y (left) if the outside's the right.
                 const double y0 = -out * T / 2, y1 = -out * (T / 2 + w);
                 std::vector<MeshSolid> steps;
@@ -797,18 +981,30 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
             }
         }
         // Buttresses on its outside: stepped back twice as they rise.
+        double buttressDue = 0.0;  // (where it curves: how far into the next run the next one's due)
         if (s.buttresses) {
             const double bw = std::max(0.7 * T, 3 * sm), d = std::max(0.8 * T, 3 * sm);
             for (std::size_t i = 0; i < segs.size(); ++i) {
                 const auto [a, b] = segs[i];
                 const double L = std::hypot(b[0] - a[0], b[1] - a[1]), ang = angleOf(a, b);
-                const double first = endClear + bw, last = L - endClear - bw, step = s.buttressSpacing * k;
-                if (last < first)
-                    continue;
-                const int m = std::max(1, int(std::floor((last - first) / step)) + 1);
-                const double used = (m - 1) * step, start = (first + last - used) / 2;
-                for (int j = 0; j < m; ++j) {
-                    const double u = start + j * step;
+                const double first = clearAt(i) + bw, last = L - clearAt(i + 1) - bw, step = s.buttressSpacing * k;
+                if (isCorner(i))
+                    buttressDue = 0.0;
+                std::vector<double> us;
+                if (!corner.empty()) {
+                    // Where it curves: their spacing apart along it all, from its run's start.
+                    buttressDue = buttressDue <= 0 ? first : buttressDue;
+                    for (; buttressDue <= L; buttressDue += step)
+                        if (buttressDue >= first && buttressDue <= last)
+                            us.push_back(buttressDue);
+                    buttressDue -= L;
+                } else if (last >= first) {
+                    const int m = std::max(1, int(std::floor((last - first) / step)) + 1);
+                    const double used = (m - 1) * step, start = (first + last - used) / 2;
+                    for (int j = 0; j < m; ++j)
+                        us.push_back(start + j * step);
+                }
+                for (const double u : us) {
                     if (!clearOfGates(i, u - bw, u + bw))
                         continue;
                     const double face = out * T / 2;
@@ -834,13 +1030,13 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
             for (std::size_t i = 0; i < segs.size(); ++i) {
                 const auto [a, b] = segs[i];
                 const double L = std::hypot(b[0] - a[0], b[1] - a[1]);
-                if (L <= 2 * endClear)
+                if (L <= clearAt(i) + clearAt(i + 1))
                     continue;
                 const P2 d{(b[0] - a[0]) / L, (b[1] - a[1]) / L};
                 const P2 o = out < 0 ? P2{d[1], -d[0]} : P2{-d[1], d[0]};  // its outside
                 const auto at = [&](double u) { return P2{a[0] + d[0] * u + o[0] * T / 2, a[1] + d[1] * u + o[1] * T / 2}; };
                 // Between its towers (or piers), and not through a gateway's block.
-                std::vector<std::pair<double, double>> runs{{endClear * 0.8, L - endClear * 0.8}};
+                std::vector<std::pair<double, double>> runs{{clearAt(i) * 0.8, L - clearAt(i + 1) * 0.8}};
                 for (const BoundaryGate& g : gates) {
                     if (g.segment != int(i))
                         continue;
@@ -1134,8 +1330,9 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
             std::vector<building::RuinTower> towers;
             if (wall && s.towers) {
                 std::vector<P2> at;
-                for (const auto& sg : segs)
-                    at.push_back(sg.first);
+                for (std::size_t i = 0; i < segs.size(); ++i)
+                    if (isCorner(i))
+                        at.push_back(segs[i].first);
                 if (!s.closed && !segs.empty())
                     at.push_back(segs.back().second);
                 const double top = (s.height + s.towerRise + (s.towerTop == TowerTop::Battlements ? s.parapetHeight : 0.0)) * k;
@@ -1170,6 +1367,26 @@ Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, st
     if (m.indices.empty())
         throw std::invalid_argument("It came out empty.");
     return m;
+}
+
+}  // namespace
+
+Mesh make(const BoundarySpec& s, bool quick, std::vector<std::string>* notes, std::vector<std::pair<std::string, Mesh>>* pieces)
+{
+    check(s);
+    if (!s.curved)
+        return makeLine(s, {}, quick, notes, pieces);
+    // Curved (slice 165): made along short straight runs following its curve, a fence's a post
+    // apart, a wall's no more than 1.5 m (its piers on its spacing), a hedge's 0.8 m.
+    double most = 800.0;
+    if (s.kind == BoundaryKind::Wall)
+        most = s.piers ? s.pierSpacing / std::ceil(s.pierSpacing / 1500.0) : 1500.0;
+    else if (s.kind == BoundaryKind::Palisade)
+        most = 1500.0;
+    else if (s.kind != BoundaryKind::Hedge)
+        most = s.postSpacing;
+    const Expanded e = expand(s, std::max(most, 150.0));
+    return makeLine(e.s, e.corner, quick, notes, pieces);
 }
 
 Mesh pointMarkers(const BoundarySpec& s, int picked)

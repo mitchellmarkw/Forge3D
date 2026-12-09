@@ -56,6 +56,7 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S47 (Forge3D 158) | Trees: bamboo, cactus, pine, crystal and coral; trunk and foliage as two shapes | Done (released 0.47.0) |
 | S48 (Forge3D 161) | Turning: turn shapes by 90° or any angle; turned shapes stay turned when changed | Done |
 | S49 (Forge3D 164) | Gates and gaps in walls, fences and hedges; palisade, ranch, iron railings, hurdles | **Delivered for testing** |
+| S50 (Forge3D 165) | Curved walls, fences and hedges | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

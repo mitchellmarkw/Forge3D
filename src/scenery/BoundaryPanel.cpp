@@ -109,6 +109,10 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
     line->addWidget(m_add);
     m_closed = new QCheckBox(tr("Join the last point back to the first (a loop)"));
     line->addWidget(m_closed);
+    m_curved = new QCheckBox(tr("Curved: smoothly through its points"));
+    m_curved->setToolTip(tr("The line bends smoothly through its points instead of going straight between them (a "
+                            "fence's posts and a wall's piers follow the curve)"));
+    line->addWidget(m_curved);
     auto* lineButtons = new QHBoxLayout;
     auto* removeLast = new QPushButton(tr("Remove Last Point"));
     auto* clear = new QPushButton(tr("Clear Points"));
@@ -400,7 +404,7 @@ BoundaryPanel::BoundaryPanel(QWidget* parent) : QWidget(parent)
     connect(m_rails, &QSpinBox::valueChanged, this, changedHere);
     connect(m_hedgeWidth, &QDoubleSpinBox::valueChanged, this, changedHere);
     connect(m_clipped, &QCheckBox::toggled, this, changedHere);
-    for (QCheckBox* c : {m_closed, m_mortar, m_piers, m_coping, m_battlements, m_base})
+    for (QCheckBox* c : {m_closed, m_curved, m_mortar, m_piers, m_coping, m_battlements, m_base})
         connect(c, &QCheckBox::toggled, this, changedHere);
     connect(m_kind, &QComboBox::currentIndexChanged, this, [this](int i) {
         if (m_loading)
@@ -598,6 +602,7 @@ void BoundaryPanel::load()
     m_kind->setCurrentIndex(int(m_spec.kind));
     m_height->setValue(m_spec.height);
     m_closed->setChecked(m_spec.closed);
+    m_curved->setChecked(m_spec.curved);
     int mi = 1;
     for (int i = 0; i < 4; ++i)
         if (kMaterials[i] == m_spec.material)
@@ -649,6 +654,7 @@ void BoundaryPanel::readFields()
 {
     m_spec.height = m_height->value();
     m_spec.closed = m_closed->isChecked();
+    m_spec.curved = m_curved->isChecked();
     m_spec.material = kMaterials[std::clamp(m_material->currentIndex(), 0, 3)];
     m_spec.thickness = m_spec.kind == BoundaryKind::Hedge ? m_hedgeWidth->value() : m_thickness->value();
     m_spec.clipped = m_clipped->isChecked();
@@ -725,6 +731,7 @@ void BoundaryPanel::showKind()
     m_rails->setVisible(railed);
     m_postSpacing->setEnabled(m_spec.kind != BoundaryKind::Palisade);  // (a palisade: its logs side by side)
     m_closed->setEnabled(m_spec.points.size() >= 3);
+    m_curved->setEnabled(m_spec.points.size() >= 3 || (m_spec.closed && m_spec.points.size() >= 3));
     const double len = boundary::length(m_spec);
     m_points->setText(m_spec.points.empty() ? tr("No points yet.")
                                             : (m_spec.points.size() == 1 ? tr("1 point.")

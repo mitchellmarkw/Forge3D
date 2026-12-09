@@ -43,6 +43,7 @@ struct BoundarySpec {
     BoundaryKind kind = BoundaryKind::Wall;
     std::vector<std::array<double, 2>> points;  // its line, corner to corner
     bool closed = false;                        // the last point joined back to the first
+    bool curved = false;  // slice 165: the line goes smoothly through its points (else straight between them)
     double height = 1500.0;
     // A wall's.
     WallMaterial material = WallMaterial::Stone;  // brick, stone blocks, rough-hewn stone or fieldstone

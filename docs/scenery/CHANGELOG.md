@@ -1,5 +1,15 @@
 # Forge3D Scenery changelog
 
+## 0.50.0 Beta — Curved walls and fences (2026-12-08)
+
+- **Curved: smoothly through its points** (under the line's points): a wall, fence or hedge bends smoothly through
+  its points instead of going straight between them. A fence's posts stand along the curve (straight between
+  them, as real ones are); a wall is laid in short straight stretches with its piers on their spacing along the
+  curve; a castle wall's towers stay at its points, its stairs one flight to a run, its buttresses their
+  spacing apart along it; a hedge follows it smoothly.
+- Gateways, gates and gaps on a curve: each gets a straight piece of its own, where you click.
+- Saved in file format 96 (Forge3D 0.172 or later opens it).
+
 ## 0.49.0 Beta — Gates, gaps and more fences (2026-12-08)
 
 - **Gates and gaps** in any wall, fence or hedge: **Add Gate or Gap** (a wall: Add Gateway or Gap; a hedge: Add

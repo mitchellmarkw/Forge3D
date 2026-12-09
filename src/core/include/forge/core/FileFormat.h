@@ -167,7 +167,8 @@ namespace forge::file {
 //  93  A boundary's "ruin" {broken, missing (%), shellHoles, rubble}
 //  94  A tree's kind "bamboo", "cactus" or "pine", its alien "crystal" or "coral"; its "twoShapes"
 //  95  A wall's or fence's kind "palisade", "ranch", "railings" or "hurdles"; a gate's "style" ("gap", "gate")
-inline constexpr int kFormatVersion = 95;
+//  96  A wall's or fence's "curved"
+inline constexpr int kFormatVersion = 96;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";

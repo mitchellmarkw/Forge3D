@@ -366,3 +366,54 @@ TEST_CASE("Walls, fences and hedges: gaps and gates in them", "[boundary]")
     CHECK(other.find(id)->boundary->gates.at(0).style == GateStyle::Gap);
     CHECK(other.find(id)->boundary == doc.find(id)->boundary);
 }
+
+TEST_CASE("Walls, fences and hedges: curved through their points", "[boundary]")
+{
+    for (BoundaryKind kind : {BoundaryKind::Wall, BoundaryKind::Picket, BoundaryKind::Palisade, BoundaryKind::Hedge}) {
+        INFO(boundary::title(kind));
+        BoundarySpec s = boundary::defaults(kind);
+        s.points = {{0, 0}, {6000, 0}, {6000, 6000}};
+        const double k = 1.0 / s.scale;
+        const double straight = boundary::length(s);
+        const float straightLow = boundary::make(s).bounds().min[1];
+        s.curved = true;
+        // Through every point, bowing out past the corner: a little longer.
+        const double curved = boundary::length(s);
+        CHECK(curved > straight);
+        CHECK(curved < 1.15 * straight);
+        const Mesh m = boundary::make(s);
+        CHECK(volumeOf(m) > 0);
+        const auto near = [&](double x, double y) {
+            const float r = 0.6f * float(std::max(s.thickness, 300.0) * k);
+            for (std::size_t i = 0; i + 2 < m.positions.size(); i += 3)
+                if (std::abs(m.positions[i] - float(x * k)) < r && std::abs(m.positions[i + 1] - float(y * k)) < r)
+                    return true;
+            return false;
+        };
+        CHECK(near(0, 0));
+        CHECK(near(6000, 0));  // through its corner
+        CHECK(near(6000, 6000));
+        CHECK(m.bounds().min[1] < straightLow - 100.0 * k);  // bowing out below the first run
+        // A gate or gateway clicked on the curve goes where it was clicked, in its run.
+        const auto g = boundary::gateAt(s, {2000 * k, -100, 0.5 * s.height * k}, {0, 1, 0});
+        REQUIRE(g);
+        CHECK(g->segment == 0);
+        CHECK_THAT(g->along, WithinAbs(2000.0, 300.0));
+        s.gates = {*g};
+        CHECK(volumeOf(boundary::make(s)) > 0);
+        CHECK(boundary::make(s, true).triangleCount() > 0);
+    }
+    // Saved and read back.
+    Document doc;
+    CommandStack stack(doc);
+    BoundarySpec s = lShaped(BoundaryKind::Ranch);
+    s.curved = true;
+    const ObjectId id = boundary::add(stack, doc, s, "Ranch", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_fence_curved.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(other.find(id)->boundary->curved);
+    CHECK(other.find(id)->boundary == doc.find(id)->boundary);
+}

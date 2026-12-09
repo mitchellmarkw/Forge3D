@@ -55,6 +55,7 @@ private:
     QDoubleSpinBox* m_height = nullptr;
     QPushButton* m_add = nullptr;
     QCheckBox* m_closed = nullptr;
+    QCheckBox* m_curved = nullptr;  // slice 165
     QLabel* m_points = nullptr;
     QWidget* m_wall = nullptr;
     QComboBox* m_material = nullptr;
