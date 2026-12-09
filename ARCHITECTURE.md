@@ -2217,6 +2217,21 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Moats and wells (slice 168, Forge3D 0.175.0, Scenery 0.53.0, file format 99)
+
+- `TerrainFeatureKind` gains Moat (a line: `isLine`, not `isPart`) and Well (a part: `isPart`, turned by its
+  angle). In `ground()` a moat cuts a flat bed (the ground at its middle line less its depth, never through the
+  base) with near-upright sides (0.5w to 0.52w), and shares the river's water: `waterTop` puts a moat's water
+  0.65 of the way up from its bed to the lowest of its bank sampled along its line on the piece.
+- `moatLining`: each side in its own frame (u along from its own end, v out to that side), in two-stone lengths:
+  the rim found by `groundAt` just past the side, a backing slab into the bank, stones in courses (running bond,
+  joints left between them; one course in quick mode) from the bed to the rim, and a coping slab over the water;
+  then intersected with the base's prism (`outlinePoints`) so a moat running off the edge stops there. Merged
+  with the parts.
+- The well in `techPart`: a grooved ring (disc less its shaft to 0.2 of its height), a coping lip, two posts, an
+  extruded gable roof, a winch drum (a disc turned across X) with a crank, a rope reaching into the drum and a
+  lathe-turned bucket. `tallest` allows for its roof, `marker` uses it.
+
 ## Six- and eight-sided towers; chapels (slice 167, Forge3D 0.174.0, Scenery 0.52.0, file format 98)
 
 - `TowerShape` gains Hexagonal and Octagonal. `sidesOf` (0 round, 4, 6, 8), `towerSide` (a side's length:

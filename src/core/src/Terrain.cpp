@@ -2,6 +2,8 @@
 #include "forge/core/Transform.h"
 #include "forge/core/Terrain.h"
 
+#include "LatheMesh.h"
+
 #include <functional>
 
 #include "forge/core/CommandStack.h"
@@ -248,8 +250,22 @@ double groundNoPaths(const TerrainSpec& s, const Noise& noise, double x, double 
 double waterTop(const TerrainSpec& s, const Noise& noise, const TerrainFeature& f)
 {
     const double k = 1.0 / s.scale;
-    const double g = std::min({groundNoPaths(s, noise, f.x * k, f.y * k), groundNoPaths(s, noise, f.x2 * k, f.y2 * k),
+    double g = std::min({groundNoPaths(s, noise, f.x * k, f.y * k), groundNoPaths(s, noise, f.x2 * k, f.y2 * k),
                                groundNoPaths(s, noise, (f.x + f.x2) / 2 * k, (f.y + f.y2) / 2 * k)});
+    if (f.kind == TerrainFeatureKind::Moat) {
+        // A moat's (slice 168): most of the way up from its bed (never through the base) to the lowest
+        // of its bank along it, on the piece.
+        double low = g;
+        for (int i = 0; i <= 16; ++i) {
+            const double t = i / 16.0, x = (f.x + (f.x2 - f.x) * t) * k, y = (f.y + (f.y2 - f.y) * t) * k;
+            if (outline(s, x, y) <= 0)
+                low = std::min(low, groundNoPaths(s, noise, x, y));
+        }
+        g = low;
+        const double floor = std::max(std::min(0.4 * s.baseThickness, 2.0), 2 * s.smallest) - s.baseThickness;
+        const double bed = std::max(g - f.depth * k, floor);
+        return bed + 0.65 * (g - bed);
+    }
     return g - 0.4 * f.depth * k;
 }
 
@@ -273,7 +289,7 @@ double ground(const TerrainSpec& s, const Noise& noise, double x, double y)
     // Rivers and trenches (slice 147).
     double parapet = 0.0;
     for (const TerrainFeature& f : s.features) {
-        if (f.kind != TerrainFeatureKind::River && f.kind != TerrainFeatureKind::Trench)
+        if (f.kind != TerrainFeatureKind::River && f.kind != TerrainFeatureKind::Trench && f.kind != TerrainFeatureKind::Moat)
             continue;
         const double w = std::max(f.size * k, 1e-3), D = f.depth * k;
         double cx, cy;
@@ -282,7 +298,11 @@ double ground(const TerrainSpec& s, const Noise& noise, double x, double y)
         if (d > 1.6 * w)
             continue;
         const double bed = groundNoPaths(s, noise, cx, cy) - D;
-        if (f.kind == TerrainFeatureKind::River) {
+        if (f.kind == TerrainFeatureKind::Moat) {
+            // A moat (slice 168): a flat bed, sides near upright (lined with stone, made apart).
+            const double t = 1.0 - smoothstep(0.5 * w, 0.52 * w, d);
+            h += (std::min(bed, h) - h) * t;
+        } else if (f.kind == TerrainFeatureKind::River) {
             // A rounded bed, banks sloping up.
             const double level = bed + 0.35 * D * std::min(1.0, (d / (0.5 * w)) * (d / (0.5 * w)));
             const double t = 1.0 - smoothstep(0.5 * w, 1.1 * w, d);
@@ -305,12 +325,12 @@ double ground(const TerrainSpec& s, const Noise& noise, double x, double y)
     // Rivers' water: a level surface with ripples; or for resin, a dam where the channel leaves
     // the piece so the resin stays in.
     for (const TerrainFeature& f : s.features) {
-        if (f.kind != TerrainFeatureKind::River)
+        if (f.kind != TerrainFeatureKind::River && f.kind != TerrainFeatureKind::Moat)
             continue;
         const double w = std::max(f.size * k, 1e-3);
         double cx, cy;
         nearestOnSegment(x, y, f.x * k, f.y * k, f.x2 * k, f.y2 * k, cx, cy);
-        if (std::hypot(x - cx, y - cy) > 0.8 * w)  // its channel and the foot of its banks
+        if (std::hypot(x - cx, y - cy) > (f.kind == TerrainFeatureKind::Moat ? 0.5 : 0.8) * w)  // its channel (and a river's banks' foot)
             continue;
         const double top = waterTop(s, noise, f);
         if (s.waterForResin) {
@@ -340,6 +360,8 @@ double tallest(const TerrainSpec& s)
                                 : f.kind == TerrainFeatureKind::ShellHole ? 0.6 * f.depth * k
                                 : f.kind == TerrainFeatureKind::Trench    ? 0.35 * f.depth * k
                                 : f.kind == TerrainFeatureKind::River     ? 0.6
+                                : f.kind == TerrainFeatureKind::Moat      ? std::max(0.6, 200.0 * k)  // (its coping)
+                                : f.kind == TerrainFeatureKind::Well      ? f.depth * k + std::max(1600.0 * k, 0.7 * f.size * k) + 0.4 * f.size * k + 300.0 * k + 1.0  // (its roof)
                                 : isPart(f.kind)                          ? f.depth * k + f.size * k + 1.0
                                                                           : 0.0);
     return top + extra;
@@ -477,6 +499,8 @@ const char* title(TerrainFeatureKind k)
     case TerrainFeatureKind::Console: return "Console";
     case TerrainFeatureKind::Pylon: return "Pylon";
     case TerrainFeatureKind::Pipe: return "Pipe";
+    case TerrainFeatureKind::Moat: return "Moat";
+    case TerrainFeatureKind::Well: return "Well";
     }
     return "";
 }
@@ -503,6 +527,8 @@ TerrainFeature feature(const TerrainSpec& s, TerrainFeatureKind k, double x, dou
     case TerrainFeatureKind::Console: f.size = std::min(1200.0, most), f.depth = 1100.0; break;
     case TerrainFeatureKind::Pylon: f.size = std::min(600.0, most), f.depth = 2000.0; break;
     case TerrainFeatureKind::Pipe: f.size = std::min(400.0, most), f.depth = 150.0; break;
+    case TerrainFeatureKind::Moat: f.size = std::min(4000.0, most), f.depth = 1500.0; break;
+    case TerrainFeatureKind::Well: f.size = std::min(1500.0, most), f.depth = 800.0; break;
     }
     return f;
 }
@@ -841,6 +867,47 @@ static MeshSolid techPart(const TerrainSpec& s, const TerrainFeature& f, const s
         turn += 22.5;
         break;
     }
+    case TerrainFeatureKind::Well: {
+        // A well (slice 168): a stone ring (its courses grooved, a coping on top, the shaft dark
+        // inside), two posts carrying a little gable roof, a winch drum between them with a crank,
+        // a rope down to a bucket.
+        const double R = S / 2, wt = std::max(0.16 * S, 2 * s.smallest), ch = std::max(250.0 * k, 3 * s.smallest);
+        const double groove = std::max(0.6 * s.smallest, 0.02 * S);
+        std::vector<MeshSolid> cuts{disc(R - wt, 0.2 * H, H + 1)};
+        for (double z = ch; z < H - 0.5 * ch; z += ch)
+            cuts.push_back(meshkernel::subtracted(disc(R + 1, z - groove / 2, z + groove / 2), {disc(R - groove, z - 1, z + 1)}));
+        std::vector<MeshSolid> all{meshkernel::subtracted(disc(R, 0, H), cuts)};
+        const double lip = std::max(0.08 * R, s.smallest), cop = std::max(100.0 * k, 2 * s.smallest);
+        all.push_back(meshkernel::subtracted(disc(R + lip, H, H + cop), {disc(R - wt - lip / 2, H - 1, H + cop + 1)}));
+        const double pw = std::max(120.0 * k, 2.5 * s.smallest), top = H + std::max(1600.0 * k, 1.4 * R);
+        const double px = R + lip - pw / 2;
+        for (const double x : {-px, px})
+            all.push_back(box(x - pw / 2, -pw / 2, 0.3 * H, x + pw / 2, pw / 2, top));
+        // The roof: a ridge along X over the posts, its slopes to the front and back.
+        const double half = 0.8 * R + pw, rise = 0.6 * half, e = std::max(100.0 * k, 2 * s.smallest), ov = std::max(0.15 * R, pw);
+        all.push_back(meshkernel::transformed(meshkernel::extruded({{{-half, 0}, {half, 0}, {half, e}, {0, e + rise}, {-half, e}}}, -px - pw / 2 - ov,
+                                                                   px + pw / 2 + ov),
+                                              Transform::translation({0, 0, top}) * Transform::rotationXYZ(90, 0, 90)));
+        // The winch: a drum across between the posts, a crank out past one, a rope, a bucket.
+        const double dz = H + 0.55 * (top - H), dr = std::max(0.12 * R, 1.5 * s.smallest);
+        const auto acrossX = [&](double rr, double x0, double x1, double zz) {
+            return meshkernel::transformed(disc(rr, x0, x1, 20), Transform::translation({0, 0, zz}) * Transform::rotationXYZ(0, 90, 0));
+        };
+        all.push_back(acrossX(dr, -px, px, dz));
+        all.push_back(acrossX(0.5 * dr, px, px + pw / 2 + 2.5 * dr, dz));
+        const double arm = std::max(0.25 * R, 3 * dr), hx = px + pw / 2 + 1.5 * dr, hw = std::max(0.6 * dr, s.smallest);
+        all.push_back(box(hx, -hw / 2, dz - arm, hx + hw, hw / 2, dz));
+        all.push_back(acrossX(0.45 * dr, hx, hx + 2.5 * dr, dz - arm));
+        const double rope = std::max(s.smallest * 0.8, 15.0 * k), bucketTop = H + 0.18 * (top - H), bh = std::max(0.22 * R, 3 * s.smallest);
+        all.push_back(box(-rope / 2, -dr - rope / 2, bucketTop - 0.5 * bh, rope / 2, -dr + rope / 2, dz));  // (into the bucket, into the drum)
+        const Mesh bucket = lathe::turned(4, 16, [&](int i, double) {
+            static const double rr[] = {0.0, 0.75, 1.0, 0.0}, zz[] = {0.0, 0.0, 1.0, 1.0};
+            return std::array<double, 2>{std::max(1e-3, rr[i] * 0.3 * R), bucketTop - bh + zz[i] * bh};
+        }, 0.0, -dr);
+        all.push_back(meshkernel::fromTriangles(bucket.positions, bucket.indices));
+        m = meshkernel::merged(all);
+        break;
+    }
     case TerrainFeatureKind::Pipe: {
         // Along its line, raised on supports, a flange at each end.
         const double ax = f.x * k, ay = f.y * k, bx = f.x2 * k, by = f.y2 * k;
@@ -865,6 +932,65 @@ static MeshSolid techPart(const TerrainSpec& s, const TerrainFeature& f, const s
     }
     const double g = groundAt(f.x * k, f.y * k) - 0.3;  // sunk a little into the ground
     return meshkernel::transformed(m, Transform::translation({cx, cy, g}) * Transform::rotationXYZ(0, 0, turn));
+}
+
+// A moat's sides (slice 168): stones laid in courses up each side from its bed, a gap between them,
+// on a backing into the bank; a coping of slabs along the top, standing a little over the water.
+static MeshSolid moatLining(const TerrainSpec& s, const TerrainFeature& f, const std::function<double(double, double)>& groundAt,
+                            bool quick)
+{
+    const double k = 1.0 / s.scale, sm = s.smallest;
+    const double ax = f.x * k, ay = f.y * k, bx = f.x2 * k, by = f.y2 * k;
+    const double L = std::hypot(bx - ax, by - ay), w = std::max(f.size * k, 1e-3), D = f.depth * k;
+    if (L < 1e-6)
+        return MeshSolid{};
+    const double ux = (bx - ax) / L, uy = (by - ay) / L;
+    const double tt = std::max(250.0 * k, 2 * sm), ch = std::max(300.0 * k, 3 * sm), sl = 2 * ch;
+    const double jw = std::max(0.6 * sm, 20.0 * k), cop = std::max(150.0 * k, 2 * sm), over = std::max(60.0 * k, sm);
+    std::vector<MeshSolid> all;
+    for (const double side : {-1.0, 1.0}) {
+        // In the side's own frame: u along (from its own end: a's for one side, b's for the other),
+        // v out from the channel's middle line to its left (this side), z up.
+        const double ox = side > 0 ? ax : bx, oy = side > 0 ? ay : by, dx = side * ux, dy = side * uy;
+        const double inner = 0.5 * w - 0.6 * tt;  // the stones' face, standing a little into the channel
+        for (double u0 = 0; u0 < L - 1e-6; u0 += sl) {
+            const double u1 = std::min(L, u0 + sl), um = (u0 + u1) / 2;
+            const double px = ox + dx * um, py = oy + dy * um;
+            const double rim = groundAt(px - dy * (0.5 * w + 2 * tt), py + dx * (0.5 * w + 2 * tt));
+            // (its bed as the ground's: never through the base)
+            const double bed = std::max(rim - D, std::max(std::min(0.4 * s.baseThickness, 2.0), 2 * sm));
+            if (rim - bed < 2 * sm)
+                continue;
+            // The backing, then the stones in courses (every other one half a stone along).
+            std::vector<MeshSolid> run{meshkernel::extruded({{{u0, inner + 0.3 * tt}, {u1, inner + 0.3 * tt}, {u1, inner + 2 * tt}, {u0, inner + 2 * tt}}},
+                                                            bed - 0.5, rim)};
+            int course = 0;
+            for (double z = bed; z < rim - 0.4 * ch; z += ch, ++course) {
+                const double shift = course % 2 ? sl / 2 : 0.0;
+                for (double a = u0 - shift; a < u1 - 1e-6; a += sl) {
+                    const double s0 = std::max(u0, a) + (a > u0 ? jw / 2 : 0.0), s1 = std::min(u1, a + sl) - (a + sl < u1 ? jw / 2 : 0.0);
+                    if (s1 - s0 < 2 * sm)
+                        continue;
+                    run.push_back(meshkernel::extruded({{{s0, inner}, {s1, inner}, {s1, inner + 0.4 * tt}, {s0, inner + 0.4 * tt}}}, z + jw / 2,
+                                                       std::min(rim, z + ch - jw / 2)));
+                }
+                if (quick)
+                    break;  // (quick: one course shows it)
+            }
+            // The coping: a slab along the top, over the water's edge.
+            run.push_back(meshkernel::extruded({{{u0 + jw / 2, inner - over}, {u1 - jw / 2, inner - over}, {u1 - jw / 2, inner + 2.5 * tt},
+                                                 {u0 + jw / 2, inner + 2.5 * tt}}},
+                                               rim - 0.2, rim + cop));
+            // Into place: u along the line, v out to this side.
+            const double ang = std::atan2(dy, dx) * 180.0 / kPi;
+            const Transform tr = Transform::translation({ox, oy, 0}) * Transform::rotationXYZ(0, 0, ang);
+            MeshSolid piece = meshkernel::merged(run);
+            all.push_back(meshkernel::transformed(piece, tr));
+        }
+    }
+    // Kept within the base (a moat may run off its edge, on to the next piece).
+    const Mesh edge = prism(outlinePoints(s, 0.0), -1.0, 1e4);
+    return meshkernel::intersected({meshkernel::merged(all), meshkernel::fromTriangles(edge.positions, edge.indices)});
 }
 
 TerrainSpec techTile(double scale)
@@ -967,6 +1093,8 @@ Mesh make(const TerrainSpec& s, bool quick)
         for (const TerrainFeature& f : s.features)
             if (isPart(f.kind))
                 parts.push_back(techPart(s, f, groundAt));
+            else if (f.kind == TerrainFeatureKind::Moat)
+                parts.push_back(moatLining(s, f, groundAt, quick));
         if (parts.size() > 1)
             made = meshkernel::merged(parts);
     }
