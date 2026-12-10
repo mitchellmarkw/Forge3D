@@ -27,6 +27,9 @@ enum class AlienStyle { Pods, Spiral, Tendrils, Mushroom, Crystal, Coral, Eyesta
 // straight trunk rough with old leaf bases, a dense crown of stiffer fronds, hanging bunches of dates.
 // Fan: a straight trunk, round fan-shaped leaves on long stalks.
 enum class PalmStyle { Coconut, Date, Fan };
+// What it stands on (slice 173). Flat: its roots cut flat, as before. Peg: a round peg under its foot,
+// to push into a hole in a base or terrain. Base: a round, bevelled base under it (a gaming base).
+enum class TreeFoot { Flat, Peg, Base };
 
 struct TreeSpec {
     double scale = 35.0;
@@ -41,6 +44,11 @@ struct TreeSpec {
     AlienStyle alien = AlienStyle::Pods;  // an alien tree's style
     bool fruit = true;                    // a fruit tree's fruit (slice 172: a palm's, an eyestalk's pupils)
     PalmStyle palm = PalmStyle::Coconut;  // (slice 172)
+    // Slice 173: its foot; its peg's or base's diameter and its peg's length or base's thickness,
+    // as printed (model mm; 0: worked out from the tree).
+    TreeFoot foot = TreeFoot::Flat;
+    double footSize = 0.0;
+    double footHeight = 0.0;
     // Slice 158: its trunk (and branches) and its foliage two shapes, each its own colour (a
     // cactus's flowers, a crystal tree's crystals, a coral's tips are its "foliage"). Slice 172: its
     // fruit (coconuts, dates, pupils) a third shape, its own colour.

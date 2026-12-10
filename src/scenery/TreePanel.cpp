@@ -147,6 +147,34 @@ TreePanel::TreePanel(QWidget* parent) : QWidget(parent)
     tree->addLayout(leafForm);
     layout->addWidget(treeBox);
 
+    // What it stands on (slice 173), the label resting on its list.
+    auto* footBox = new QGroupBox(tr("What it stands on"));
+    auto* foot = new QVBoxLayout(footBox);
+    auto* footColumn = new QVBoxLayout;
+    footColumn->setSpacing(0);
+    footColumn->addWidget(new QLabel(tr("Foot:")));
+    m_foot = new QComboBox;
+    for (TreeFoot f : {TreeFoot::Flat, TreeFoot::Peg, TreeFoot::Base})
+        m_foot->addItem(tr(tree::title(f)));
+    m_foot->setToolTip(tr("Flat: its roots cut flat to stand on. A peg: a round peg under its foot, to push into a "
+                          "hole in a base or the terrain. A round base: a bevelled gaming base under it"));
+    footColumn->addWidget(m_foot);
+    foot->addLayout(footColumn);
+    auto* footForm = new QFormLayout;
+    m_footSize = spin(0, 200, 1, 0.5, tr(" mm"), tr("As printed: the peg's or base's diameter (Auto: worked out from the tree)"));
+    m_footSize->setSpecialValueText(tr("Auto"));
+    m_footSizeLabel = new QLabel(tr("Diameter:"));
+    footForm->addRow(m_footSizeLabel, m_footSize);
+    m_footHeight = spin(0, 30, 1, 0.5, tr(" mm"), tr("As printed: the peg's length, or the base's thickness (Auto: 3 mm "
+                                                     "for a base, a peg 1.5 times its diameter)"));
+    m_footHeight->setSpecialValueText(tr("Auto"));
+    m_footHeightLabel = new QLabel;
+    footForm->addRow(m_footHeightLabel, m_footHeight);
+    foot->addLayout(footForm);
+    m_footNote = wrapped({});
+    foot->addWidget(m_footNote);
+    layout->addWidget(footBox);
+
     auto* shapeBox = new QGroupBox(tr("Which one"));
     auto* shape = new QVBoxLayout(shapeBox);
     shape->addWidget(wrapped(tr("Every tree is different: New Shape makes another of the same kind and size.")));
@@ -188,7 +216,8 @@ TreePanel::TreePanel(QWidget* parent) : QWidget(parent)
         showKind();
         emit changed();
     };
-    for (QDoubleSpinBox* b : {m_height, m_crown, m_trunk, m_smallest})
+    connect(m_foot, &QComboBox::currentIndexChanged, this, changedHere);
+    for (QDoubleSpinBox* b : {m_height, m_crown, m_trunk, m_smallest, m_footSize, m_footHeight})
         connect(b, &QDoubleSpinBox::valueChanged, this, changedHere);
     for (QSpinBox* b : {m_branches, m_foliage, m_lean, m_seed})
         connect(b, &QSpinBox::valueChanged, this, changedHere);
@@ -289,6 +318,9 @@ void TreePanel::load()
     m_twoShapes->setChecked(m_spec.twoShapes);
     m_alien->setCurrentIndex(int(m_spec.alien));
     m_palm->setCurrentIndex(int(m_spec.palm));
+    m_foot->setCurrentIndex(int(m_spec.foot));
+    m_footSize->setValue(m_spec.footSize);
+    m_footHeight->setValue(m_spec.footHeight);
     m_foliage->setValue(int(std::lround(m_spec.foliage * 100)));
     m_lean->setValue(int(std::lround(m_spec.lean)));
     m_seed->setValue(int(m_spec.seed));
@@ -309,6 +341,9 @@ void TreePanel::readFields()
     m_spec.twoShapes = m_twoShapes->isChecked();
     m_spec.alien = AlienStyle(m_alien->currentIndex());
     m_spec.palm = PalmStyle(m_palm->currentIndex());
+    m_spec.foot = TreeFoot(m_foot->currentIndex());
+    m_spec.footSize = m_footSize->value();
+    m_spec.footHeight = m_footHeight->value();
     m_spec.foliage = m_foliage->value() / 100.0;
     m_spec.lean = m_lean->value();
     m_spec.seed = std::uint32_t(m_seed->value());
@@ -333,6 +368,21 @@ void TreePanel::showKind()
     const bool leafy = (m_spec.leaves && !dead) || alien;
     m_foliageLabel->setVisible(leafy);
     m_foliage->setVisible(leafy);
+    // Its foot.
+    const bool footed = m_spec.foot != TreeFoot::Flat;
+    for (QWidget* w : {static_cast<QWidget*>(m_footSize), static_cast<QWidget*>(m_footHeight),
+                       static_cast<QWidget*>(m_footSizeLabel), static_cast<QWidget*>(m_footHeightLabel),
+                       static_cast<QWidget*>(m_footNote)})
+        w->setVisible(footed);
+    m_footHeightLabel->setText(m_spec.foot == TreeFoot::Peg ? tr("Length:") : tr("Thickness:"));
+    const auto made = tree::footOf(m_spec);
+    m_footNote->setText(m_spec.foot == TreeFoot::Peg
+                            ? tr("A peg %1 mm across, %2 mm long: make its hole %3 mm across (a little over), and "
+                                 "at least %2 mm deep. Set on Terrain pushes the peg into the ground.")
+                                  .arg(made[0], 0, 'f', 1)
+                                  .arg(made[1], 0, 'f', 1)
+                                  .arg(made[0] + 0.3, 0, 'f', 1)
+                            : tr("A base %1 mm across, %2 mm thick.").arg(made[0], 0, 'f', 0).arg(made[1], 0, 'f', 1));
     const double k = 1.0 / m_spec.scale;
     m_size->setText(tr("On the plate: about %1 mm tall, %2 mm across, at 1:%3. Branches thinner than %4 mm are "
                        "thickened to print.")

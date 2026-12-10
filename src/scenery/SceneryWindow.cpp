@@ -2477,7 +2477,9 @@ void SceneryWindow::setOnTerrain()
     }
     const Vec3 localMid = toLocal.apply(mid);
     const double target = frame.apply({localMid[0], localMid[1], seat.z})[2];
-    const double dz = target - zLow;
+    double dz = target - zLow;
+    if (owner->tree && owner->tree->foot == TreeFoot::Peg)
+        dz -= tree::footOf(*owner->tree)[1];  // (its peg pushed into the ground)
     m_stack.beginMacro(pad ? "Set on Terrain (a pad)" : "Set on Terrain");
     try {
         if (pad)

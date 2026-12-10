@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.180.0 Beta — Slice 173: opens Scenery's trees on pegs and bases (2026-12-09)
+
+- Forge3D opens Scenery 0.57's trees standing on a peg or a round base.
+- File format 103 (a tree's "foot", "footSize", "footHeight").
+
 ## 0.179.0 Beta — Slice 172: opens Scenery's new palms and eyestalk trees (2026-12-09)
 
 - Forge3D opens Scenery 0.56's trees: date and fan palms, eyes on stalks, fruit as a shape of its own.

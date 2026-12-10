@@ -2217,6 +2217,16 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## A tree's peg or base (slice 173, Forge3D 0.180.0, Scenery 0.57.0, file format 103)
+
+- `TreeSpec::foot` (`TreeFoot` Flat, Peg, Base), `footSize`, `footHeight` (printed mm; 0 = auto). `footOf` gives
+  the sizes made: a peg 0.7 of the trunk (2–6 mm) by 1.5 times that (at least 3 mm); a base the least gaming
+  size (25/32/40/50/60) that takes a third of the crown or 2.6 trunks, 3 mm thick.
+- `footMesh` (lathe-turned: a peg chamfered at its tip, reaching up into the trunk; a base bevelled at its top
+  edge) and `lifted`: at the end of `makeParts` every part is raised by the peg's length or base's thickness
+  and the foot is merged with the wood (appended in quick mode).
+- `setOnTerrain` lowers a pegged tree by its peg's length, so the peg goes into the ground.
+
 ## Palms, eyestalks, fruit as its own shape (slice 172, Forge3D 0.179.0, Scenery 0.56.0, file format 102)
 
 - `TreeSpec::palm` (`PalmStyle` Coconut, Date, Fan); `AlienStyle::Eyestalks`. `Tree` gains `fruit` clumps,

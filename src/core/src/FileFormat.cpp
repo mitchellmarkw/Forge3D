@@ -646,6 +646,12 @@ json bodyToJson(const Body& b)
             j["tree"]["twoShapes"] = true;  // slice 158
         if (t.kind == TreeKind::Palm)
             j["tree"]["palm"] = palms[int(t.palm)];  // slice 172
+        if (t.foot != TreeFoot::Flat) {               // slice 173
+            static const char* feet[] = {"flat", "peg", "base"};
+            j["tree"]["foot"] = feet[int(t.foot)];
+            j["tree"]["footSize"] = t.footSize;
+            j["tree"]["footHeight"] = t.footHeight;
+        }
     }
     if (b.isBoolean() && b.boolean->cutJoint) {
         const CutJoint& c = *b.boolean->cutJoint;
@@ -1495,6 +1501,10 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             {
                 const std::string pa = tj->value("palm", std::string("coconut"));
                 t.palm = pa == "date" ? PalmStyle::Date : pa == "fan" ? PalmStyle::Fan : PalmStyle::Coconut;
+                const std::string ft = tj->value("foot", std::string("flat"));
+                t.foot = ft == "peg" ? TreeFoot::Peg : ft == "base" ? TreeFoot::Base : TreeFoot::Flat;
+                t.footSize = tj->value("footSize", 0.0);
+                t.footHeight = tj->value("footHeight", 0.0);
             }
             t.fruit = tj->value("fruit", t.fruit);
             t.height = tj->value("height", t.height);
