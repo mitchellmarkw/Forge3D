@@ -2217,6 +2217,13 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Scenery's ribbon scrolls (slice 171, Scenery 0.55.1)
+
+- `SceneryWindow::buildRibbon` puts its row of buttons in a frameless `QScrollArea` (horizontal bar as needed,
+  `QSizePolicy::Ignored` across, its height fixed to the row's plus a scroll bar), as Forge3D's `RibbonScroll`
+  does. The row's minimum width no longer sets the window's, so a designer's dock opening on a narrow screen
+  stays on it.
+
 ## Set on Terrain; level pads (slice 170, Forge3D 0.177.0, Scenery 0.55.0, file format 101)
 
 - `TerrainFeatureKind::Pad`: `size` its width, `depth` its length, `angle` its turn. In `ground()` (after paths

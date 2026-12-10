@@ -1,5 +1,12 @@
 # Forge3D Scenery changelog
 
+## 0.55.1 Beta — Panels open on smaller screens (2026-12-09)
+
+- Fixed: on a screen narrower than all the buttons along the top (a laptop, or a screen scaled up in Windows),
+  New Building, New Terrain and the rest opened their panel off the right-hand side of the screen, until the
+  panel's title bar was double-clicked. The buttons along the top now scroll sideways when they don't all fit,
+  so the window stays within the screen and the panel opens beside the view.
+
 ## 0.55.0 Beta — Set on Terrain; level pads (2026-12-09)
 
 - **Set on Terrain** (under Turn Right 90°, and Edit > Set on Terrain, Ctrl+Shift+T): moves the shape picked in
