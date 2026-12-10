@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.178.0 Beta — Slice 171: Scenery 0.55.1, its panels open on smaller screens (2026-12-09)
+
+- Scenery only (see its changelog); Forge3D unchanged.
+
 ## 0.177.0 Beta — Slice 170: opens Scenery's terrain with level pads (2026-12-09)
 
 - Forge3D opens Scenery 0.55's terrain with level pads (as Set on Terrain makes under a building).

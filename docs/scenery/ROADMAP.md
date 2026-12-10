@@ -60,8 +60,9 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S51 (Forge3D 166) | Plaster or render and concrete blocks; shop fronts and loading doors | Done |
 | S52 (Forge3D 167) | Six- and eight-sided towers; a chapel and bell cotes | Done |
 | S53 (Forge3D 168) | Moats, their sides lined with stone; wells | Done |
-| S54 (Forge3D 169) | Roads with kerbs, pavements and a centre line; paths laid with their own surface, edging stones | **Delivered for testing** |
-| S55 (Forge3D 170) | Set on Terrain: a building on a level pad, a rock or tree on the ground | **Delivered for testing** |
+| S54 (Forge3D 169) | Roads with kerbs, pavements and a centre line; paths laid with their own surface, edging stones | Done |
+| S55 (Forge3D 170) | Set on Terrain: a building on a level pad, a rock or tree on the ground | Done |
+| S55.1 (Forge3D 171) | Fix: panels open on screens narrower than the buttons along the top | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

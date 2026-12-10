@@ -47,6 +47,7 @@
 #include <QNetworkReply>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QStyle>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSettings>
@@ -628,7 +629,6 @@ QWidget* SceneryWindow::buildRibbon()
 {
     auto* tabs = new QTabWidget;
     tabs->setDocumentMode(true);
-    tabs->setMaximumHeight(118);
 
     auto* page = new QWidget;
     auto* row = new QHBoxLayout(page);
@@ -820,7 +820,21 @@ QWidget* SceneryWindow::buildRibbon()
     coming->setStyleSheet(QStringLiteral("color: palette(mid);"));
     row->addSpacing(24);
     row->addWidget(coming, 1);
-    tabs->addTab(page, tr("Scenery"));
+    // The buttons scroll sideways when the window's too narrow for them all, so they never make the
+    // window wider than the screen (which pushed the designers' panels off its right-hand side).
+    auto* across = new QScrollArea;
+    across->setWidget(page);
+    across->setWidgetResizable(true);
+    across->setFrameShape(QFrame::NoFrame);
+    across->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    across->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    across->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    across->setMinimumWidth(200);
+    // (as tall as the buttons, and a scroll bar under them for a narrow screen)
+    across->setFixedHeight(page->sizeHint().height() + across->style()->pixelMetric(QStyle::PM_ScrollBarExtent) + 2);
+    across->viewport()->setAutoFillBackground(false);
+    page->setAutoFillBackground(false);
+    tabs->addTab(across, tr("Scenery"));
     return tabs;
 }
 
