@@ -86,4 +86,4 @@ section; move an item to the roadmap when it's picked up.
 
 ## Releases
 
-- Published: Forge3D 0.167.0 and Forge3D Scenery 0.47.0 (2026-12-08; before them: 0.148.0 and Scenery 0.30.0).
+- Published: Forge3D 0.181.0 and Forge3D Scenery 0.58.0 (2026-12-10; before them: 0.167.0 and Scenery 0.47.0).
