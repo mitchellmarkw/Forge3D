@@ -361,3 +361,65 @@ TEST_CASE("Trees: the fruit goes with its tree, and is saved", "[tree][palms]")
     CHECK(other.find(id)->tree->palm == PalmStyle::Date);
     CHECK(other.find(e)->tree->alien == AlienStyle::Eyestalks);
 }
+
+// Slice 173: a peg or a base under a tree.
+TEST_CASE("Trees: on a peg or a round base", "[tree][foot]")
+{
+    TreeSpec s = tree::defaults(TreeKind::Broadleaf);
+    const double k = 1.0 / s.scale;
+    CHECK(tree::footOf(s) == std::array<double, 2>{0.0, 0.0});
+    // A peg: the tree lifted by its length, the peg narrow under it, joined to the wood.
+    TreeSpec peg = s;
+    peg.foot = TreeFoot::Peg;
+    const auto [pd, pl] = tree::footOf(peg);
+    CHECK(pd >= 2.0);
+    CHECK(pl >= 3.0);
+    const tree::Made pm = tree::makeParts(peg);
+    const Bounds pb = pm.wood.bounds();
+    CHECK_THAT(double(pb.min[2]), WithinAbs(0.0, 0.01));
+    double widest = 0;
+    for (std::size_t i = 0; i < pm.wood.positions.size(); i += 3)
+        if (pm.wood.positions[i + 2] < 0.8 * pl)
+            widest = std::max(widest, std::hypot(double(pm.wood.positions[i]), double(pm.wood.positions[i + 1])));
+    CHECK(widest <= pd / 2 + 0.01);
+    CHECK(meshkernel::pieces(meshkernel::fromTriangles(pm.wood.positions, pm.wood.indices)).size() == 1);
+    const Bounds flat = tree::make(s).bounds();
+    CHECK_THAT(double(tree::make(peg).bounds().max[2]), WithinAbs(double(flat.max[2]) + pl, 0.05));
+    // Sizes asked for are kept.
+    peg.footSize = 4.0;
+    peg.footHeight = 7.5;
+    CHECK(tree::footOf(peg) == std::array<double, 2>{4.0, 7.5});
+    // A base: a gaming size, 3 mm thick, under it, the tree on top.
+    TreeSpec base = s;
+    base.foot = TreeFoot::Base;
+    const auto [bd, bt] = tree::footOf(base);
+    CHECK((bd == 25.0 || bd == 32.0 || bd == 40.0 || bd == 50.0 || bd == 60.0));
+    CHECK(bd >= std::min(60.0, 0.33 * s.crownWidth * k) - 1e-9);
+    CHECK(bt == 3.0);
+    const Mesh bm = tree::make(base);
+    const Bounds bb = bm.bounds();
+    CHECK_THAT(double(bb.min[2]), WithinAbs(0.0, 0.01));
+    CHECK(bb.max[0] - bb.min[0] >= bd - 0.1);
+    CHECK_THAT(double(bb.max[2]), WithinAbs(double(flat.max[2]) + bt, 0.05));
+    CHECK(volumeOf(bm) > volumeOf(tree::make(s)) + 0.9 * 3.14159 * bd * bd / 4 * (bt - 1.0));
+    // In two shapes, the foliage lifted with it; quick too.
+    base.twoShapes = true;
+    const tree::Made parts = tree::makeParts(base);
+    CHECK(parts.foliage.bounds().min[2] > bt - 0.01);
+    CHECK(tree::make(base, true).bounds().max[2] > bt);
+    // A bad size: told.
+    base.footSize = 0.5;
+    CHECK_THROWS_AS(tree::check(base), std::invalid_argument);
+    // Saved and read back.
+    Document doc;
+    CommandStack stack(doc);
+    peg.twoShapes = false;
+    const ObjectId id = tree::add(stack, doc, peg, "Pegged", 0, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_tree_peg.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(other.find(id)->tree == doc.find(id)->tree);
+    CHECK(other.find(id)->tree->foot == TreeFoot::Peg);
+}

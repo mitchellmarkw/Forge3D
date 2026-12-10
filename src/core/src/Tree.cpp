@@ -7,6 +7,7 @@
 #include "forge/core/Document.h"
 #include "forge/core/Hinge.h"
 #include "forge/core/MeshKernel.h"
+#include "LatheMesh.h"
 #include "RockField.h"
 
 #include <algorithm>
@@ -1093,10 +1094,84 @@ void check(const TreeSpec& s)
         throw std::invalid_argument("A tree can lean at most 30 degrees.");
     if (!(s.smallest >= 0.02 && s.smallest <= 2))
         throw std::invalid_argument("The smallest detail must be from 0.02 to 2 mm.");
+    if (!(s.footSize == 0 || (s.footSize >= 1 && s.footSize <= 200)) || !(s.footHeight == 0 || (s.footHeight >= 0.5 && s.footHeight <= 30)))
+        throw std::invalid_argument("A peg or base must be from 1 to 200 mm across, from 0.5 to 30 mm tall or long.");
     if (s.height / s.scale < 10 * thinnest(s))
         throw std::invalid_argument("The tree is too small to print at this scale: make it taller, or the smallest "
                                     "detail finer.");
 }
+
+std::array<double, 2> footOf(const TreeSpec& s)
+{
+    const double k = 1.0 / s.scale;
+    switch (s.foot) {
+    case TreeFoot::Flat: return {0.0, 0.0};
+    case TreeFoot::Peg: {
+        const double d = s.footSize > 0 ? s.footSize : std::clamp(0.7 * s.trunkDiameter * k, 2.0, 6.0);
+        return {d, s.footHeight > 0 ? s.footHeight : std::max(3.0, 1.5 * d)};
+    }
+    case TreeFoot::Base: {
+        // (the gaming sizes: 25, 32, 40, 50 or 60 mm, the least that takes its roots or a third of its crown)
+        double d = s.footSize;
+        if (d <= 0) {
+            const double want = std::max(0.33 * s.crownWidth * k, 2.6 * s.trunkDiameter * k);
+            d = 60.0;
+            for (const double g : {25.0, 32.0, 40.0, 50.0, 60.0})
+                if (g >= want) {
+                    d = g;
+                    break;
+                }
+        }
+        return {d, s.footHeight > 0 ? s.footHeight : 3.0};
+    }
+    }
+    return {0.0, 0.0};
+}
+
+const char* title(TreeFoot f)
+{
+    switch (f) {
+    case TreeFoot::Flat: return "Flat (its roots cut flat)";
+    case TreeFoot::Peg: return "A peg under it";
+    case TreeFoot::Base: return "A round base";
+    }
+    return "";
+}
+
+namespace {
+
+// Its foot (slice 173), standing on Z = 0, and how far up it puts the tree.
+Mesh footMesh(const TreeSpec& s, double& lift)
+{
+    const auto [d, h] = footOf(s);
+    lift = 0.0;
+    if (s.foot == TreeFoot::Flat || d <= 0 || h <= 0)
+        return {};
+    const double r = d / 2;
+    if (s.foot == TreeFoot::Peg) {
+        // Its tip chamfered (to push in, and to print without elephant's foot), its top up into the foot.
+        lift = h;
+        const double c = std::min(0.25 * r, 0.6);
+        const double into = std::max(0.6 * s.trunkDiameter / s.scale / 2, 1.0);
+        static const int rings = 4;
+        const double rr[rings] = {r - c, r, r, 0.0}, zz[rings] = {0.0, c, h + into, h + into};
+        return lathe::turned(rings, 32, [&](int i, double) { return std::array<double, 2>{std::max(rr[i], 1e-3), zz[i]}; });
+    }
+    // A base: its top edge bevelled.
+    lift = h;
+    const double b = std::min(0.35 * h, 1.0);
+    static const int rings = 4;
+    const double rr[rings] = {r, r, r - b, 0.0}, zz[rings] = {0.0, h - b, h, h};
+    return lathe::turned(rings, 96, [&](int i, double) { return std::array<double, 2>{std::max(rr[i], 1e-3), zz[i]}; });
+}
+
+void lifted(Mesh& m, double by)
+{
+    for (std::size_t i = 2; i < m.positions.size(); i += 3)
+        m.positions[i] = float(m.positions[i] + by);
+}
+
+}  // namespace
 
 Made makeParts(const TreeSpec& s, bool quick)
 {
@@ -1232,6 +1307,13 @@ Made makeParts(const TreeSpec& s, bool quick)
         out.wood = join(wood.meshes);
         out.foliage = join(leafy.meshes);
         out.fruit = join(fruity.meshes);
+        double lift = 0.0;
+        const Mesh foot = footMesh(s, lift);
+        if (lift > 0) {
+            for (Mesh* m : {&out.wood, &out.foliage, &out.fruit})
+                lifted(*m, lift);
+            out.wood = join({out.wood, foot});
+        }
         return out;
     }
     const auto solidOf = [](const std::vector<Mesh>& meshes) {
@@ -1259,6 +1341,17 @@ Made makeParts(const TreeSpec& s, bool quick)
     }
     if (out.wood.indices.empty() && out.foliage.indices.empty())
         throw std::invalid_argument("The tree came out empty.");
+    // Its peg or base (slice 173): the tree lifted onto it, joined to its wood.
+    double lift = 0.0;
+    const Mesh foot = footMesh(s, lift);
+    if (lift > 0) {
+        for (Mesh* m : {&out.wood, &out.foliage, &out.fruit})
+            lifted(*m, lift);
+        const MeshSolid joined = meshkernel::merged(
+            {meshkernel::fromTriangles(out.wood.positions, out.wood.indices), meshkernel::fromTriangles(foot.positions, foot.indices)});
+        out.wood = Mesh{};
+        meshkernel::triangles(joined, out.wood.positions, out.wood.indices);
+    }
     return out;
 }
 

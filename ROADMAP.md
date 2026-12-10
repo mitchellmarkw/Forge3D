@@ -201,6 +201,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 170 | Scenery's Set on Terrain: buildings on level pads, rocks and trees on the ground (Scenery 0.55.0, file format 101) | Done (unreleased) |
 | 171 | Scenery 0.55.1: its panels open on screens narrower than its buttons | Done (unreleased) |
 | 172 | Scenery's coconut, date and fan palms; eyes on stalks; fruit as a shape of its own (Scenery 0.56.0, file format 102) | Done (unreleased) |
+| 173 | Scenery's trees on a peg or a round base (Scenery 0.57.0, file format 103) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

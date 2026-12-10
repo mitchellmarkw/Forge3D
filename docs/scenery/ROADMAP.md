@@ -64,6 +64,7 @@ Scenery for models and dioramas, built to scale, in the same .f3d files as Forge
 | S55 (Forge3D 170) | Set on Terrain: a building on a level pad, a rock or tree on the ground | Done |
 | S55.1 (Forge3D 171) | Fix: panels open on screens narrower than the buttons along the top | Done |
 | S56 (Forge3D 172) | Coconut, date and fan palms; eyes on stalks; fruit in its own colour | **Delivered for testing** |
+| S57 (Forge3D 173) | A peg or a round base under a tree | **Delivered for testing** |
 
 Small details are checked against the printer: a mortar line too fine to print becomes an engraved line, or is
 warned about.

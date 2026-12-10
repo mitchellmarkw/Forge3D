@@ -41,6 +41,9 @@ Made makeParts(const TreeSpec& s, bool quick = false);
 std::uint32_t woodColour(const TreeSpec& s);
 std::uint32_t foliageColour(const TreeSpec& s);
 std::uint32_t fruitColour(const TreeSpec& s);
+// Its peg's or base's diameter and its peg's length or base's thickness (model mm), as made.
+std::array<double, 2> footOf(const TreeSpec& s);
+const char* title(TreeFoot f);
 // Has it fruit (as made: a fruit tree's, a coconut or date palm's, an eyestalk's pupils)?
 bool fruiting(const TreeSpec& s);
 

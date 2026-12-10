@@ -1,5 +1,18 @@
 # Forge3D Scenery changelog
 
+## 0.57.0 Beta — A peg or a round base under a tree (2026-12-09)
+
+- **What it stands on** (Tree panel): **Foot:** (its label above its list) Flat (as before), **A peg under it**
+  or **A round base**.
+  - A peg: a round peg under the tree's foot, its tip chamfered, to push into a hole in a base or the terrain.
+    Its **Diameter** and **Length** (Auto: from the trunk; 1.5 times its diameter long); the panel gives the
+    hole to make for it. **Set on Terrain** pushes the peg into the ground.
+  - A round base: a bevelled gaming base under the tree, the tree standing on it, one with its trunk. Auto
+    picks 25, 32, 40, 50 or 60 mm, the least that takes a third of its crown; **Thickness** 3 mm.
+- Both are as printed (mm on the plate), whatever the scale. With the shapes apart, the base or peg goes with
+  the trunk.
+- Saved in file format 103 (Forge3D 0.180 or later opens it).
+
 ## 0.56.0 Beta — Palms, eyes on stalks, fruit in its own colour (2026-12-09)
 
 - A palm's kind (**Palm:**, its label above its list): **Coconut** (as before: a curved trunk, drooping fronds,
