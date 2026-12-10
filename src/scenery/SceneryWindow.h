@@ -159,6 +159,7 @@ private:
     QPushButton* m_newTimber = nullptr;  // slice 152
     QPushButton* m_splitFit = nullptr;  // Split to Fit (slice 141)
     QPushButton* m_panels = nullptr;    // Wall Panels (slice 143)
+    QPushButton* m_kit = nullptr;       // Kit Layout (slice 174)
     QPushButton* m_turnLeft = nullptr;  // turning (slice 161)
     QPushButton* m_setOnTerrain = nullptr;  // (slice 170)
     QPushButton* m_turnRight = nullptr;
@@ -285,6 +286,7 @@ private:
     // Turns the picked shape (and its pieces) about its middle, `degrees` anticlockwise seen from above.
     void turnSelected(double degrees);
     void setOnTerrain();  // slice 170
+    void kitLayout();     // slice 174
     bool designing() const
     {
         return m_build.active || m_rock.active || m_terrain.active || m_tree.active || m_boundary.active || m_fairy.active ||

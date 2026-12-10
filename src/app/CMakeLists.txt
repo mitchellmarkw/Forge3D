@@ -99,8 +99,6 @@ add_executable(Forge3D WIN32
     StampPanel.cpp
     PanelLinePanel.h
     PanelLinePanel.cpp
-    KitDialog.h
-    KitDialog.cpp
     PartsListDialog.h
     PartsListDialog.cpp
     ScaleCalculator.cpp

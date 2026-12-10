@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.181.0 Beta — Slice 174: Kit Layout shared with Scenery (2026-12-09)
+
+- Kit Layout's dialog now lives with the pieces both apps share; Scenery 0.58 has it too. Its Tree Name's
+  example now reads "e.g. Kit A". Nothing else changes in Forge3D.
+
 ## 0.180.0 Beta — Slice 173: opens Scenery's trees on pegs and bases (2026-12-09)
 
 - Forge3D opens Scenery 0.57's trees standing on a peg or a round base.
