@@ -633,7 +633,8 @@ json bodyToJson(const Body& b)
         const TreeSpec& t = *b.tree;
         static const char* kinds[] = {"broadleaf", "conifer", "dead", "palm", "willow", "birch", "cypress",
                                       "fruit",     "bush",    "alien", "bamboo", "cactus", "pine"};  // (bamboo on: slice 158)
-        static const char* aliens[] = {"pods", "spiral", "tendrils", "mushroom", "crystal", "coral"};
+        static const char* aliens[] = {"pods", "spiral", "tendrils", "mushroom", "crystal", "coral", "eyestalks"};
+        static const char* palms[] = {"coconut", "date", "fan"};
         j["tree"] = json{{"scale", t.scale},       {"kind", kinds[int(t.kind)]},
                          {"height", t.height},     {"crownWidth", t.crownWidth},
                          {"trunkDiameter", t.trunkDiameter}, {"branches", t.branches},
@@ -643,6 +644,8 @@ json bodyToJson(const Body& b)
                          {"smallest", t.smallest}, {"offset", t.offset}};
         if (t.twoShapes)
             j["tree"]["twoShapes"] = true;  // slice 158
+        if (t.kind == TreeKind::Palm)
+            j["tree"]["palm"] = palms[int(t.palm)];  // slice 172
     }
     if (b.isBoolean() && b.boolean->cutJoint) {
         const CutJoint& c = *b.boolean->cutJoint;
@@ -1486,8 +1489,13 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
                       : al == "mushroom" ? AlienStyle::Mushroom
                       : al == "crystal"  ? AlienStyle::Crystal
                       : al == "coral"    ? AlienStyle::Coral
+                      : al == "eyestalks" ? AlienStyle::Eyestalks
                                          : AlienStyle::Pods;
             t.twoShapes = tj->value("twoShapes", false);
+            {
+                const std::string pa = tj->value("palm", std::string("coconut"));
+                t.palm = pa == "date" ? PalmStyle::Date : pa == "fan" ? PalmStyle::Fan : PalmStyle::Coconut;
+            }
             t.fruit = tj->value("fruit", t.fruit);
             t.height = tj->value("height", t.height);
             t.crownWidth = tj->value("crownWidth", t.crownWidth);

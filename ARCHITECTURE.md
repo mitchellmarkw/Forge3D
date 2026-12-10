@@ -2217,6 +2217,18 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Palms, eyestalks, fruit as its own shape (slice 172, Forge3D 0.179.0, Scenery 0.56.0, file format 102)
+
+- `TreeSpec::palm` (`PalmStyle` Coconut, Date, Fan); `AlienStyle::Eyestalks`. `Tree` gains `fruit` clumps,
+  stretched by `fit`, turned by the lean, counted in `reachUp`/`reachOut`. A fruit tree's fruit moved there from
+  `leaves`; a coconut palm's nuts ring the trunk's top; a date palm's bunches are strands (wood) with dates round
+  their lower half, its trunk's leaf bases knobs in `lumps`; a fan palm's leaves are flat clumps facing out along
+  their stalks; an eyestalk's eye is a smooth clump (foliage), its pupil a flat clump on it (fruit).
+- `Made::fruit`: the fruit less the wood; the foliage is then less the wood and the fruit, so the three shapes
+  never overlap. `make` merges all three. `fruitColour`, `fruiting(s)` (has it fruit as made).
+- `bodies()` adds "<name> fruit" with `twoShapes`; `update()` matches the old pieces to the new by sort (the
+  fruit by its " fruit" name, else foliage), keeps their names and colours, adds or removes as needed.
+
 ## Scenery's ribbon scrolls (slice 171, Scenery 0.55.1)
 
 - `SceneryWindow::buildRibbon` puts its row of buttons in a frameless `QScrollArea` (horizontal bar as needed,

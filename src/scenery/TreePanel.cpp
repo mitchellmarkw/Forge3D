@@ -94,13 +94,28 @@ TreePanel::TreePanel(QWidget* parent) : QWidget(parent)
     alienColumn->addWidget(new QLabel(tr("Alien style:")));
     m_alien = new QComboBox;
     for (AlienStyle a : {AlienStyle::Pods, AlienStyle::Spiral, AlienStyle::Tendrils, AlienStyle::Mushroom, AlienStyle::Crystal,
-                         AlienStyle::Coral})
+                         AlienStyle::Coral, AlienStyle::Eyestalks})
         m_alien->addItem(tr(tree::title(a)));
     m_alien->setToolTip(tr("Pods: curving stalks with bulbs. Spiral: a corkscrew trunk with stacked discs. Tendrils: "
                            "curling arms. Giant mushroom: a stalk under a broad cap. Crystal: pointed crystals from a "
-                           "rock. Coral: branching coral with knobbed tips"));
+                           "rock. Coral: branching coral with knobbed tips. Eyes on stalks: an eye on each curving stalk, its "
+                           "pupil looking out"));
     alienColumn->addWidget(m_alien);
     tree->addWidget(m_alienRow);
+    // A palm's kind (slice 172), its label resting on its list.
+    m_palmRow = new QWidget;
+    auto* palmColumn = new QVBoxLayout(m_palmRow);
+    palmColumn->setContentsMargins(0, 0, 0, 0);
+    palmColumn->setSpacing(0);
+    palmColumn->addWidget(new QLabel(tr("Palm:")));
+    m_palm = new QComboBox;
+    for (PalmStyle p : {PalmStyle::Coconut, PalmStyle::Date, PalmStyle::Fan})
+        m_palm->addItem(tr(tree::title(p)));
+    m_palm->setToolTip(tr("Coconut: a curved trunk, drooping feathery fronds, coconuts under them. Date: a straight "
+                          "trunk rough with old leaf bases, a dense crown, bunches of dates. Fan: a straight trunk, "
+                          "round fan leaves on long stalks"));
+    palmColumn->addWidget(m_palm);
+    tree->addWidget(m_palmRow);
     auto* form = new QFormLayout;
     const QString real = tr(" mm");
     m_height = spin(300, 150000, 0, 500, real, tr("From the ground to the top of the crown"));
@@ -120,10 +135,10 @@ TreePanel::TreePanel(QWidget* parent) : QWidget(parent)
     m_fruit = new QCheckBox(tr("Fruit hanging from it"));
     m_fruit->setToolTip(tr("Little round fruit under the foliage clumps"));
     tree->addWidget(m_fruit);
-    m_twoShapes = new QCheckBox(tr("Trunk and foliage as two shapes (two colours)"));
+    m_twoShapes = new QCheckBox(tr("Trunk, foliage and fruit as shapes of their own (own colours)"));
     m_twoShapes->setToolTip(tr("The trunk and branches one shape, the foliage (a cactus's flowers, a crystal tree's "
-                               "crystals, a coral's tips) another, each its own colour: to print in two colours, or "
-                               "paint apart"));
+                               "crystals, a coral's tips) another, and any fruit (coconuts, dates, an eye's pupils) a "
+                               "third, each its own colour: to print in several colours, or paint apart"));
     tree->addWidget(m_twoShapes);
     auto* leafForm = new QFormLayout;
     m_foliage = whole(0, 100, 10, tr(" %"), tr("How big and full the clumps are"));
@@ -181,6 +196,7 @@ TreePanel::TreePanel(QWidget* parent) : QWidget(parent)
     connect(m_fruit, &QCheckBox::toggled, this, changedHere);
     connect(m_twoShapes, &QCheckBox::toggled, this, changedHere);
     connect(m_alien, &QComboBox::currentIndexChanged, this, changedHere);
+    connect(m_palm, &QComboBox::currentIndexChanged, this, changedHere);
     connect(m_kind, &QComboBox::currentIndexChanged, this, [this](int i) {
         if (m_loading)
             return;
@@ -272,6 +288,7 @@ void TreePanel::load()
     m_fruit->setChecked(m_spec.fruit);
     m_twoShapes->setChecked(m_spec.twoShapes);
     m_alien->setCurrentIndex(int(m_spec.alien));
+    m_palm->setCurrentIndex(int(m_spec.palm));
     m_foliage->setValue(int(std::lround(m_spec.foliage * 100)));
     m_lean->setValue(int(std::lround(m_spec.lean)));
     m_seed->setValue(int(m_spec.seed));
@@ -291,6 +308,7 @@ void TreePanel::readFields()
     m_spec.fruit = m_fruit->isChecked();
     m_spec.twoShapes = m_twoShapes->isChecked();
     m_spec.alien = AlienStyle(m_alien->currentIndex());
+    m_spec.palm = PalmStyle(m_palm->currentIndex());
     m_spec.foliage = m_foliage->value() / 100.0;
     m_spec.lean = m_lean->value();
     m_spec.seed = std::uint32_t(m_seed->value());
@@ -304,7 +322,14 @@ void TreePanel::showKind()
     m_alienRow->setVisible(alien);
     m_leaves->setVisible(!dead && !alien);
     m_leaves->setText(m_spec.kind == TreeKind::Cactus ? tr("Flowers on top") : tr("Leaves (foliage clumps)"));
-    m_fruit->setVisible(m_spec.kind == TreeKind::Fruit && m_spec.leaves);
+    m_palmRow->setVisible(m_spec.kind == TreeKind::Palm);
+    TreeSpec fruity = m_spec;
+    fruity.fruit = true;
+    m_fruit->setVisible(tree::fruiting(fruity));
+    m_fruit->setText(m_spec.kind == TreeKind::Palm   ? (m_spec.palm == PalmStyle::Date ? tr("Dates hanging in bunches")
+                                                                                       : tr("Coconuts under the fronds"))
+                     : m_spec.kind == TreeKind::Alien ? tr("Pupils on the eyes")
+                                                      : tr("Fruit hanging from it"));
     const bool leafy = (m_spec.leaves && !dead) || alien;
     m_foliageLabel->setVisible(leafy);
     m_foliage->setVisible(leafy);

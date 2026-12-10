@@ -21,7 +21,12 @@ namespace forge {
 // boughs (a Scots pine).
 enum class TreeKind { Broadleaf, Conifer, Dead, Palm, Willow, Birch, Cypress, Fruit, Bush, Alien, Bamboo, Cactus, Pine };
 // (Slice 158.) Crystal: pointed six-sided crystals from a rock. Coral: branching coral, knobbed tips.
-enum class AlienStyle { Pods, Spiral, Tendrils, Mushroom, Crystal, Coral };
+// (Slice 172.) Eyestalks: curving stalks, an eye on each, its pupil looking out (its "fruit").
+enum class AlienStyle { Pods, Spiral, Tendrils, Mushroom, Crystal, Coral, Eyestalks };
+// A palm's kind (slice 172). Coconut: a curved trunk, drooping feathery fronds, coconuts. Date: a
+// straight trunk rough with old leaf bases, a dense crown of stiffer fronds, hanging bunches of dates.
+// Fan: a straight trunk, round fan-shaped leaves on long stalks.
+enum class PalmStyle { Coconut, Date, Fan };
 
 struct TreeSpec {
     double scale = 35.0;
@@ -34,9 +39,11 @@ struct TreeSpec {
     double foliage = 0.5;           // how full the clumps are: 0 sparse, 1 full
     double lean = 0.0;              // degrees from upright
     AlienStyle alien = AlienStyle::Pods;  // an alien tree's style
-    bool fruit = true;                    // a fruit tree's fruit
+    bool fruit = true;                    // a fruit tree's fruit (slice 172: a palm's, an eyestalk's pupils)
+    PalmStyle palm = PalmStyle::Coconut;  // (slice 172)
     // Slice 158: its trunk (and branches) and its foliage two shapes, each its own colour (a
-    // cactus's flowers, a crystal tree's crystals, a coral's tips are its "foliage").
+    // cactus's flowers, a crystal tree's crystals, a coral's tips are its "foliage"). Slice 172: its
+    // fruit (coconuts, dates, pupils) a third shape, its own colour.
     bool twoShapes = false;
     std::uint32_t seed = 1;         // which tree of this kind
     double smallest = 0.4;          // model mm: the finest detail the printer makes

@@ -119,6 +119,7 @@ struct Tree {
     std::vector<Clump> leaves;
     std::vector<Crystal> crystals;  // (slice 158; with the foliage)
     std::vector<Clump> lumps;       // (slice 158; with the wood: a crystal tree's rock)
+    std::vector<Clump> fruit;       // (slice 172; its own: coconuts, dates, fruit, pupils)
     double crownBottom = -1.0;  // where a rounded crown starts (none: below 0)
 };
 
@@ -253,8 +254,9 @@ Tree skeleton(const TreeSpec& s, double minR)
         break;
     }
     case TreeKind::Palm: {
-        const double Ht = H * 0.84;
-        const double bend = H * 0.12 * (0.5 + uni(rng));
+        const PalmStyle style = s.palm;
+        const double Ht = H * (style == PalmStyle::Coconut ? 0.84 : 0.8);
+        const double bend = style == PalmStyle::Coconut ? H * 0.12 * (0.5 + uni(rng)) : H * 0.015 * uni(rng);
         const double az = uni(rng) * 2 * kPi;
         const auto at = [&](double f) {
             return Vec3{std::cos(az) * bend * f * f, std::sin(az) * bend * f * f, -0.4 * R0 + (Ht + 0.4 * R0) * f};
@@ -266,11 +268,82 @@ Tree skeleton(const TreeSpec& s, double minR)
         }
         const Vec3 top = at(1.0);
         t.leaves.push_back(round(top, R0 * 1.15, 1.2));
-        const int fronds = 8 + int(std::lround(s.branches * 6.0));
-        const double length = W / 2 * 1.05;
+        if (style == PalmStyle::Date) {
+            // Old leaf bases up the trunk, in a criss-cross: knobs standing off it.
+            const int rows = 22;
+            for (int i = 1; i < rows; ++i) {
+                const double f = double(i) / rows;
+                const Vec3 c = at(f);
+                const double rr = R0 * (1.0 - 0.3 * f);
+                for (int j = 0; j < 6; ++j) {
+                    const double a = j * kPi / 3 + (i % 2) * kPi / 6;
+                    const Vec3 out{std::cos(a), std::sin(a), 0};
+                    Clump knob{c + out * (rr * 0.98) + Vec3{0, 0, rr * 0.2}, out, {-std::sin(a), std::cos(a), 0}, {0, 0, 1},
+                               std::max(rr * 0.4, minR), std::max(rr * 0.5, minR), std::max(rr * 0.28, minR), 0.15};
+                    t.lumps.push_back(knob);
+                }
+            }
+        }
+        if (style == PalmStyle::Fan) {
+            // Fan leaves: long stalks out from the top, a round pleated fan at each end.
+            const int leaves = 12 + int(std::lround(s.branches * 8.0));
+            const double reach = W / 2 * 0.62;
+            for (int i = 0; i < leaves; ++i) {
+                const double a = i * 2.39996 + uni(rng) * 0.3;  // (the golden angle: spread round)
+                const double up = 1.1 - 1.5 * uni(rng);
+                const Vec3 d = unit({std::cos(a), std::sin(a), up});
+                const Vec3 end = top + d * (reach * (0.75 + 0.3 * uni(rng)));
+                t.wood.push_back({top, end, std::max(R0 * 0.12, minR), std::max(R0 * 0.08, minR)});
+                if (s.leaves) {
+                    // The fan faces out along its stalk, standing up from the stalk's end, tipped back.
+                    const Vec3 side = unit(cross({0, 0, 1}, std::abs(d[2]) > 0.95 ? Vec3{1, 0, 0} : d));
+                    const Vec3 face = unit(d + Vec3{0, 0, -0.35});
+                    const Vec3 rise = cross(face, side);
+                    const double fanR = W * 0.12 * foliage;
+                    Clump fan{end + rise * (fanR * 0.55), side, rise, face, fanR * 1.1, fanR, std::max(minR * 1.1, fanR * 0.1), 0.2};
+                    t.leaves.push_back(fan);
+                }
+            }
+            break;
+        }
+        if (s.fruit && s.leaves) {
+            // Coconuts in a cluster under the crown; dates in hanging bunches.
+            const int bunches = style == PalmStyle::Coconut ? 1 : 4;
+            const double nut = style == PalmStyle::Coconut ? std::max(110.0 * k, minR * 1.4) : std::max(18.0 * k, minR * 1.3);
+            for (int b = 0; b < bunches; ++b) {
+                const double a = b * 2 * kPi / bunches + uni(rng);
+                if (style == PalmStyle::Coconut) {
+                    const int n = 5 + int(uni(rng) * 4);
+                    for (int j = 0; j < n; ++j) {
+                        const double aj = j * 2 * kPi / n + uni(rng) * 0.4;
+                        const Vec3 c = top + Vec3{std::cos(aj) * (R0 * 0.9 + nut * 0.8), std::sin(aj) * (R0 * 0.9 + nut * 0.8),
+                                                  -R0 * 0.5 - nut * (0.4 + 0.8 * (j % 2))};
+                        Clump ball = round(c, nut, 1.1);
+                        ball.lumpy = 0.04;
+                        t.fruit.push_back(ball);
+                    }
+                } else {
+                    // A bunch: a strand hanging from under the crown, dates round its lower half.
+                    const Vec3 from = top + Vec3{std::cos(a) * R0 * 0.8, std::sin(a) * R0 * 0.8, -R0 * 0.2};
+                    const Vec3 to = from + Vec3{std::cos(a) * R0 * 1.6, std::sin(a) * R0 * 1.6, -R0 * 3.2};
+                    t.wood.push_back({from, to, std::max(nut * 0.35, minR), std::max(nut * 0.3, minR)});
+                    for (int j = 0; j < 14; ++j) {
+                        const double f = 0.35 + 0.65 * uni(rng), aj = uni(rng) * 2 * kPi;
+                        const Vec3 on = from + (to - from) * f;
+                        const Vec3 c = on + Vec3{std::cos(aj) * nut * 1.4, std::sin(aj) * nut * 1.4, -nut * 0.5};
+                        Clump date = round(c, nut, 1.5);
+                        date.lumpy = 0.0;
+                        t.fruit.push_back(date);
+                    }
+                }
+            }
+        }
+        const int fronds = (style == PalmStyle::Date ? 14 : 8) + int(std::lround(s.branches * (style == PalmStyle::Date ? 10.0 : 6.0)));
+        const double length = W / 2 * (style == PalmStyle::Date ? 0.95 : 1.05);
+        const double droop = style == PalmStyle::Date ? 0.14 : 0.28;
         for (int i = 0; i < fronds; ++i) {
             const double a = i * 2 * kPi / fronds + uni(rng) * 0.4;
-            Vec3 d = unit({std::cos(a), std::sin(a), 0.9 - 0.7 * uni(rng)});
+            Vec3 d = unit({std::cos(a), std::sin(a), (style == PalmStyle::Date ? 1.4 : 0.9) - (style == PalmStyle::Date ? 1.1 : 0.7) * uni(rng)});
             Vec3 p = top;
             const int steps = 8;
             const double step = length / steps;
@@ -286,7 +359,7 @@ Tree skeleton(const TreeSpec& s, double minR)
                     t.leaves.push_back({(p + q) * 0.5, e1, e2, e3, step * 0.62, w, std::max(minR * 1.1, w * 0.16), 0.12});
                 }
                 p = q;
-                d = unit(d + Vec3{0, 0, -0.28});
+                d = unit(d + Vec3{0, 0, -droop});
             }
         }
         break;
@@ -585,6 +658,43 @@ Tree skeleton(const TreeSpec& s, double minR)
             }
             break;
         }
+        case AlienStyle::Eyestalks: {
+            // (Slice 172.) Curving stalks from the ground, an eye on each, its pupil looking out.
+            const int stalks = 3 + int(std::lround(s.branches * 5));
+            for (int i = 0; i < stalks; ++i) {
+                const double az = i * 2 * kPi / stalks + uni(rng) * 0.5, spin = (uni(rng) - 0.5) * 2.0;
+                const double reach = W * (0.2 + 0.18 * uni(rng)), tall = H * (0.5 + 0.38 * uni(rng));
+                Vec3 a{0, 0, -0.4 * R0};
+                const int pieces = 8;
+                Vec3 last{0, 0, 1};
+                for (int j = 1; j <= pieces; ++j) {
+                    const double f = double(j) / pieces, ang = az + spin * f;
+                    const Vec3 b{std::cos(ang) * reach * std::sin(f * kPi * 0.5), std::sin(ang) * reach * std::sin(f * kPi * 0.5),
+                                 tall * f};
+                    t.wood.push_back({a, b, R0 * 0.45 * (1.1 - 0.5 * (j - 1.0) / pieces), R0 * 0.45 * (1.1 - 0.5 * f)});
+                    last = unit(b - a);
+                    a = b;
+                }
+                const double eye = W * (0.06 + 0.035 * s.foliage) * (0.8 + 0.4 * uni(rng));
+                const Vec3 c = a + last * (eye * 0.8);
+                Clump ball = round(c, eye);
+                ball.lumpy = 0.0;
+                t.leaves.push_back(ball);
+                if (s.fruit) {
+                    // Looking out (away from the middle), a little down or up.
+                    Vec3 look{c[0], c[1], 0};
+                    if (std::hypot(look[0], look[1]) < 1e-9)
+                        look = {1, 0, 0};
+                    look = unit(look + Vec3{0, 0, (uni(rng) - 0.6) * 0.8} * std::hypot(look[0], look[1]));
+                    Vec3 e2, e3;
+                    frame(look, e2, e3);
+                    const double pr = eye * 0.48;
+                    Clump pupil{c + look * (eye * 0.9), e2, e3, look, pr, pr, std::max(eye * 0.2, minR), 0.0};
+                    t.fruit.push_back(pupil);
+                }
+            }
+            break;
+        }
         case AlienStyle::Spiral: {
             // A corkscrew trunk; flat disc caps stacked up it, smaller higher.
             const double coil = W * 0.12, turns = 2.0 + s.branches * 2.0;
@@ -725,6 +835,8 @@ double reachUp(const Tree& t, double sz)
         top = std::max({top, c.a[2] * sz + c.r, c.b[2] * sz});
     for (const Clump& c : t.lumps)
         top = std::max(top, c.c[2] * sz + c.h);
+    for (const Clump& c : t.fruit)
+        top = std::max(top, c.c[2] * sz + std::max({c.a, c.b, c.h}));
     return top;
 }
 
@@ -739,6 +851,8 @@ double reachOut(const Tree& t, double sx)
         out = std::max({out, std::hypot(c.a[0], c.a[1]) * sx + c.r, std::hypot(c.b[0], c.b[1]) * sx + c.r});
     for (const Clump& c : t.lumps)
         out = std::max(out, std::hypot(c.c[0], c.c[1]) * sx + std::max(c.a, c.b));
+    for (const Clump& c : t.fruit)
+        out = std::max(out, std::hypot(c.c[0], c.c[1]) * sx + std::max({c.a, c.b, c.h}));
     return out;
 }
 
@@ -772,6 +886,8 @@ void fit(Tree& t, double H, double W)
         stretch(c.b);
     }
     for (Clump& c : t.lumps)
+        stretch(c.c);
+    for (Clump& c : t.fruit)
         stretch(c.c);
     if (t.crownBottom < 0)
         return;
@@ -900,6 +1016,17 @@ const char* title(AlienStyle a)
     case AlienStyle::Mushroom: return "Giant mushroom";
     case AlienStyle::Crystal: return "Crystal (a cluster from a rock)";
     case AlienStyle::Coral: return "Coral (branching, knobbed tips)";
+    case AlienStyle::Eyestalks: return "Eyes on stalks";
+    }
+    return "";
+}
+
+const char* title(PalmStyle p)
+{
+    switch (p) {
+    case PalmStyle::Coconut: return "Coconut (curved, coconuts)";
+    case PalmStyle::Date: return "Date (straight, rough trunk, dates)";
+    case PalmStyle::Fan: return "Fan (round fan leaves)";
     }
     return "";
 }
@@ -1006,6 +1133,12 @@ Made makeParts(const TreeSpec& s, bool quick)
             turn(c.a);
             turn(c.b);
         }
+        for (Clump& cl : t.fruit) {
+            turn(cl.c);
+            turn(cl.e1);
+            turn(cl.e2);
+            turn(cl.e3);
+        }
     }
     if (s.kind == TreeKind::Fruit && s.fruit && s.leaves && !t.leaves.empty()) {
         // Fruit: balls on the crown's outside, the lower sides of its clumps, each kept only
@@ -1042,7 +1175,7 @@ Made makeParts(const TreeSpec& s, bool quick)
                     continue;
                 Clump ball = round(p - on * (0.5 * r / std::max({c.a, c.b, c.h})), r);
                 ball.lumpy = 0.0;
-                t.leaves.push_back(ball);
+                t.fruit.push_back(ball);  // (slice 172: its own)
             }
         }
     }
@@ -1068,6 +1201,9 @@ Made makeParts(const TreeSpec& s, bool quick)
     // crystals, a coral's tips) apart, so they can be two shapes (slice 158).
     Parts wood{{}, quick ? 8 : 16, quick ? 2 : 3, s.smallest, Noise{s.seed * 40503u + 11u}};
     Parts leafy{{}, quick ? 8 : 16, quick ? 2 : 3, s.smallest, Noise{s.seed * 40503u + 11u}};
+    Parts fruity{{}, quick ? 8 : 16, quick ? 2 : 3, s.smallest, Noise{s.seed * 40503u + 11u}};
+    for (const Clump& c : t.fruit)
+        fruity.blob(c, fruity.sphereLevel);
     for (const Segment& g : t.wood) {
         wood.frustum(g);
         if (g.ribs == 0)
@@ -1095,6 +1231,7 @@ Made makeParts(const TreeSpec& s, bool quick)
         };
         out.wood = join(wood.meshes);
         out.foliage = join(leafy.meshes);
+        out.fruit = join(fruity.meshes);
         return out;
     }
     const auto solidOf = [](const std::vector<Mesh>& meshes) {
@@ -1106,9 +1243,17 @@ Made makeParts(const TreeSpec& s, bool quick)
     };
     const MeshSolid w = solidOf(wood.meshes);
     meshkernel::triangles(w, out.wood.positions, out.wood.indices);
+    // The fruit (slice 172), clear of the wood; the foliage clear of both, so no two overlap.
+    MeshSolid fr;
+    if (!fruity.meshes.empty()) {
+        fr = meshkernel::subtracted(solidOf(fruity.meshes), {w});
+        if (!meshkernel::isEmpty(fr))
+            meshkernel::triangles(fr, out.fruit.positions, out.fruit.indices);
+    }
     if (!leafy.meshes.empty()) {
         // (clear of the wood, so the two shapes don't overlap)
-        const MeshSolid f = meshkernel::subtracted(solidOf(leafy.meshes), {w});
+        const MeshSolid f = out.fruit.indices.empty() ? meshkernel::subtracted(solidOf(leafy.meshes), {w})
+                                                      : meshkernel::subtracted(solidOf(leafy.meshes), {w, fr});
         if (!meshkernel::isEmpty(f))
             meshkernel::triangles(f, out.foliage.positions, out.foliage.indices);
     }
@@ -1121,17 +1266,22 @@ Mesh make(const TreeSpec& s, bool quick)
 {
     const Made p = makeParts(s, quick);
     Mesh m = p.wood;
-    if (p.foliage.indices.empty())
+    if (p.foliage.indices.empty() && p.fruit.indices.empty())
         return m;
     if (quick) {
-        const std::uint32_t base = std::uint32_t(m.positions.size() / 3);
-        m.positions.insert(m.positions.end(), p.foliage.positions.begin(), p.foliage.positions.end());
-        for (std::uint32_t i : p.foliage.indices)
-            m.indices.push_back(base + i);
+        for (const Mesh* extra : {&p.foliage, &p.fruit}) {
+            const std::uint32_t base = std::uint32_t(m.positions.size() / 3);
+            m.positions.insert(m.positions.end(), extra->positions.begin(), extra->positions.end());
+            for (std::uint32_t i : extra->indices)
+                m.indices.push_back(base + i);
+        }
         return m;
     }
-    const MeshSolid whole = meshkernel::merged({meshkernel::fromTriangles(p.wood.positions, p.wood.indices),
-                                                meshkernel::fromTriangles(p.foliage.positions, p.foliage.indices)});
+    std::vector<MeshSolid> all{meshkernel::fromTriangles(p.wood.positions, p.wood.indices)};
+    for (const Mesh* extra : {&p.foliage, &p.fruit})
+        if (!extra->indices.empty())
+            all.push_back(meshkernel::fromTriangles(extra->positions, extra->indices));
+    const MeshSolid whole = meshkernel::merged(all);
     Mesh out;
     meshkernel::triangles(whole, out.positions, out.indices);
     return out;
@@ -1145,10 +1295,27 @@ std::uint32_t woodColour(const TreeSpec& s)
     case TreeKind::Alien:
         return s.alien == AlienStyle::Crystal ? 0x6F6A66   // (its rock)
                : s.alien == AlienStyle::Coral ? 0xE07A5F
-               : s.alien == AlienStyle::Mushroom ? 0xD8CDB8
-                                                 : 0x5A4A6E;
+               : s.alien == AlienStyle::Mushroom  ? 0xD8CDB8
+               : s.alien == AlienStyle::Eyestalks ? 0x6F8F4E
+                                                  : 0x5A4A6E;
     default: return 0x6E5843;
     }
+}
+
+std::uint32_t fruitColour(const TreeSpec& s)
+{
+    switch (s.kind) {
+    case TreeKind::Palm: return s.palm == PalmStyle::Date ? 0xB8641E : 0x7A5230;
+    case TreeKind::Alien: return 0x2A2A2A;  // (pupils)
+    default: return 0xC0392B;               // (apples)
+    }
+}
+
+bool fruiting(const TreeSpec& s)
+{
+    return s.fruit && ((s.kind == TreeKind::Fruit && s.leaves) ||
+                       (s.kind == TreeKind::Palm && s.leaves && s.palm != PalmStyle::Fan) ||
+                       (s.kind == TreeKind::Alien && s.alien == AlienStyle::Eyestalks));
 }
 
 std::uint32_t foliageColour(const TreeSpec& s)
@@ -1162,8 +1329,9 @@ std::uint32_t foliageColour(const TreeSpec& s)
     case TreeKind::Alien:
         return s.alien == AlienStyle::Crystal ? 0x8F6FD8   // (amethyst)
                : s.alien == AlienStyle::Coral ? 0xF2C14E
-               : s.alien == AlienStyle::Mushroom ? 0xB0705A
-                                                 : 0x6E5AA0;
+               : s.alien == AlienStyle::Mushroom  ? 0xB0705A
+               : s.alien == AlienStyle::Eyestalks ? 0xEDE7DA  // (the eyes' whites)
+                                                  : 0x6E5AA0;
     default: return 0x55703F;
     }
 }
@@ -1187,6 +1355,13 @@ std::vector<Body> bodies(const TreeSpec& spec, const std::string& name, double x
         if (!m.foliage.indices.empty()) {
             Body f = hinge::pieceBody(m.foliage, name + " foliage");
             f.colour = foliageColour(s);
+            f.placement.x += x;
+            f.placement.y += y;
+            out.push_back(std::move(f));
+        }
+        if (!m.fruit.indices.empty()) {
+            Body f = hinge::pieceBody(m.fruit, name + " fruit");
+            f.colour = fruitColour(s);
             f.placement.x += x;
             f.placement.y += y;
             out.push_back(std::move(f));
@@ -1246,11 +1421,12 @@ void update(CommandStack& stack, Document& doc, ObjectId id, TreeSpec s)
     const double bx = 0.0, by = 0.0;
     const Body before = *old;
     std::vector<Body> list = bodies(s, before.name, bx, by);
-    // Its foliage now, if it's in two shapes.
-    ObjectId oldFoliage = kInvalidId;
+    // Its foliage and fruit now, if they're shapes of their own (told apart by the fruit's name).
+    const auto isFruit = [](const std::string& n) { return n.size() >= 6 && n.compare(n.size() - 6, 6, " fruit") == 0; };
+    ObjectId oldFoliage = kInvalidId, oldFruit = kInvalidId;
     for (ObjectId other : doc.topLevelIds())
         if (const Body* b = doc.find(other); b && b->roofOf == id)
-            oldFoliage = other;
+            (isFruit(b->name) ? oldFruit : oldFoliage) = other;
     stack.beginMacro("Change Tree");
     try {
         Body after = list[0];
@@ -1260,24 +1436,33 @@ void update(CommandStack& stack, Document& doc, ObjectId id, TreeSpec s)
             after.colour = before.colour;  // its own colour, unless it's a different kind now
         placeIn(after, frame);
         stack.execute(std::make_unique<EditBodyCommand>(before, after, "Change Tree"));
-        if (list.size() > 1) {
-            Body f = list[1];
+        // Each new piece in place of the old one of its sort (kept name and colour), else added;
+        // an old one with none to take its place removed.
+        bool foliageKept = false, fruitKept = false;
+        for (std::size_t i = 1; i < list.size(); ++i) {
+            Body f = list[i];
             f.roofOf = id;
             placeIn(f, frame);
-            if (oldFoliage != kInvalidId) {
-                const Body was = *doc.find(oldFoliage);
-                f.id = oldFoliage;
+            const bool fruit = isFruit(f.name);
+            const ObjectId old = fruit ? oldFruit : oldFoliage;
+            (fruit ? fruitKept : foliageKept) = true;
+            if (old != kInvalidId) {
+                const Body was = *doc.find(old);
+                f.id = old;
                 f.name = was.name;
-                if (before.tree->kind == s.kind)
+                if (before.tree->kind == s.kind && (s.kind != TreeKind::Alien || before.tree->alien == s.alien) &&
+                    (s.kind != TreeKind::Palm || before.tree->palm == s.palm))
                     f.colour = was.colour;
                 stack.execute(std::make_unique<EditBodyCommand>(was, f, "Change Tree"));
             } else {
                 f.id = doc.allocateId();
                 stack.execute(std::make_unique<AddBodyCommand>(std::move(f)));
             }
-        } else if (oldFoliage != kInvalidId) {
-            stack.execute(std::make_unique<RemoveBodyCommand>(oldFoliage));
         }
+        if (!foliageKept && oldFoliage != kInvalidId)
+            stack.execute(std::make_unique<RemoveBodyCommand>(oldFoliage));
+        if (!fruitKept && oldFruit != kInvalidId)
+            stack.execute(std::make_unique<RemoveBodyCommand>(oldFruit));
     } catch (...) {
         stack.abortMacro();
         throw;

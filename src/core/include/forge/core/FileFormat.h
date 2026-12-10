@@ -173,7 +173,8 @@ namespace forge::file {
 //  99  A terrain feature's kind "moat" or "well"
 //  100 A terrain feature's kind "road"; a path's or road's "surface" and "edged"
 //  101 A terrain feature's kind "pad"
-inline constexpr int kFormatVersion = 101;
+//  102 A tree's "palm" ("coconut", "date" or "fan"); its alien "eyestalks"
+inline constexpr int kFormatVersion = 102;
 // The highest sculpt::Brush number a file may hold (Pattern).
 inline constexpr int kLastSculptBrush = 14;
 inline constexpr const char* kExtension = ".f3d";

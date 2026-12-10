@@ -43,6 +43,8 @@ private:
     QComboBox* m_kind = nullptr;
     QWidget* m_alienRow = nullptr;
     QComboBox* m_alien = nullptr;
+    QWidget* m_palmRow = nullptr;  // slice 172
+    QComboBox* m_palm = nullptr;
     QCheckBox* m_fruit = nullptr;
     QCheckBox* m_twoShapes = nullptr;  // slice 158
     QDoubleSpinBox* m_height = nullptr;

@@ -20,6 +20,7 @@ namespace tree {
 TreeSpec defaults(TreeKind k, const TreeSpec& from = {});
 const char* title(TreeKind k);
 const char* title(AlienStyle a);
+const char* title(PalmStyle p);
 // Throws std::invalid_argument, in plain words, if it can't be made.
 void check(const TreeSpec& s);
 
@@ -33,11 +34,15 @@ Mesh make(const TreeSpec& s, bool quick = false);
 // crystals, a coral's tips) apart, the foliage clear of the wood.
 struct Made {
     Mesh wood, foliage;
+    Mesh fruit;  // (slice 172) clear of both
 };
 Made makeParts(const TreeSpec& s, bool quick = false);
 // Its wood's and its foliage's colours.
 std::uint32_t woodColour(const TreeSpec& s);
 std::uint32_t foliageColour(const TreeSpec& s);
+std::uint32_t fruitColour(const TreeSpec& s);
+// Has it fruit (as made: a fruit tree's, a coconut or date palm's, an eyestalk's pupils)?
+bool fruiting(const TreeSpec& s);
 
 Body body(const TreeSpec& s, const Mesh& made, const std::string& name, double x, double y);
 ObjectId add(CommandStack& stack, Document& doc, TreeSpec s, const std::string& name, double x, double y);
