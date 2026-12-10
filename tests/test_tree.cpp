@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 
@@ -255,4 +256,108 @@ TEST_CASE("Trees: the foliage goes with its tree", "[tree]")
     CHECK(other.find(c)->tree == doc.find(c)->tree);
     CHECK(other.find(c)->tree->twoShapes);
     CHECK(other.find(c)->tree->alien == AlienStyle::Coral);
+}
+
+// Slice 172: palms of three kinds; eyes on stalks; fruit as a shape of its own.
+TEST_CASE("Trees: coconut, date and fan palms, eyes on stalks, fruit in its own colour", "[tree][palms]")
+{
+    struct Kind {
+        TreeKind kind;
+        PalmStyle palm;
+        AlienStyle alien;
+        bool fruit;
+    };
+    for (const Kind& c : {Kind{TreeKind::Palm, PalmStyle::Coconut, AlienStyle::Pods, true},
+                          Kind{TreeKind::Palm, PalmStyle::Date, AlienStyle::Pods, true},
+                          Kind{TreeKind::Palm, PalmStyle::Fan, AlienStyle::Pods, false},
+                          Kind{TreeKind::Alien, PalmStyle::Coconut, AlienStyle::Eyestalks, true},
+                          Kind{TreeKind::Fruit, PalmStyle::Coconut, AlienStyle::Pods, true}}) {
+        TreeSpec s = tree::defaults(c.kind);
+        s.palm = c.palm;
+        s.alien = c.alien;
+        s.twoShapes = true;
+        INFO(tree::title(c.kind) << " " << tree::title(c.palm) << " " << tree::title(c.alien));
+        CHECK(tree::fruiting(s) == c.fruit);
+        const double k = 1.0 / s.scale;
+        const tree::Made m = tree::makeParts(s);
+        const double w = volumeOf(m.wood), f = volumeOf(m.foliage);
+        CHECK(w > 0);
+        CHECK(f > 0);
+        const auto wood = meshkernel::fromTriangles(m.wood.positions, m.wood.indices);
+        const auto leaves = meshkernel::fromTriangles(m.foliage.positions, m.foliage.indices);
+        if (c.fruit) {
+            // Fruit there, clear of the wood and the foliage.
+            const double fr = volumeOf(m.fruit);
+            CHECK(fr > 0);
+            const auto fruit = meshkernel::fromTriangles(m.fruit.positions, m.fruit.indices);
+            CHECK(meshkernel::volume(meshkernel::intersected({wood, fruit})) < 1e-3 * (w + fr));
+            CHECK(meshkernel::volume(meshkernel::intersected({leaves, fruit})) < 1e-3 * (f + fr));
+            CHECK(tree::fruitColour(s) != tree::foliageColour(s));
+        } else {
+            CHECK(m.fruit.indices.empty());
+        }
+        // In one shape: to scale, standing flat.
+        const Mesh one = tree::make(s);
+        const Bounds b = one.bounds();
+        CHECK_THAT(double(b.min[2]), WithinAbs(0.0, 0.01));
+        CHECK_THAT(double(b.max[2]), WithinRel(s.height * k, 0.15));
+        // Fruit off: none.
+        TreeSpec bare = s;
+        bare.fruit = false;
+        CHECK_FALSE(tree::fruiting(bare));
+        CHECK(tree::makeParts(bare, true).fruit.indices.empty());
+    }
+    // The kinds of palm differ.
+    TreeSpec coconut = tree::defaults(TreeKind::Palm), date = coconut, fan = coconut;
+    date.palm = PalmStyle::Date;
+    fan.palm = PalmStyle::Fan;
+    CHECK(tree::make(coconut, true).triangleCount() != tree::make(date, true).triangleCount());
+    CHECK(tree::make(date, true).triangleCount() != tree::make(fan, true).triangleCount());
+}
+
+TEST_CASE("Trees: the fruit goes with its tree, and is saved", "[tree][palms]")
+{
+    Document doc;
+    CommandStack stack(doc);
+    TreeSpec s = tree::defaults(TreeKind::Palm);
+    s.palm = PalmStyle::Date;
+    s.twoShapes = true;
+    const ObjectId id = tree::add(stack, doc, s, "Date palm", 0.0, 0.0);
+    const auto pieces = [&] {
+        std::vector<std::string> names;
+        for (ObjectId o : doc.topLevelIds())
+            if (const Body* b = doc.find(o); b && b->roofOf == id)
+                names.push_back(b->name);
+        std::sort(names.begin(), names.end());
+        return names;
+    };
+    CHECK(pieces() == std::vector<std::string>{"Date palm foliage", "Date palm fruit"});
+    ObjectId fruit = kInvalidId;
+    for (ObjectId o : doc.topLevelIds())
+        if (const Body* b = doc.find(o); b && b->name == "Date palm fruit")
+            fruit = o;
+    CHECK(doc.find(fruit)->colour == tree::fruitColour(s));
+    // Changed: the same fruit shape; fruit off: it goes; a fan palm: none; undone: back.
+    TreeSpec t = s;
+    t.seed = 5;
+    tree::update(stack, doc, id, t);
+    CHECK(doc.find(fruit));
+    t.fruit = false;
+    tree::update(stack, doc, id, t);
+    CHECK(pieces() == std::vector<std::string>{"Date palm foliage"});
+    stack.undo();
+    CHECK(pieces() == std::vector<std::string>{"Date palm foliage", "Date palm fruit"});
+    CHECK(doc.find(fruit));
+    // Saved and read back.
+    TreeSpec eyes = tree::defaults(TreeKind::Alien);
+    eyes.alien = AlienStyle::Eyestalks;
+    const ObjectId e = tree::add(stack, doc, eyes, "Eyes", 30, 0);
+    const auto path = std::filesystem::temp_directory_path() / "forge_tree_palms.f3d";
+    file::save(doc, path, "test");
+    Document other;
+    other.replaceAll(file::load(path));
+    std::filesystem::remove(path);
+    CHECK(other.find(id)->tree == doc.find(id)->tree);
+    CHECK(other.find(id)->tree->palm == PalmStyle::Date);
+    CHECK(other.find(e)->tree->alien == AlienStyle::Eyestalks);
 }

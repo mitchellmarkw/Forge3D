@@ -1,5 +1,19 @@
 # Forge3D Scenery changelog
 
+## 0.56.0 Beta — Palms, eyes on stalks, fruit in its own colour (2026-12-09)
+
+- A palm's kind (**Palm:**, its label above its list): **Coconut** (as before: a curved trunk, drooping fronds,
+  now with a cluster of coconuts under them), **Date** (a straight trunk rough with old leaf bases, a dense
+  crown of stiffer fronds, bunches of dates hanging under it) or **Fan** (a straight trunk, round fan leaves on
+  long stalks facing out).
+- Alien style **Eyes on stalks**: curving stalks from the ground, an eye on each, its pupil looking out.
+- **Fruit in its own colour**: with **Trunk, foliage and fruit as shapes of their own** ticked, a fruit tree's
+  fruit, a palm's coconuts or dates and the eyes' pupils are a third shape in a colour of their own (red,
+  brown, orange, near-black), with the foliage and the trunk; each clear of the others, to print in several
+  colours or paint apart. The fruit tick box shows for every tree that has fruit, named for it (Coconuts under
+  the fronds, Dates hanging in bunches, Pupils on the eyes).
+- Saved in file format 102 (Forge3D 0.179 or later opens it).
+
 ## 0.55.1 Beta — Panels open on smaller screens (2026-12-09)
 
 - Fixed: on a screen narrower than all the buttons along the top (a laptop, or a screen scaled up in Windows),

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.179.0 Beta — Slice 172: opens Scenery's new palms and eyestalk trees (2026-12-09)
+
+- Forge3D opens Scenery 0.56's trees: date and fan palms, eyes on stalks, fruit as a shape of its own.
+- File format 102 (a tree's "palm"; its alien "eyestalks").
+
 ## 0.178.0 Beta — Slice 171: Scenery 0.55.1, its panels open on smaller screens (2026-12-09)
 
 - Scenery only (see its changelog); Forge3D unchanged.
