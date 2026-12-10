@@ -1,5 +1,15 @@
 # Forge3D Scenery changelog
 
+## 0.58.0 Beta — Kit Layout (2026-12-09)
+
+- **Kit Layout** (under Wall Panels, and Edit > Kit Layout...), as in Forge3D: lays small parts out in rows on a
+  frame like a model kit's sprue, each joined to the nearest bar by a thin gate, with its number on a tag beside
+  it; the tree's name on a tag under the frame; the parts and frame joined into one shape, or the frame a shape
+  of its own. The picked shape or everything; one undo step; the settings are remembered (shared with
+  Forge3D).
+- A shape's own pieces go with it: a tree's foliage and fruit, a building's roof, stay on it, in its room on the
+  frame (joined in with it), and aren't parts of their own.
+
 ## 0.57.0 Beta — A peg or a round base under a tree (2026-12-09)
 
 - **What it stands on** (Tree panel): **Foot:** (its label above its list) Flat (as before), **A peg under it**

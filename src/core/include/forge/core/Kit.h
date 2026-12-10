@@ -4,6 +4,7 @@
 #include "forge/core/Body.h"
 #include "forge/core/Mesh.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,9 @@ struct Settings {
     // The tree's name, raised on a tag under the frame (and the kit named after it).
     std::string name;
     bool includeName = true;
+    // Slice 174: pieces that go with a part (Scenery's roofs, a tree's foliage and fruit): moved
+    // with it, in its room on the frame, joined in with it; not parts of their own.
+    std::map<ObjectId, std::vector<ObjectId>> with;
 };
 
 // Throws std::invalid_argument (in plain words) if the settings can't make a kit.

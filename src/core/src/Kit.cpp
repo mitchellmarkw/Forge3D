@@ -98,12 +98,28 @@ Plan plan(const Document& doc, const std::vector<ObjectId>& ids, const Settings&
         Part p{id, doc.worldBounds(id), {}};
         if (!p.box.valid)
             throw std::invalid_argument("'" + doc.find(id)->name + "' has nothing to it.");
-        const Mesh& m = *doc.mesh(id);
-        const Transform t = doc.worldTransform(id);
-        // Every so many points is enough to find where a gate can meet it.
-        const std::size_t step = std::max<std::size_t>(1, m.vertexCount() / 4000);
-        for (std::size_t v = 0; v < m.vertexCount(); v += step)
-            p.points.push_back(t.apply(Vec3{m.positions[3 * v], m.positions[3 * v + 1], m.positions[3 * v + 2]}));
+        // Its pieces (slice 174) in its room too.
+        std::vector<ObjectId> all{id};
+        if (const auto w = s.with.find(id); w != s.with.end())
+            for (ObjectId r : w->second)
+                if (doc.find(r) && doc.isTopLevel(r)) {
+                    all.push_back(r);
+                    const Bounds rb = doc.worldBounds(r);
+                    if (rb.valid) {
+                        p.box.expand(rb.min[0], rb.min[1], rb.min[2]);
+                        p.box.expand(rb.max[0], rb.max[1], rb.max[2]);
+                    }
+                }
+        for (ObjectId piece : all) {
+            const auto m = doc.mesh(piece);
+            if (!m)
+                continue;
+            const Transform t = doc.worldTransform(piece);
+            // Every so many points is enough to find where a gate can meet it.
+            const std::size_t step = std::max<std::size_t>(1, m->vertexCount() / 4000);
+            for (std::size_t v = 0; v < m->vertexCount(); v += step)
+                p.points.push_back(t.apply(Vec3{m->positions[3 * v], m->positions[3 * v + 1], m->positions[3 * v + 2]}));
+        }
         before.expand(p.box.min[0], p.box.min[1], 0);
         before.expand(p.box.max[0], p.box.max[1], 0);
         parts.push_back(std::move(p));
@@ -278,6 +294,15 @@ ObjectId make(CommandStack& stack, Document& doc, const std::vector<ObjectId>& i
             if (s.numbers)
                 moved.name = std::to_string(slot.number) + " " + b.name;
             after.push_back(std::move(moved));
+            // Its pieces with it (slice 174).
+            if (const auto w = s.with.find(slot.id); w != s.with.end())
+                for (ObjectId r : w->second)
+                    if (const Body* rb = doc.find(r); rb && doc.isTopLevel(r)) {
+                        before.push_back(*rb);
+                        Body went = *rb;
+                        went.placement = movedOnPlate(*rb, {slot.dx, slot.dy, 0.0});
+                        after.push_back(std::move(went));
+                    }
         }
         stack.execute(std::make_unique<EditBodiesCommand>(std::move(before), std::move(after), "Lay out kit"));
         // The frame.
@@ -294,8 +319,13 @@ ObjectId make(CommandStack& stack, Document& doc, const std::vector<ObjectId>& i
             kit.boolean = BooleanSpec{};
             kit.boolean->op = BooleanOp::Merge;
             kit.boolean->operands.push_back(frameId);
-            for (const Slot& slot : p.placed)
+            for (const Slot& slot : p.placed) {
                 kit.boolean->operands.push_back(slot.id);
+                if (const auto w = s.with.find(slot.id); w != s.with.end())
+                    for (ObjectId r : w->second)
+                        if (doc.find(r) && doc.isTopLevel(r))
+                            kit.boolean->operands.push_back(r);
+            }
             result = kit.id;
             stack.execute(std::make_unique<CombineCommand>(std::move(kit)));
         }

@@ -30,7 +30,7 @@ section; move an item to the roadmap when it's picked up.
 4. Castle extras: polygonal towers, a chapel (pointed windows, bell cote) (S52); a well and a stone-lined moat (S53). Done.
 5. Roads and paths: roads, paths' surfaces and edging (S54); a building or rock set onto terrain (S55). Done.
 6. Trees: palm varieties, eyes on stalks, fruit in its own colour (S56); a peg or base under a tree (S57). Done.
-7. Kit Layout in Scenery.
+7. Kit Layout in Scenery (S58). Done: that completes the backlog of 2026-12-08.
 
 ## Printing
 

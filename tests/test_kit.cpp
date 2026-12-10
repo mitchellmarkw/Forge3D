@@ -7,6 +7,7 @@
 #include "forge/core/MeshKernel.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <array>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 using namespace forge;
@@ -102,4 +103,42 @@ TEST_CASE("Kit: parts in rows on a frame, gated and numbered", "[kit]")
     bad.gate = 5.0;
     CHECK_THROWS_AS(kit::check(bad), std::invalid_argument);
     CHECK_THROWS_AS(kit::plan(doc, {}, kit::Settings{}), std::invalid_argument);
+}
+
+// Slice 174: pieces that go with a part (Scenery's foliage, roofs) move with it, in its room.
+TEST_CASE("Kit: a part's pieces go with it", "[kit]")
+{
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId trunk = add(stack, doc, CylinderSpec{2, 10}, "Tree", 0, 0);
+    const ObjectId leaves = add(stack, doc, SphereSpec{6}, "Tree foliage", 0, 0);  // (on its trunk)
+    const ObjectId rock = add(stack, doc, BoxSpec{8, 8, 4}, "Rock", 40, 0);
+    // Where the leaves sit on the trunk, before.
+    const auto offset = [&] {
+        const Bounds t = doc.worldBounds(trunk), l = doc.worldBounds(leaves);
+        return std::array<double, 2>{l.min[0] - t.min[0], l.min[1] - t.min[1]};
+    };
+    const auto was = offset();
+    kit::Settings s;
+    s.join = false;
+    s.with[trunk] = {leaves};
+    const kit::Plan p = kit::plan(doc, {trunk, rock}, s);
+    REQUIRE(p.placed.size() == 2);  // (the leaves aren't a part of their own)
+    const ObjectId frame = kit::make(stack, doc, {trunk, rock}, s);
+    // Moved together, the leaves still on the trunk; clear of the rock and inside the frame.
+    const auto now = offset();
+    CHECK_THAT(now[0], WithinAbs(was[0], 1e-6));
+    CHECK_THAT(now[1], WithinAbs(was[1], 1e-6));
+    CHECK(apart(doc.worldBounds(leaves), doc.worldBounds(rock), s.gap - 0.01));
+    const Bounds fb = doc.worldBounds(frame), lb = doc.worldBounds(leaves);
+    CHECK(lb.min[0] >= fb.min[0] + s.bar);
+    CHECK(lb.max[0] <= fb.max[0] - s.bar);
+    CHECK(doc.find(leaves)->name == "Tree foliage");  // (only the part numbered)
+    // Joined: the leaves go into the kit too; undone whole.
+    stack.undo();
+    s.join = true;
+    const ObjectId joined = kit::make(stack, doc, {trunk, rock}, s);
+    CHECK(doc.topLevelIds() == std::vector<ObjectId>{joined});
+    stack.undo();
+    CHECK(doc.topLevelIds().size() == 3);
 }

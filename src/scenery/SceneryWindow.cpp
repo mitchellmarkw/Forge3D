@@ -15,6 +15,8 @@
 #include "forge/core/Commands.h"
 #include "forge/core/Hinge.h"
 #include "forge/core/Terrain.h"
+#include "forge/core/Kit.h"
+#include "KitDialog.h"
 #include "forge/core/Picking.h"
 #include "forge/core/Export.h"
 #include "forge/core/MeshKernel.h"
@@ -803,6 +805,11 @@ QWidget* SceneryWindow::buildRibbon()
                             "to print lying down with no supports and glue back together"));
     printing->addWidget(m_panels);
     connect(m_panels, &QPushButton::clicked, this, [this] { wallPanels(); });
+    m_kit = new QPushButton(tr("Kit Layout"));
+    m_kit->setToolTip(tr("Lay small parts out in rows on a frame like a model kit's sprue, each on a thin gate with "
+                         "its number by it (a tree's foliage, a building's roof go with it)"));
+    printing->addWidget(m_kit);
+    connect(m_kit, &QPushButton::clicked, this, [this] { kitLayout(); });
     printing->addStretch(1);
     row->addLayout(printing);
     connect(m_splitFit, &QPushButton::clicked, this, [this] { splitToFit(); });
@@ -860,6 +867,7 @@ void SceneryWindow::buildMenus()
     edit->addAction(tr("Turn &Left 90°"), QKeySequence(Qt::CTRL | Qt::Key_BracketLeft), this, [this] { turnSelected(90.0); });
     edit->addAction(tr("Turn &Right 90°"), QKeySequence(Qt::CTRL | Qt::Key_BracketRight), this, [this] { turnSelected(-90.0); });
     edit->addAction(tr("Set on &Terrain"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T), this, [this] { setOnTerrain(); });
+    edit->addAction(tr("&Kit Layout..."), this, [this] { kitLayout(); });
     QAction* fit = edit->addAction(tr("Split to &Fit..."), this, [this] { splitToFit(); });
     QAction* panels = edit->addAction(tr("Wall &Panels"), this, [this] { wallPanels(); });
     connect(edit, &QMenu::aboutToShow, this, [this, undo, redo, fit, panels] {
@@ -1510,6 +1518,7 @@ void SceneryWindow::refreshCommands()
         while (owner && !owner->building && owner->roofOf != kInvalidId)
             owner = m_doc.find(owner->roofOf);
         m_panels->setEnabled(!designing() && owner && owner->building && m_doc.isTopLevel(owner->id));
+        m_kit->setEnabled(!designing() && !m_doc.topLevelIds().empty());
     }
     m_editBuilding->setEnabled(!designing() && (building || (b && (b->rock || b->terrain || b->tree || b->boundary || b->fairy))));
 }
@@ -3993,6 +4002,58 @@ KeyOptions SceneryWindow::keyOptions() const
     o.taper = s.value(QStringLiteral("split/taper"), 2.0).toDouble();
     o.clearance = s.value(QStringLiteral("split/clearance"), 0.2).toDouble();
     return o;
+}
+
+// Kit Layout (slice 174): Forge3D's, here: the picked shape or everything, each with its pieces
+// (a roof, a tree's foliage and fruit) going with it, laid out on a sprue as one undo step.
+void SceneryWindow::kitLayout()
+{
+    if (designing())
+        return;
+    const std::vector<ObjectId> top = m_doc.topLevelIds();
+    // Whose piece a shape is (its owner, if that's on the plate too).
+    const auto ownerOf = [this](ObjectId id) {
+        ObjectId at = id;
+        for (const Body* b = m_doc.find(at); b && b->roofOf != kInvalidId && m_doc.isTopLevel(b->roofOf); b = m_doc.find(at))
+            at = b->roofOf;
+        return at;
+    };
+    std::vector<ObjectId> owners;
+    kit::Settings with;
+    for (ObjectId id : top) {
+        const ObjectId o = ownerOf(id);
+        if (o == id)
+            owners.push_back(id);
+        else
+            with.with[o].push_back(id);
+    }
+    if (owners.empty()) {
+        statusBar()->showMessage(tr("Kit Layout: there's nothing on the plate."), 5000);
+        return;
+    }
+    std::vector<ObjectId> picked;
+    if (m_selected != kInvalidId && m_doc.find(m_selected))
+        picked.push_back(ownerOf(m_selected));
+    app::KitDialog dialog(int(picked.size()), int(owners.size()), this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    kit::Settings s = dialog.settings();
+    s.with = with.with;
+    const std::vector<ObjectId>& ids = dialog.selectedOnly() ? picked : owners;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    try {
+        const ObjectId made = kit::make(m_stack, m_doc, ids, s);
+        QApplication::restoreOverrideCursor();
+        m_selected = made;
+        refreshScene();
+        refreshCommands();
+        QTimer::singleShot(50, this, [this] { m_viewport->fitView(); });
+        statusBar()->showMessage(tr("Made a kit of %1 parts. Undo takes it apart again.").arg(ids.size()), 8000);
+    } catch (const std::exception& e) {
+        QApplication::restoreOverrideCursor();
+        QMessageBox::warning(this, tr("Kit Layout"), tr("The kit couldn't be made:\n%1").arg(QString::fromUtf8(e.what())));
+        refreshScene();
+    }
 }
 
 // Wall Panels (slice 143): the picked building's walls taken apart into flat panels, laid out

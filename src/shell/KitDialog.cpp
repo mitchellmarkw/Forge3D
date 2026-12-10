@@ -59,7 +59,7 @@ KitDialog::KitDialog(int selected, int everything, QWidget* parent) : QDialog(pa
     auto* nameForm = new QFormLayout;
     m_name = new QLineEdit(prefs.value(QStringLiteral("kit/name")).toString());
     m_name->setMaxLength(60);
-    m_name->setPlaceholderText(tr("e.g. Hero Hands A"));
+    m_name->setPlaceholderText(tr("e.g. Kit A"));
     m_name->setToolTip(tr("Raised on a tag under the frame, as on a model kit's tree (and the joined kit is named "
                           "after it)"));
     nameForm->addRow(tr("Tree Name:"), m_name);

@@ -2217,6 +2217,16 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Kit Layout in Scenery (slice 174, Forge3D 0.181.0, Scenery 0.58.0)
+
+- `KitDialog` moved from `src/app` to `src/shell` (still `forge::app`), so both apps build it; its settings stay
+  in Forge3D's preferences, shared.
+- `kit::Settings::with` (part id → pieces): `plan` widens a part's box and gate points by its pieces'; `make`
+  moves them by the part's offset in the same edit and adds them to the merged kit's operands. They are not
+  numbered or renamed.
+- `SceneryWindow::kitLayout`: the owners (top-level shapes not the `roofOf` piece of another on the plate) are
+  the parts, each one's pieces in `with`; the picked shape's owner, or all of them.
+
 ## A tree's peg or base (slice 173, Forge3D 0.180.0, Scenery 0.57.0, file format 103)
 
 - `TreeSpec::foot` (`TreeFoot` Flat, Peg, Base), `footSize`, `footHeight` (printed mm; 0 = auto). `footOf` gives
