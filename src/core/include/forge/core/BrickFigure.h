@@ -45,6 +45,10 @@ struct Settings {
     // Or the head is what's masked (slice 109; plate coordinates): cut flat through the
     // mask's edge. Empty: the neck's cut above.
     std::vector<MaskDab> headMask;
+    // Slice 176: long hair. With a mask, it's what's kept besides everything above the neck's cut
+    // (painted over the hair that hangs below it), the head seated by the neck's cut as without one.
+    // Whatever's then where the torso goes is cut away (squared off round it).
+    bool longHair = false;
     // The printer's plate (slice 159): what's made is put where there's room on plate 1, beside
     // the figure if it can be, else its parts apart wherever they fit. All 0: just beside it.
     std::array<double, 3> plate{0.0, 0.0, 0.0};
@@ -76,6 +80,10 @@ struct Seat {
 Seat seatFor(const Settings& s);
 // How far apart the head-width points are put (Settings::headWidth, or the toys' face).
 double headWidthFor(const Settings& s);
+// Slice 176: the Head sideways by (Settings::headSide) that puts this point on the figure (plate
+// coordinates: the nose, say) straight over the post's middle, left to right.
+// Throws std::invalid_argument (in plain words) if the head can't be found.
+double sideToCentre(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s, const Vec3& at);
 
 // Every part as it will be made (the head first; one piece: one part), where it will be on
 // the plate: beside the figure, where there's room (Settings::plate). `preview`: quickly, coarser, the head without its socket.

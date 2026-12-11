@@ -2723,6 +2723,17 @@ void MainWindow::createDocks()
         m_brickPanel->setWidthPicking(mode.widthPicking, int(mode.widthPoints.size()));
         showBrickWidthPoints();
     });
+    connect(m_brickPanel, &BrickFigurePanel::centreRequested, this, [this] {
+        auto& mode = m_brickMode;
+        mode.centrePicking = !mode.centrePicking;
+        if (mode.centrePicking) {
+            mode.widthPicking = 0;
+            m_brickPanel->setWidthPicking(0, int(mode.widthPoints.size()));
+            m_viewport->turnTo(QVector3D(0.0f, -1.0f, 0.0f));  // the face straight on (the front)
+            statusBar()->showMessage(tr("Click a feature in the middle of the face (its nose, say)."), 8000);
+        }
+        m_brickPanel->setCentrePicking(mode.centrePicking);
+    });
     connect(m_brickPanel, &BrickFigurePanel::clearWidthRequested, this, [this] {
         m_brickMode.widthPicking = 0;
         m_brickMode.widthPoints.clear();
@@ -3569,7 +3580,8 @@ void MainWindow::onLeftPressed(const QVector3D& origin, const QVector3D& directi
         return;
     }
     if (m_brickMode.active) {
-        if (brickWidthClick(origin, direction) || brickDiscGrab(origin, direction))  // (slices 163, 159)
+        if (brickCentreClick(origin, direction) || brickWidthClick(origin, direction) ||
+            brickDiscGrab(origin, direction))  // (slices 176, 163, 159)
             m_pressOnHandle = true;
         return;
     }
@@ -13016,7 +13028,7 @@ void MainWindow::startBrickFigure()
 brickfig::Settings MainWindow::brickSettings() const
 {
     brickfig::Settings s = m_brickPanel->settings();
-    if (m_brickPanel->headByMask())
+    if (m_brickPanel->headByMask() || m_brickPanel->longHair())
         s.headMask = m_brickMode.headMask;
     s.plate = printerVolume();  // (put where there's room on it: slice 159)
     if (m_brickMode.widthPoints.size() == 2)
@@ -13045,9 +13057,13 @@ void MainWindow::paintBrickHead()
     if (!m_maskMode.dabs.empty())
         m_maskMode.strokeStarts.push_back(0);
     repaintMask();
-    m_maskPanel->startBrickHead(tr("Paint the head of '%1'").arg(QString::fromStdString(m_doc.find(target)->name)));
-    statusBar()->showMessage(tr("Brick Figure: paint over the whole head (or click Lasso and draw round it from the "
-                                "front), then Use This Mask. Esc goes back without changing it."));
+    const bool hair = m_brickPanel->longHair();  // (slice 176: the long hair below the cut)
+    m_maskPanel->startBrickHead((hair ? tr("Paint the long hair of '%1'") : tr("Paint the head of '%1'"))
+                                    .arg(QString::fromStdString(m_doc.find(target)->name)));
+    statusBar()->showMessage(hair ? tr("Brick Figure: paint over the hair that hangs below the cut, then Use This Mask. "
+                                       "Esc goes back without changing it.")
+                                  : tr("Brick Figure: paint over the whole head (or click Lasso and draw round it from the "
+                                       "front), then Use This Mask. Esc goes back without changing it."));
 }
 
 void MainWindow::resumeBrickFigure(const std::vector<MaskDab>* painted)
@@ -13107,6 +13123,38 @@ void MainWindow::updateBrickPreview()
         m_brickPanel->setStatus(QString::fromUtf8(e.what()), true);
     }
     refreshScene();
+}
+
+// Centre on a Feature (slice 176): the point clicked on the figure put over the middle of the
+// torso, left to right, by the Head sideways by.
+bool MainWindow::brickCentreClick(const QVector3D& origin, const QVector3D& direction)
+{
+    auto& mode = m_brickMode;
+    if (!mode.centrePicking)
+        return false;
+    const auto at = firstHit(*mode.surface, Ray{{origin.x(), origin.y(), origin.z()}, {direction.x(), direction.y(), direction.z()}});
+    if (!at) {
+        statusBar()->showMessage(tr("Click on the figure's face itself."), 5000);
+        return true;
+    }
+    mode.centrePicking = false;
+    m_brickPanel->setCentrePicking(false);
+    try {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        struct RestoreCursor {
+            ~RestoreCursor() { QApplication::restoreOverrideCursor(); }
+        } restore;
+        const double side = brickfig::sideToCentre(m_doc, mode.target, mode.points, brickSettings(),
+                                                   Vec3{(*at)[0], (*at)[1], (*at)[2]});
+        m_brickPanel->setSide(side);
+        statusBar()->showMessage(tr("Centred on that point: the head moved %1 mm %2.")
+                                     .arg(std::abs(side), 0, 'f', 1)
+                                     .arg(side < 0 ? tr("to the left") : tr("to the right")),
+                                 8000);
+    } catch (const std::exception& e) {
+        m_brickPanel->setStatus(QString::fromUtf8(e.what()), true);
+    }
+    return true;
 }
 
 bool MainWindow::brickWidthClick(const QVector3D& origin, const QVector3D& direction)

@@ -24,7 +24,11 @@ public:
     // `figureHeight`: offered as the height the first time.
     void start(const QString& title, double figureHeight);
     brickfig::Settings settings() const;  // the head's mask isn't here (MainWindow has it)
-    bool headByMask() const;
+    bool headByMask() const;  // the head chosen by a mask alone, cut flat through its edge
+    bool longHair() const;    // the neck's cut, and long hair painted below it (slice 176)
+    // Centre on a Feature (slice 176): picking the point; the Head sideways by it sets.
+    void setCentrePicking(bool picking);
+    void setSide(double side);
     bool showPreview() const;
     // How much of the head is painted (0: none yet).
     void setMaskStrokes(int strokes);
@@ -43,6 +47,7 @@ signals:
     void cancelRequested();
     void pickWidthRequested();   // Pick Two Points (or Stop Picking)
     void clearWidthRequested();  // back to sizing by the head's height
+    void centreRequested();      // Centre on a Feature (or Stop Picking), slice 176
 
 private:
     QLabel* m_title = nullptr;
@@ -57,6 +62,10 @@ private:
     QSpinBox* m_headSize = nullptr;
     QDoubleSpinBox* m_forward = nullptr;
     QDoubleSpinBox* m_side = nullptr;  // slice 160
+    QPushButton* m_centreOn = nullptr;  // slice 176
+    QLabel* m_maskHint = nullptr;
+    QPushButton* m_paint = nullptr;
+    int m_strokes = 0;
     QPushButton* m_pickWidth = nullptr;  // slice 163
     QPushButton* m_clearWidth = nullptr;
     QLabel* m_widthState = nullptr;

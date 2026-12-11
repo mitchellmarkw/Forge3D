@@ -428,3 +428,145 @@ TEST_CASE("Brick figure: the head sized across the face by two points", "[brickf
     s.headWidth = 0.7 * s.height;
     CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
 }
+
+// Slice 176: a bust or a head alone keeps all its head; a hand raised over the head isn't kept;
+// long hair below the cut, painted, kept and squared off round the torso; centred on a feature.
+namespace {
+
+MeshSolid capsules(const std::vector<Capsule>& parts, const Bounds& box, double edge = 1.2)
+{
+    return meshkernel::levelSet(
+        [&](const Vec3& q) {
+            double best = -1e9;
+            for (const Capsule& c : parts)
+                best = std::max(best, capsuleField(c, q));
+            return best;
+        },
+        box, edge, 0.0);
+}
+
+}  // namespace
+
+TEST_CASE("Brick figure: a bust keeps all its head", "[brickfig][bust]")
+{
+    Document doc;
+    CommandStack stack(doc);
+    // Shoulders and chest, a neck, a big head: a bust 80 mm tall.
+    Bounds box;
+    box.expand(-45, -22, -2);
+    box.expand(45, 22, 84);
+    const MeshSolid bust = capsules({{{-28, 0, 14}, {28, 0, 14}, 14},  // the shoulders
+                                     {{0, 0, 4}, {0, 0, 24}, 18},      // the chest
+                                     {{0, 0, 26}, {0, 0, 44}, 7},      // the neck
+                                     {{0, -2, 58}, {0, -2, 62}, 18}},  // the head, 36 wide, 82 tall at its top
+                                    box);
+    const ObjectId figure = addFigure(stack, doc, trianglesOf(bust));
+    const PosedFinish skeleton = rig::fit(onPlate(doc, figure));
+    brickfig::Settings s;
+    s.height = 60.0;
+    // Wherever the cut is put on the neck, all the head above it: a sphere's width, its top kept.
+    for (const double raise : {-4.0, 0.0, 4.0}) {
+        s.raise = raise;
+        const auto parts = brickfig::build(doc, figure, skeleton.points, s, true);
+        const Bounds head = parts[0].mesh.bounds();
+        INFO("raise " << raise);
+        CHECK(head.size()[0] > 0.75 * head.size()[2]);  // (36 wide, about 44 tall over the cut)
+        CHECK(head.size()[1] > 0.75 * head.size()[2]);
+    }
+    // And by a mask over the head.
+    s.raise = 0.0;
+    const Bounds b = doc.worldBounds(figure);
+    MaskDab dab;
+    dab.centre = {b.center()[0], b.center()[1] - 2.0, b.min[2] + 60.0};
+    dab.radius = 22.0;
+    s.headMask = {dab};
+    const Bounds masked = brickfig::build(doc, figure, skeleton.points, s, true)[0].mesh.bounds();
+    CHECK(masked.size()[0] > 0.75 * masked.size()[2]);
+}
+
+TEST_CASE("Brick figure: a hand over the head isn't kept; long hair is, round the torso", "[brickfig][hair]")
+{
+    Document doc;
+    CommandStack stack(doc);
+    // The T figure with one arm raised over its head, and long hair down its back to 96 mm.
+    Bounds box;
+    box.expand(-85, -25, -2);
+    box.expand(85, 26, 175);
+    std::vector<Capsule> parts{
+        {{0, 0, 62}, {0, 0, 112}, 12},  {{0, 0, 112}, {0, 0, 128}, 5},  {{0, 0, 136}, {0, 0, 138}, 10},
+        {{-12, 0, 118}, {-72, 0, 118}, 4.5},                              // left arm out
+        {{12, 0, 118}, {22, 0, 160}, 4.5},                                // right arm raised over the head
+        {{9, 0, 62}, {12, 0, 7}, 6},    {{-9, 0, 62}, {-12, 0, 7}, 6},
+        {{12, 2, 4}, {12, -14, 3.5}, 3.5}, {{-12, 2, 4}, {-12, -14, 3.5}, 3.5},
+    };
+    const MeshSolid plain = capsules(parts, box, 1.5);
+    parts.push_back({{-6, 10, 136}, {-6, 15, 96}, 4.0});  // the hair: two hanks down the back
+    parts.push_back({{6, 10, 136}, {6, 15, 96}, 4.0});
+    const MeshSolid haired = capsules(parts, box, 1.5);
+
+    // The raised hand: not part of the head.
+    {
+        const ObjectId figure = addFigure(stack, doc, trianglesOf(plain));
+        const PosedFinish skeleton = rig::fit(onPlate(doc, figure));
+        brickfig::Settings s;
+        s.height = 60.0;
+        const Bounds head = brickfig::build(doc, figure, skeleton.points, s, true)[0].mesh.bounds();
+        CHECK(head.size()[0] < 1.3 * head.size()[1]);  // (just the head, as wide as deep)
+        stack.undo();
+    }
+    // Long hair: kept below the cut where it's painted, nothing of it where the torso goes.
+    const ObjectId figure = addFigure(stack, doc, trianglesOf(haired));
+    const PosedFinish skeleton = rig::fit(onPlate(doc, figure));
+    brickfig::Settings s;
+    s.height = 60.0;
+    // Where the shape's own (0, 0, 0) went on the plate.
+    const Bounds b = doc.worldBounds(figure), own = meshkernel::bounds(haired);
+    const double x0 = double(b.min[0] - own.min[0]), y0 = double(b.min[1] - own.min[1]);
+    const double z0 = double(b.min[2] - own.min[2]);
+    for (const double z : {100.0, 108.0, 116.0, 124.0, 132.0})
+        for (const double x : {-6.0, 6.0}) {
+            MaskDab dab;
+            dab.centre = {x0 + x, y0 + 15.0, z0 + z};
+            dab.radius = 5.0;
+            s.headMask.push_back(dab);
+        }
+    s.longHair = true;
+    brickfig::Settings cutAlone = s;
+    cutAlone.headMask.clear();
+    const Bounds cutOnly = brickfig::build(doc, figure, skeleton.points, cutAlone, true)[0].mesh.bounds();
+    const auto made = brickfig::build(doc, figure, skeleton.points, s);
+    const Bounds head = made[0].mesh.bounds(), torso = made[1].mesh.bounds();
+    // Down past the torso's top behind it.
+    CHECK(head.min[2] < cutOnly.min[2] - 3.0);
+    CHECK(head.min[2] < torso.max[2] - 3.0);
+    // Clear of the torso.
+    const MeshSolid hs = meshkernel::fromTriangles(made[0].mesh.positions, made[0].mesh.indices);
+    const MeshSolid ts = meshkernel::fromTriangles(made[1].mesh.positions, made[1].mesh.indices);
+    CHECK(meshkernel::volume(meshkernel::intersected({hs, ts})) < 0.05);
+    // Behind it, not in it.
+    CHECK(head.max[1] > torso.max[1] + 0.5);
+}
+
+TEST_CASE("Brick figure: the head centred on a feature", "[brickfig]")
+{
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId figure = addFigure(stack, doc, trianglesOf(tFigure()));
+    const Mesh surface = onPlate(doc, figure);
+    const PosedFinish skeleton = rig::fit(surface);
+    brickfig::Settings s;
+    s.height = 60.0;
+    // A point 3 mm to the right of the head's middle (as you face it): the head moved left to put it
+    // over the post.
+    const Bounds b = doc.worldBounds(figure);
+    const Vec3 nose{b.center()[0] + 3.0, b.min[1], b.min[2] + 137.0};
+    const double side = brickfig::sideToCentre(doc, figure, skeleton.points, s, nose);
+    CHECK(side < 0);
+    const Bounds plainHead = brickfig::build(doc, figure, skeleton.points, s, true)[0].mesh.bounds();
+    const double scale = plainHead.size()[0] / 20.0;  // (the head 20 mm across)
+    CHECK_THAT(side, WithinAbs(-3.0 * scale, 0.15 * scale + 0.1));
+    // Made with it: the head that much to the left.
+    s.headSide = side;
+    const auto parts = brickfig::build(doc, figure, skeleton.points, s, true);
+    CHECK_THAT(double(parts[0].mesh.bounds().center()[0]), WithinAbs(double(plainHead.center()[0]) + side, 0.2));
+}

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.183.0 Beta — Slice 176: Brick Figure: busts, long hair, centring on a feature (2026-12-10)
+
+- **Busts and heads on their own**: the flat cut at the neck now keeps everything above it that the cut goes
+  through by the neck, however big the head or hair, so a bust or a head sculpt on its own keeps its whole head
+  wherever the cut is put (it kept only what the figure's skeleton reached, which a bust's doesn't fit). A hand
+  raised over the head still isn't kept. A mask over a bust's head works too.
+- **Long hair**: "Choose the head by" has a third way, **The flat cut, and long hair painted below it**: the
+  disc sets where the head comes off and how it sits; paint the hair that hangs below the cut (**Paint the
+  Hair...**) and it's kept too. Whatever of the head is then where the torso goes is cut away, squared off round
+  the torso's sides, front and back (with the fit), so it goes on over the post.
+- **Centre on a Feature** (under Head sideways by): turns the view to the front; click a feature in the middle
+  of the face (the nose, say) and the head's moved left or right to put it over the middle of the torso.
+
 ## 0.182.0 Beta — Slice 175: Kit Layout remembers its own settings (2026-12-10)
 
 - Kit Layout's settings are Forge3D's own again: Scenery's Kit Layout (0.59) keeps its own, so a tree name
