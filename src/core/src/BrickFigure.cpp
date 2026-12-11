@@ -321,6 +321,55 @@ std::vector<Part> body(const Settings& s, double coarseness)
 
 namespace {
 
+// What's on the `up` side of the plane through `point`, and of that only the pieces its cut goes
+// through near `point` (the neck): a piece standing clear above it (a raised hand) isn't kept.
+MeshSolid aboveCut(const MeshSolid& solid, const Vec3& point, const Vec3& up)
+{
+    const MeshSolid above = meshkernel::trimmed(solid, point, up);
+    std::vector<MeshSolid> parts = meshkernel::pieces(above);
+    if (parts.size() <= 1)
+        return above;
+    // Each piece's nearest point on the cut to `point`.
+    const auto nearOnCut = [&](const MeshSolid& p) {
+        Mesh m = meshkernel::displayMesh(p);
+        double best = 1e300;
+        for (std::size_t i = 0; i + 2 < m.positions.size(); i += 3) {
+            const Vec3 q{m.positions[i], m.positions[i + 1], m.positions[i + 2]};
+            const double along = (q[0] - point[0]) * up[0] + (q[1] - point[1]) * up[1] + (q[2] - point[2]) * up[2];
+            if (std::abs(along) > 0.05)
+                continue;
+            best = std::min(best, len3(q[0] - point[0], q[1] - point[1], q[2] - point[2]));
+        }
+        return best;
+    };
+    std::size_t keep = 0;
+    double nearest = 1e300;
+    for (std::size_t i = 0; i < parts.size(); ++i)
+        if (const double d = nearOnCut(parts[i]); d < nearest)
+            nearest = d, keep = i;
+    return parts[keep];
+}
+
+// The room for the torso (slice 176): its sides, front and back sloping in to its top as the torso
+// does, the fit round them, from below the hips up to the torso's top; down to the plate under that.
+MeshSolid torsoRoom(const Sizes& z, double fit)
+{
+    const double top = z.torsoTop, low = z.hipTop;
+    const auto frustum = [](double z0, double w0, double d0, double z1, double w1, double d1) {
+        Mesh m;
+        for (const auto& [zz, w, d] : {std::tuple{z0, w0, d0}, std::tuple{z1, w1, d1}})
+            for (const auto& [sx, sy] : {std::pair{-1.0, -1.0}, std::pair{1.0, -1.0}, std::pair{1.0, 1.0}, std::pair{-1.0, 1.0}})
+                m.positions.insert(m.positions.end(), {float(sx * w), float(sy * d), float(zz)});
+        const std::uint32_t quads[6][4] = {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}};
+        for (const auto& q : quads)
+            m.indices.insert(m.indices.end(), {q[0], q[1], q[2], q[0], q[2], q[3]});
+        return meshkernel::fromTriangles(m.positions, m.indices);
+    };
+    const double wl = torsoHalfW(z, low) + fit, dl = torsoHalfD(z, low) + fit;
+    return meshkernel::merged({frustum(low, wl, dl, top, torsoHalfW(z, top) + fit, torsoHalfD(z, top) + fit),
+                               frustum(-1.0, wl, dl, low + 0.01, wl, dl)});
+}
+
 // The head as it comes off the figure (plate coordinates): the solid, the middle of its
 // cut, the way up into it, and the neck's thickness there.
 struct Cut {
@@ -334,7 +383,7 @@ Cut headOf(const Document& doc, ObjectId figure, const rig::Points& points, cons
 {
     const Transform toPlate = doc.worldTransform(figure);
     Cut out;
-    if (!s.headMask.empty()) {
+    if (!s.headMask.empty() && !s.longHair) {
         // What's masked, cut flat through the mask's edge (joined-up triangles, so the edge
         // can be followed round).
         std::vector<float> pos;
@@ -358,11 +407,10 @@ Cut headOf(const Document& doc, ObjectId figure, const rig::Points& points, cons
         for (std::size_t i = 0; i < count; ++i)
             for (int k = 0; k < 3; ++k)
                 c[std::size_t(k)] += pieces.masked.positions[3 * i + std::size_t(k)] / double(count);
-        // The head is up above the shoulders: a mask anywhere else isn't on it.
-        const Vec3 waist = points[std::size_t(rig::Point::Waist)], neck = points[std::size_t(rig::Point::Neck)];
-        const Vec3 rise{neck[0] - waist[0], neck[1] - waist[1], neck[2] - waist[2]};
-        const double r2 = rise[0] * rise[0] + rise[1] * rise[1] + rise[2] * rise[2];
-        if (r2 > 1e-12 && ((c[0] - waist[0]) * rise[0] + (c[1] - waist[1]) * rise[1] + (c[2] - waist[2]) * rise[2]) / r2 < 0.6)
+        // The head is up top: a mask low on the shape isn't on it (by the shape's own height, not
+        // its skeleton, so a bust or a head on its own is fine too: slice 176).
+        const Bounds whole = doc.worldBounds(figure);
+        if (c[2] < double(whole.min[2]) + 0.45 * double(whole.size()[2]))
             throw std::invalid_argument("The mask isn't over the head: paint the whole head, down to where it should "
                                         "come off the neck.");
         const double l = len3(spot.normal[0], spot.normal[1], spot.normal[2]);
@@ -370,7 +418,10 @@ Cut headOf(const Document& doc, ObjectId figure, const rig::Points& points, cons
         if ((c[0] - out.point[0]) * out.up[0] + (c[1] - out.point[1]) * out.up[1] + (c[2] - out.point[2]) * out.up[2] < 0)
             out.up = {-out.up[0], -out.up[1], -out.up[2]};
     } else {
-        // What's beyond the neck's cut (see figurestyle::neckCut).
+        // Everything above the neck's cut (see figurestyle::neckCut) that the cut goes through by
+        // the neck: all the head and hair, however big, on a full figure, a bust or a head alone
+        // (slice 176; it was only what the skeleton's head reached, which a bust's doesn't fit).
+        // Anything else above it (a hand raised over the head) isn't the head.
         Mesh surface = *doc.mesh(figure);
         for (std::size_t i = 0; i + 2 < surface.positions.size(); i += 3) {
             const Vec3 p = toPlate.apply(Vec3{surface.positions[i], surface.positions[i + 1], surface.positions[i + 2]});
@@ -378,21 +429,19 @@ Cut headOf(const Document& doc, ObjectId figure, const rig::Points& points, cons
                 surface.positions[i + k] = float(p[k]);
         }
         const figurestyle::NeckCut nc = figurestyle::neckCut(surface, points, s.raise, s.tilt);
-        limbcut::Tilt tilt;
-        tilt.forward = nc.tilt;
-        limbcut::Cut cut = limbcut::plan(surface, points, rig::Joint::Neck, tilt);
-        for (int k = 0; k < 3; ++k) {
-            cut.finish.point[std::size_t(k)] = nc.point[std::size_t(k)];
-            cut.finish.normal[std::size_t(k)] = nc.normal[std::size_t(k)];
-        }
-        for (LimbRod& r : cut.finish.reach)
-            r.radius *= 1.3;  // all the head, hair and all
-        cut.finish.limb = true;
-        cut.finish.gap = 0.0;
-        out.head = limbcut::apply(meshkernel::transformed(doc.meshSolid(figure), toPlate), cut.finish);
+        const MeshSolid placed = meshkernel::transformed(doc.meshSolid(figure), toPlate);
+        out.head = aboveCut(placed, nc.point, nc.normal);
         out.point = nc.point;
         out.up = nc.normal;
         out.neck = nc.radius;
+        if (s.longHair && !s.headMask.empty()) {
+            // And the long hair painted below it (its edge followed as painted), joined on.
+            std::vector<float> pos = surface.positions;
+            const mask::Pieces pieces = mask::split(pos, surface.indices, s.headMask, MaskCut::Curved);
+            const MeshSolid hair = meshkernel::fromTriangles(pieces.masked.positions, pieces.masked.indices);
+            if (!meshkernel::isEmpty(hair))
+                out.head = meshkernel::merged({out.head, hair});
+        }
     }
     if (meshkernel::isEmpty(out.head))
         throw std::invalid_argument("The head couldn't be found: check the figure stands up straight, facing the "
@@ -400,20 +449,10 @@ Cut headOf(const Document& doc, ObjectId figure, const rig::Points& points, cons
     return out;
 }
 
-}  // namespace
-
-std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s,
-                        bool preview)
+// How the head is stood up (its cut's middle to the origin, the cut's way up to +Z) and its size
+// (by its height over the cut, or the two points across its face).
+std::pair<Transform, double> placing(const Cut& cut, const Settings& s, const MeshSolid& head)
 {
-    check(s);
-    if (!doc.find(figure) || !doc.isTopLevel(figure))
-        throw std::invalid_argument("Choose a figure on the plate.");
-    Cut cut = headOf(doc, figure, points, s);
-    MeshSolid head = cut.head;
-
-    // Sized and set on the body: its cut face down on the torso's top, upright, facing the
-    // front as it did.
-    const Sizes z = sizesFor(s);
     const Vec3 n = cut.up;
     // Rotation taking n to +Z (Rodrigues), then the scale, about the cut's middle.
     const Vec3 up{0, 0, 1};
@@ -440,9 +479,9 @@ std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points&
         }
         turn.m[std::size_t(r)][3] = -o;  // the cut's middle to the origin
     }
-    head = meshkernel::transformed(head, turn);
-    const Bounds hb = meshkernel::bounds(head);
+    const Bounds hb = meshkernel::bounds(head, turn);
     const double tall = std::max(1e-6, double(hb.max[2]));
+    const Sizes z = sizesFor(s);
     double scale = (z.T - z.torsoTop) * s.headSize / tall;  // (the rest of the height over the torso)
     if (s.headWidthPoints) {
         // By the two points instead: their distance across (along the cut, ignoring height).
@@ -452,6 +491,25 @@ std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points&
             throw std::invalid_argument("The two points on the head are in the same place: click one each side of the face.");
         scale = headWidthFor(s) * s.headSize / across;
     }
+    return {turn, scale};
+}
+
+}  // namespace
+
+std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s,
+                        bool preview)
+{
+    check(s);
+    if (!doc.find(figure) || !doc.isTopLevel(figure))
+        throw std::invalid_argument("Choose a figure on the plate.");
+    Cut cut = headOf(doc, figure, points, s);
+    MeshSolid head = cut.head;
+
+    // Sized and set on the body: its cut face down on the torso's top, upright, facing the
+    // front as it did.
+    const Sizes z = sizesFor(s);
+    const auto [turn, scale] = placing(cut, s, head);
+    head = meshkernel::transformed(head, turn);
     Transform grow;
     for (int r = 0; r < 3; ++r)
         grow.m[std::size_t(r)][std::size_t(r)] = scale;
@@ -459,6 +517,11 @@ std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points&
     grow.m[1][3] = -s.headForward;  // the figure faces -Y
     grow.m[2][3] = z.torsoTop;
     head = meshkernel::transformed(head, grow);
+    // Nothing where the torso goes (slice 176: long hair hanging past the shoulders, squared off
+    // round it, with the fit).
+    head = meshkernel::subtracted(head, {torsoRoom(z, s.fit)});
+    if (meshkernel::isEmpty(head))
+        throw std::invalid_argument("Nothing's left of the head over the torso: move the neck's cut up.");
     // The socket for the post, the fit all round and above it (one piece: none, the post
     // goes in solid).
     if (s.build == Build::Parts && !preview) {
@@ -498,6 +561,17 @@ std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points&
     if (s.plate[0] > 0 && s.plate[1] > 0)
         findRoom(doc, parts, s.plate);
     return parts;
+}
+
+double sideToCentre(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s, const Vec3& at)
+{
+    check(s);
+    if (!doc.find(figure) || !doc.isTopLevel(figure))
+        throw std::invalid_argument("Choose a figure on the plate.");
+    const Cut cut = headOf(doc, figure, points, s);
+    const auto [turn, scale] = placing(cut, s, cut.head);
+    // Where the point goes, left to right, without the sideways move: the move that brings it to 0.
+    return -turn.apply(at)[0] * scale;
 }
 
 bool findRoom(const Document& doc, std::vector<Part>& parts, const std::array<double, 3>& plate)

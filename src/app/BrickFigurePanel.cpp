@@ -65,9 +65,11 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     m_headCut = new QComboBox;
     m_headCut->addItem(tr("A flat cut at the neck (the orange disc)"));
     m_headCut->addItem(tr("A mask painted over the head"));
-    m_headCut->setToolTip(tr("A flat cut you move up or down the neck and tip; or a mask you paint over the head "
-                             "(for hair or a collar a flat cut wouldn't follow): the cut goes flat through the paint's "
-                             "edge"));
+    m_headCut->addItem(tr("The flat cut, and long hair painted below it"));
+    m_headCut->setToolTip(tr("A flat cut you move up or down the neck and tip (everything above it is the head); a mask "
+                             "you paint over the head (for a collar a flat cut wouldn't follow): the cut goes flat "
+                             "through the paint's edge; or the flat cut with long hair painted below it kept too, "
+                             "squared off round the torso"));
     auto* headCutColumn = new QVBoxLayout;
     headCutColumn->setSpacing(0);
     headCutColumn->addWidget(new QLabel(tr("Choose the head by:")));
@@ -93,12 +95,12 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     m_maskPlace = new QWidget;
     auto* maskColumn = new QVBoxLayout(m_maskPlace);
     maskColumn->setContentsMargins(0, 0, 0, 0);
-    maskColumn->addWidget(wrapped(tr("Paint over the whole head, down to where it should come off the neck. The cut "
-                                     "goes flat through the paint's edge.")));
+    m_maskHint = wrapped({});
+    maskColumn->addWidget(m_maskHint);
     m_maskState = wrapped({});
     maskColumn->addWidget(m_maskState);
-    auto* paint = new QPushButton(tr("Paint the Head..."));
-    paint->setToolTip(tr("Paint the mask over the head (the lasso works well from the front), then come back here"));
+    m_paint = new QPushButton(tr("Paint the Head..."));
+    auto* paint = m_paint;
     maskColumn->addWidget(paint);
     cut->addWidget(m_maskPlace);
     layout->addWidget(cutBox);
@@ -142,6 +144,12 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
                   tr("Move the head to the right as you face it (more) or to the left (less than 0), to centre the "
                      "face over the post"));
     headForm->addRow(tr("Head sideways by:"), m_side);
+    // Or by a feature in the middle of the face (slice 176).
+    m_centreOn = new QPushButton(tr("Centre on a Feature"));
+    m_centreOn->setToolTip(tr("Turns the view to the front; then click a feature in the middle of the face (its nose, "
+                              "say): the head's moved left or right to put it over the middle of the torso"));
+    headForm->addRow(m_centreOn);
+    connect(m_centreOn, &QPushButton::clicked, this, &BrickFigurePanel::centreRequested);
     layout->addWidget(headBox);
 
     auto* bodyBox = new QGroupBox(tr("The body"));
@@ -253,6 +261,21 @@ bool BrickFigurePanel::headByMask() const
     return m_headCut->currentIndex() == 1;
 }
 
+bool BrickFigurePanel::longHair() const
+{
+    return m_headCut->currentIndex() == 2;
+}
+
+void BrickFigurePanel::setCentrePicking(bool picking)
+{
+    m_centreOn->setText(picking ? tr("Stop Picking") : tr("Centre on a Feature"));
+}
+
+void BrickFigurePanel::setSide(double side)
+{
+    m_side->setValue(std::clamp(side, m_side->minimum(), m_side->maximum()));
+}
+
 bool BrickFigurePanel::showPreview() const
 {
     return m_preview->isChecked();
@@ -261,13 +284,25 @@ bool BrickFigurePanel::showPreview() const
 void BrickFigurePanel::showHeadCut()
 {
     m_cutPlace->setVisible(!headByMask());
-    m_maskPlace->setVisible(headByMask());
+    m_maskPlace->setVisible(headByMask() || longHair());
+    m_maskHint->setText(longHair() ? tr("Paint over the hair that hangs below the cut (the head above the cut is kept "
+                                        "whatever's painted). Whatever's where the torso goes is cut away, squared "
+                                        "off round it.")
+                                   : tr("Paint over the whole head, down to where it should come off the neck. The "
+                                        "cut goes flat through the paint's edge."));
+    m_paint->setText(longHair() ? tr("Paint the Hair...") : tr("Paint the Head..."));
+    setMaskStrokes(m_strokes);
+    m_paint->setToolTip(longHair() ? tr("Paint the mask over the long hair below the cut, then come back here")
+                                   : tr("Paint the mask over the head (the lasso works well from the front), then come "
+                                        "back here"));
 }
 
 void BrickFigurePanel::setMaskStrokes(int strokes)
 {
-    m_maskState->setText(strokes > 0 ? tr("Painted (%n stroke(s)).", nullptr, strokes)
-                                     : tr("Nothing painted yet: click Paint the Head."));
+    m_strokes = strokes;
+    m_maskState->setText(strokes > 0  ? tr("Painted (%n stroke(s)).", nullptr, strokes)
+                         : longHair() ? tr("Nothing painted yet: click Paint the Hair (or just the cut, if it's short).")
+                                      : tr("Nothing painted yet: click Paint the Head."));
 }
 
 void BrickFigurePanel::remember() const
@@ -310,6 +345,7 @@ brickfig::Settings BrickFigurePanel::settings() const
     s.tilt = m_tilt->value();
     s.headForward = m_forward->value();
     s.headSide = m_side->value();
+    s.longHair = longHair();
     s.headWidth = m_headWidth->value();
     s.postHeight = m_post->value();
     return s;

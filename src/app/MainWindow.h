@@ -1012,6 +1012,7 @@ private:
         std::optional<figurestyle::DiscGrip> grip;  // the cut's disc being dragged (slice 159)
         int widthPicking = 0;                       // the head's width point wanted next (slice 163)
         std::vector<Vec3> widthPoints;              // plate coordinates; two: the head's sized by them
+        bool centrePicking = false;                 // Centre on a Feature (slice 176)
     };
     BrickMode m_brickMode;
     std::optional<BrickMode> m_brickPainting;  // Brick Figure set aside while the head's painted
@@ -1025,6 +1026,7 @@ private:
     void applyBrickFigure();
     bool brickDiscGrab(const QVector3D& origin, const QVector3D& direction);
     bool brickWidthClick(const QVector3D& origin, const QVector3D& direction);
+    bool brickCentreClick(const QVector3D& origin, const QVector3D& direction);  // slice 176
     void showBrickWidthPoints();
     void brickDiscDrag(const QVector3D& origin, const QVector3D& direction);
     AccessoryPanel* m_accessoryPanel = nullptr;

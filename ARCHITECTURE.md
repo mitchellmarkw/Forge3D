@@ -2217,6 +2217,19 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Brick Figure: busts, long hair, centring (slice 176, Forge3D 0.183.0)
+
+- `headOf` (flat cut): `aboveCut` trims the figure by the neck's plane (`meshkernel::trimmed`) and keeps the
+  piece whose cut face comes nearest the cut's middle, instead of `limbcut::apply` with the skeleton's head
+  rods (which a bust's or a head's skeleton doesn't fit). The mask's "over the head" check uses the shape's
+  own height (its upper 55%), not the skeleton.
+- `Settings::longHair` with a `headMask`: the neck's cut as above, plus `mask::split(..., Curved)`'s masked
+  piece merged on; `build` then subtracts `torsoRoom` (a frustum following the torso's sides, front and back,
+  the fit round them, down to the plate) from every head.
+- `placing(cut, s, head)` (the turn up and the scale) is shared by `build` and `sideToCentre`, which gives the
+  `headSide` putting a clicked point at X = 0. The panel's third head-cut choice; MainWindow's
+  `brickCentreClick` (the front view, a click on the figure's surface).
+
 ## Scenery polish (slice 175, Forge3D 0.182.0, Scenery 0.59.0)
 
 - `lineStones`: `sloped` builds each kerb stone, dash and edging stone as a six-faced block whose top and

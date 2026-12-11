@@ -203,6 +203,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 172 | Scenery's coconut, date and fan palms; eyes on stalks; fruit as a shape of its own (Scenery 0.56.0, file format 102) | Done (unreleased) |
 | 173 | Scenery's trees on a peg or a round base (Scenery 0.57.0, file format 103) | Done (unreleased) |
 | 174 | Kit Layout in Scenery (its dialog shared; a part's pieces go with it) (Scenery 0.58.0) | Done (released) |
+| 176 | Brick Figure: busts and heads alone keep the whole head; long hair kept and squared off round the torso; Centre on a Feature | Done (unreleased) |
 | 175 | Scenery polish: sloping kerbs, date palm trunks, tree preview colours, road widths; Kit Layout's settings per app (Scenery 0.59.0) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
