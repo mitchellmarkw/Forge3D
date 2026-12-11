@@ -144,6 +144,8 @@ private:
         ObjectId editing = kInvalidId;
         double x = 0.0, y = 0.0, z = 0.0;
         std::shared_ptr<const Mesh> mesh;
+        // (slice 175) with its shapes apart: its foliage and fruit, each in its own colour
+        std::shared_ptr<const Mesh> foliage, fruit;
         int generation = 0;
     };
     TreeMode m_tree;
@@ -301,6 +303,7 @@ private:
     void endTree();
     void applyTree();
     void updateTreePreview();
+    static void setTreeMeshes(TreeMode& into, const TreeSpec& spec, bool quick);
     void requestTreeDetail();
     void startFairy(ObjectId editing);
     void endFairy();

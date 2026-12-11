@@ -1217,18 +1217,30 @@ void SceneryWindow::refreshScene()
             }
         }
         if (m_tree.active && m_tree.mesh && !m_tree.mesh->empty()) {
-            app::DisplayItem item;
-            item.id = 0xB0000007ull;
-            item.mesh = m_tree.mesh;
-            item.model.translate(float(m_tree.x), float(m_tree.y), float(m_tree.z));
-            item.model *= toQMatrix(m_editTurn);
             const TreeSpec spec = m_treePanel->spec();
-            item.color = spec.kind == TreeKind::Alien
-                             ? (spec.alien == AlienStyle::Mushroom ? QVector3D(0.69f, 0.44f, 0.35f) : QVector3D(0.43f, 0.35f, 0.63f))
-                         : spec.leaves && spec.kind != TreeKind::Dead ? QVector3D(0.33f, 0.44f, 0.25f)
-                                                                      : QVector3D(0.43f, 0.35f, 0.26f);
-            items.push_back(std::move(item));
-            triangles += m_tree.mesh->triangleCount();
+            const auto rgb = [](std::uint32_t c) {
+                return QVector3D(float((c >> 16) & 0xFF) / 255.0f, float((c >> 8) & 0xFF) / 255.0f, float(c & 0xFF) / 255.0f);
+            };
+            const bool apart = m_tree.foliage || m_tree.fruit;
+            const QVector3D one = spec.kind == TreeKind::Alien
+                                      ? (spec.alien == AlienStyle::Mushroom ? QVector3D(0.69f, 0.44f, 0.35f) : QVector3D(0.43f, 0.35f, 0.63f))
+                                  : spec.leaves && spec.kind != TreeKind::Dead ? QVector3D(0.33f, 0.44f, 0.25f)
+                                                                               : QVector3D(0.43f, 0.35f, 0.26f);
+            for (const auto& [m, id, colour] :
+                 {std::tuple{m_tree.mesh, 0xB0000007ull, apart ? rgb(tree::woodColour(spec)) : one},
+                  std::tuple{m_tree.foliage, 0xB0000014ull, rgb(tree::foliageColour(spec))},
+                  std::tuple{m_tree.fruit, 0xB0000015ull, rgb(tree::fruitColour(spec))}}) {
+                if (!m || m->empty())
+                    continue;
+                app::DisplayItem item;
+                item.id = id;
+                item.mesh = m;
+                item.model.translate(float(m_tree.x), float(m_tree.y), float(m_tree.z));
+                item.model *= toQMatrix(m_editTurn);
+                item.color = colour;
+                items.push_back(std::move(item));
+                triangles += m->triangleCount();
+            }
         }
         if (m_rock.active && m_rock.mesh && !m_rock.mesh->empty()) {
             app::DisplayItem item;
@@ -2866,6 +2878,27 @@ void SceneryWindow::applyTree()
 }
 
 // The tree as it's set up: coarsely now, in full a moment later.
+// The tree's preview meshes (slice 175): one, or with its shapes apart its wood, foliage and fruit, so
+// the preview shows them in their own colours as they'll be added.
+void SceneryWindow::setTreeMeshes(TreeMode& into, const TreeSpec& spec, bool quick)
+{
+    const auto shown = [](const Mesh& m) -> std::shared_ptr<const Mesh> {
+        if (m.indices.empty())
+            return {};
+        return std::make_shared<const Mesh>(meshkernel::displayMesh(meshkernel::fromTriangles(m.positions, m.indices)));
+    };
+    if (spec.twoShapes) {
+        const tree::Made made = tree::makeParts(spec, quick);
+        into.mesh = shown(made.wood);
+        into.foliage = shown(made.foliage);
+        into.fruit = shown(made.fruit);
+    } else {
+        into.mesh = shown(tree::make(spec, quick));
+        into.foliage.reset();
+        into.fruit.reset();
+    }
+}
+
 void SceneryWindow::updateTreePreview()
 {
     if (!m_tree.active)
@@ -2873,9 +2906,7 @@ void SceneryWindow::updateTreePreview()
     const TreeSpec spec = m_treePanel->spec();
     ++m_tree.generation;
     try {
-        const Mesh made = tree::make(spec, true);
-        m_tree.mesh = std::make_shared<const Mesh>(
-            meshkernel::displayMesh(meshkernel::fromTriangles(made.positions, made.indices)));
+        setTreeMeshes(m_tree, spec, true);
         m_treePanel->setStatus({}, false);
     } catch (const std::exception& e) {
         m_treePanel->setStatus(QString::fromUtf8(e.what()), true);
@@ -2893,25 +2924,25 @@ void SceneryWindow::requestTreeDetail()
     if (m_treeDetail.valid())
         m_treeDetail.wait();  // one at a time
     m_treeDetail = std::async(std::launch::async, [self, spec, generation] {
-        std::shared_ptr<const Mesh> mesh;
+        TreeMode made;
         QString problem;
         try {
-            const Mesh made = tree::make(spec);
-            mesh = std::make_shared<const Mesh>(
-                meshkernel::displayMesh(meshkernel::fromTriangles(made.positions, made.indices)));
+            setTreeMeshes(made, spec, false);
         } catch (const std::exception& e) {
             problem = QString::fromUtf8(e.what());
         }
         QMetaObject::invokeMethod(
             qApp,
-            [self, generation, mesh, problem] {
+            [self, generation, made, problem] {
                 if (!self || !self->m_tree.active || self->m_tree.generation != generation)
                     return;
                 if (!problem.isEmpty()) {
                     self->m_treePanel->setStatus(problem, true);
                     return;
                 }
-                self->m_tree.mesh = mesh;
+                self->m_tree.mesh = made.mesh;
+                self->m_tree.foliage = made.foliage;
+                self->m_tree.fruit = made.fruit;
                 self->refreshScene();
             },
             Qt::QueuedConnection);

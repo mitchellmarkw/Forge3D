@@ -270,18 +270,23 @@ Tree skeleton(const TreeSpec& s, double minR)
         const Vec3 top = at(1.0);
         t.leaves.push_back(round(top, R0 * 1.15, 1.2));
         if (style == PalmStyle::Date) {
-            // Old leaf bases up the trunk, in a criss-cross: knobs standing off it.
-            const int rows = 22;
+            // Old leaf bases up the trunk in a criss-cross (slice 175): short stubs, each slanting up one
+            // way or the other round the trunk, every other row half a stub along, so they cross in a
+            // diamond lattice; each stands out from the trunk, its top edge proud.
+            const int rows = std::clamp(int(Ht / (0.7 * R0)), 12, 90), round = 8;
             for (int i = 1; i < rows; ++i) {
                 const double f = double(i) / rows;
                 const Vec3 c = at(f);
                 const double rr = R0 * (1.0 - 0.3 * f);
-                for (int j = 0; j < 6; ++j) {
-                    const double a = j * kPi / 3 + (i % 2) * kPi / 6;
-                    const Vec3 out{std::cos(a), std::sin(a), 0};
-                    Clump knob{c + out * (rr * 0.98) + Vec3{0, 0, rr * 0.2}, out, {-std::sin(a), std::cos(a), 0}, {0, 0, 1},
-                               std::max(rr * 0.4, minR), std::max(rr * 0.5, minR), std::max(rr * 0.28, minR), 0.15};
-                    t.lumps.push_back(knob);
+                for (int j = 0; j < round; ++j) {
+                    const double a = (j + 0.5 * (i % 2)) * 2 * kPi / round;
+                    const Vec3 out{std::cos(a), std::sin(a), 0}, round_{-std::sin(a), std::cos(a), 0};
+                    const double lean = (j % 2 == 0) == (i % 2 == 0) ? 1.0 : -1.0;
+                    const Vec3 along = unit(round_ * lean + Vec3{0, 0, 1.0});  // (45 degrees, one way or the other)
+                    const Vec3 across = cross(out, along);
+                    Clump stub{c + out * (rr * 0.95), along, across, out, std::max(rr * 0.7, minR), std::max(rr * 0.2, minR),
+                               std::max(rr * 0.22, minR), 0.1};
+                    t.lumps.push_back(stub);
                 }
             }
         }

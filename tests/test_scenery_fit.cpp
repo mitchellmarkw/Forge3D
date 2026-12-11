@@ -614,6 +614,42 @@ TEST_CASE("Set on terrain: a building on a level pad, a rock on the lowest groun
     CHECK(bodies[0].terrain->features[0] == pad);
 }
 
+// Slice 175: a new road as wide as the piece allows (up to 7 m); its kerbs slope with it.
+TEST_CASE("Roads: wide enough to start; kerbs follow a slope", "[scenery][terrain][roads]")
+{
+    TerrainSpec s = terrain::defaults();
+    CHECK(terrain::feature(s, TerrainFeatureKind::Road, 0, 0, 1000, 0).size ==
+          std::min(7000.0, 0.65 * std::min(s.width, s.depth)));
+    s.width = 20000;
+    s.depth = 16000;
+    CHECK(terrain::feature(s, TerrainFeatureKind::Road, 0, 0, 1000, 0).size == 7000.0);
+    s.width = 12000;
+    s.depth = 9000;
+    s.baseThickness = 6;
+    s.hillHeight = 3000;
+    const double k = 1.0 / s.scale;
+    s.features = {terrain::feature(s, TerrainFeatureKind::Road, -6500, -1000, 6500, -1000)};
+    const TerrainFeature& r = s.features[0];
+    const Mesh m = terrain::make(s, true);
+    const MeshSolid solid = meshkernel::fromTriangles(m.positions, m.indices);
+    // Along the kerb's middle, its top (the highest point there) is the road's level there plus the kerb's
+    // height, all the way along, not stepped.
+    const double kerbV = (0.32 * r.size + 75.0) * k;  // (model mm out from the middle line)
+    int checked = 0;
+    for (double x = -5000; x <= 5000; x += 370) {
+        const double mx = x * k, my = -1000 * k + kerbV;
+        const MeshSolid there = meshkernel::intersected(
+            {solid, meshkernel::extruded({{{mx - 0.3, my - 0.3}, {mx + 0.3, my - 0.3}, {mx + 0.3, my + 0.3}, {mx - 0.3, my + 0.3}}}, -1, 500)});
+        if (meshkernel::isEmpty(there))
+            continue;
+        const double top = meshkernel::displayMesh(there).bounds().max[2];
+        ++checked;
+        INFO("x " << x << " top " << top << " road " << terrain::heightAt(s, x, -1000) << " at kerb " << terrain::heightAt(s, x, -1000 + kerbV / k));
+        CHECK(std::abs(top - (terrain::heightAt(s, x, -1000) + r.depth * k)) < 1.6);  // (its stones straight between their ends)
+    }
+    CHECK(checked > 10);
+}
+
 // Slice 169: roads; paths' own surfaces and edging.
 TEST_CASE("Roads: level across, kerbs and pavements, a centre line; paths laid with their own surface", "[scenery][terrain][roads]")
 {

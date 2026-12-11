@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.182.0 Beta — Slice 175: Kit Layout remembers its own settings (2026-12-10)
+
+- Kit Layout's settings are Forge3D's own again: Scenery's Kit Layout (0.59) keeps its own, so a tree name
+  used in one app doesn't turn up in the other. (Forge3D's remembered settings are kept.)
+
 ## 0.181.0 Beta — Slice 174: Kit Layout shared with Scenery (2026-12-09)
 
 - Kit Layout's dialog now lives with the pieces both apps share; Scenery 0.58 has it too. Its Tree Name's

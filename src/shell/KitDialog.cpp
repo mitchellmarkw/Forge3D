@@ -9,6 +9,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QCoreApplication>
 #include <QSettings>
 #include <QVBoxLayout>
 
@@ -17,7 +18,8 @@ namespace {
 
 QSettings preferences()
 {
-    return QSettings(QSettings::NativeFormat, QSettings::UserScope, QStringLiteral("Forge3D"), QStringLiteral("Forge3D"));
+    // Each app's own (slice 175): Forge3D's "Forge3D", Scenery's "Forge3D Scenery".
+    return QSettings(QSettings::NativeFormat, QSettings::UserScope, QStringLiteral("Forge3D"), QCoreApplication::applicationName());
 }
 
 // A label with its combobox right under it (the label resting on top of the box).
