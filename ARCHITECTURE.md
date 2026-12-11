@@ -2217,6 +2217,17 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Scenery polish (slice 175, Forge3D 0.182.0, Scenery 0.59.0)
+
+- `lineStones`: `sloped` builds each kerb stone, dash and edging stone as a six-faced block whose top and
+  bottom run from the line's level at its start (`levelAt`) to its level at its end.
+- A date palm's leaf bases: `rows` from the trunk's length (about one per 0.7 trunk radii, 12–90), eight
+  round, each a clump slanting 45 degrees one way or the other (alternating by row and place), so they cross.
+- `SceneryWindow::setTreeMeshes`: with `twoShapes`, the preview's wood, foliage and fruit meshes from
+  `makeParts`, drawn in `woodColour`, `foliageColour` and `fruitColour`.
+- A new road's width: min(7 m, 0.65 × the piece's shorter side).
+- `KitDialog`'s preferences use `QCoreApplication::applicationName()`, so each app keeps its own.
+
 ## Kit Layout in Scenery (slice 174, Forge3D 0.181.0, Scenery 0.58.0)
 
 - `KitDialog` moved from `src/app` to `src/shell` (still `forge::app`), so both apps build it; its settings stay

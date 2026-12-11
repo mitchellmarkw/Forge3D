@@ -1,5 +1,17 @@
 # Forge3D Scenery changelog
 
+## 0.59.0 Beta — Polish: kerbs on slopes, date palms, tree colours, road widths (2026-12-10)
+
+- **Kerbs follow a slope**: a road's kerb stones (and its centre-line dashes, and a path's edging stones) now
+  slope with the road along their length, instead of each stone sitting level and the kerb stepping up a hill.
+- **Date palm trunks**: the old leaf bases now slant up one way and the other round the trunk, every other row
+  half a stub along, crossing in the diamond lattice of a real date palm (they read as rings before).
+- **The tree's preview in its colours**: with Trunk, foliage and fruit as shapes of their own ticked, the
+  preview shows the trunk, foliage and fruit in the colours they'll be added in (it was all one colour).
+- **New roads start wider**: two-thirds of the piece's shorter side, up to 7 m (they started at a third, about
+  1.6 m on the default piece).
+- **Kit Layout** keeps its own settings, apart from Forge3D's.
+
 ## 0.58.0 Beta — Kit Layout (2026-12-09)
 
 - **Kit Layout** (under Wall Panels, and Edit > Kit Layout...), as in Forge3D: lays small parts out in rows on a

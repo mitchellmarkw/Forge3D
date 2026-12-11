@@ -646,7 +646,11 @@ TerrainFeature feature(const TerrainSpec& s, TerrainFeatureKind k, double x, dou
     case TerrainFeatureKind::Pipe: f.size = std::min(400.0, most), f.depth = 150.0; break;
     case TerrainFeatureKind::Moat: f.size = std::min(4000.0, most), f.depth = 1500.0; break;
     case TerrainFeatureKind::Well: f.size = std::min(1500.0, most), f.depth = 800.0; break;
-    case TerrainFeatureKind::Road: f.size = std::min(7000.0, most), f.depth = 125.0, f.edged = true; break;
+    case TerrainFeatureKind::Road:
+        // (slice 175: a road's width as wide as a road can be on the piece, two-thirds of its shorter side,
+        // up to 7 m, rather than the third other features get)
+        f.size = std::min(7000.0, 0.65 * std::min(s.width, s.depth)), f.depth = 125.0, f.edged = true;
+        break;
     case TerrainFeatureKind::Pad: f.size = std::min(4000.0, most), f.depth = std::min(3000.0, most); break;
     }
     return f;
@@ -1123,10 +1127,29 @@ static MeshSolid lineStones(const TerrainSpec& s, const TerrainFeature& f, const
     const double ux = (f.x2 - f.x) * k / L, uy = (f.y2 - f.y) * k / L;
     const auto at = [&](double u, double v) { return std::array<double, 2>{ax + ux * u - uy * v, ay + uy * u + ux * v}; };
     std::vector<MeshSolid> all;
-    // A block from u0 to u1 along, v0 to v1 out (v0 < v1), z0 to z1.
-    const auto block = [&](double u0, double u1, double v0, double v1, double z0, double z1) {
-        const auto p0 = at(u0, v0), p1 = at(u1, v0), p2 = at(u1, v1), p3 = at(u0, v1);
-        all.push_back(meshkernel::extruded({{p0, p1, p2, p3}}, z0, z1));
+    // A block whose top and bottom slope along it (slice 175): b0/t0 at u0, b1/t1 at u1, so kerbs and
+    // edging follow a road or path up a slope instead of stepping.
+    const auto sloped = [&](double u0, double u1, double v0, double v1, double b0, double t0, double b1, double t1) {
+        Mesh m;
+        const auto put = [&](double u, double v, double z) {
+            const auto p = at(u, v);
+            m.positions.insert(m.positions.end(), {float(p[0]), float(p[1]), float(z)});
+        };
+        // 0..3 at u0, 4..7 at u1: (v0, low), (v1, low), (v1, high), (v0, high).
+        for (const auto& [u, b, t] : {std::tuple{u0, b0, t0}, std::tuple{u1, b1, t1}}) {
+            put(u, v0, b);
+            put(u, v1, b);
+            put(u, v1, t);
+            put(u, v0, t);
+        }
+        const std::uint32_t quads[6][4] = {{0, 1, 5, 4}, {3, 7, 6, 2}, {0, 4, 7, 3}, {1, 2, 6, 5}, {0, 3, 2, 1}, {4, 5, 6, 7}};
+        for (const auto& q : quads)
+            m.indices.insert(m.indices.end(), {q[0], q[1], q[2], q[0], q[2], q[3]});
+        all.push_back(meshkernel::fromTriangles(m.positions, m.indices));
+    };
+    const auto levelAt = [&](double u) {
+        const auto p = at(std::clamp(u, 0.0, L), 0);
+        return groundAt(p[0], p[1]);
     };
     const double jw = std::max(0.6 * sm, 15.0 * k);
     if (f.kind == TerrainFeatureKind::Road) {
@@ -1134,14 +1157,13 @@ static MeshSolid lineStones(const TerrainSpec& s, const TerrainFeature& f, const
             // Kerbs: long stones each side, their tops flush with the pavement.
             const double c = carriageway(s, f), kw = kerbWidth(s, f), kh = f.depth * k, len = std::max(900.0 * k, 4 * kw);
             for (double u0 = 0; u0 < L - 1e-6; u0 += len) {
-                const double u1 = std::min(L, u0 + len), um = (u0 + u1) / 2;
-                const auto mid = at(um, 0);
-                const double road = groundAt(mid[0], mid[1]);
+                const double u1 = std::min(L, u0 + len);
                 const double a0 = u0 + (u0 > 0 ? jw / 2 : 0.0), a1 = u1 - (u1 < L ? jw / 2 : 0.0);
                 if (a1 - a0 < 2 * sm)
                     continue;
-                block(a0, a1, c, c + kw, road - 0.5 * kh - 0.3, road + kh);
-                block(a0, a1, -c - kw, -c, road - 0.5 * kh - 0.3, road + kh);
+                const double r0 = levelAt(a0), r1 = levelAt(a1);
+                for (const auto& [v0, v1] : {std::pair{c, c + kw}, std::pair{-c - kw, -c}})
+                    sloped(a0, a1, v0, v1, r0 - 0.5 * kh - 0.3, r0 + kh, r1 - 0.5 * kh - 0.3, r1 + kh);
             }
         }
         if (f.surface == GroundTexture::None) {
@@ -1151,9 +1173,8 @@ static MeshSolid lineStones(const TerrainSpec& s, const TerrainFeature& f, const
                 const double u1 = std::min(L - 0.5 * dash, u0 + dash);
                 if (u1 - u0 < 2 * lw)
                     continue;
-                const auto mid = at((u0 + u1) / 2, 0);
-                const double road = groundAt(mid[0], mid[1]);
-                block(u0, u1, -lw / 2, lw / 2, road - 0.5, road + lh);
+                const double r0 = levelAt(u0), r1 = levelAt(u1);
+                sloped(u0, u1, -lw / 2, lw / 2, r0 - 0.5, r0 + lh, r1 - 0.5, r1 + lh);
             }
         }
     } else {
@@ -1167,10 +1188,10 @@ static MeshSolid lineStones(const TerrainSpec& s, const TerrainFeature& f, const
                 continue;
             for (const double side : {-1.0, 1.0}) {
                 const double v0 = side > 0 ? half - ew : -half, v1 = side > 0 ? half : -half + ew;
-                // (on the path's level, not the bank's: on a bank, buried in it)
-                const auto in = at(um, (v0 + v1) / 2), mid = at(um, 0);
-                const double z = groundAt(mid[0], mid[1]);
-                block(a0, a1, v0, v1, std::min(groundAt(in[0], in[1]), z) - eh, z + eh);
+                // (on the path's level, not the bank's: on a bank, buried in it; sloping with it)
+                const auto in = at(um, (v0 + v1) / 2);
+                const double z0 = levelAt(a0), z1 = levelAt(a1), low = std::min({groundAt(in[0], in[1]), z0, z1});
+                sloped(a0, a1, v0, v1, std::min(low, z0) - eh, z0 + eh, std::min(low, z1) - eh, z1 + eh);
             }
         }
     }
