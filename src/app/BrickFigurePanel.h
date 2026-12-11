@@ -71,6 +71,7 @@ private:
     QLabel* m_widthState = nullptr;
     QDoubleSpinBox* m_headWidth = nullptr;
     QDoubleSpinBox* m_post = nullptr;
+    QDoubleSpinBox* m_postWidth = nullptr;  // slice 177
     QComboBox* m_build = nullptr;
     QDoubleSpinBox* m_height = nullptr;
     QDoubleSpinBox* m_fit = nullptr;

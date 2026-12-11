@@ -179,6 +179,11 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     bodyForm->addRow(tr("Fit:"), m_fit);
     m_post = spin(0.5, 80.0, 1, 0.1, tr(" mm"), tr("How tall the post the head sits on stands above the torso"));
     bodyForm->addRow(tr("Head post height:"), m_post);
+    m_postWidth = spin(0.0, 40.0, 2, 0.05, tr(" mm"),
+                       tr("How thick the post the head goes on is: 4.9 mm fits the toys' heads and bodies. 0: in proportion "
+                          "to the figure's height (4.9 mm at 41 mm)"));
+    m_postWidth->setSpecialValueText(tr("In proportion"));
+    bodyForm->addRow(tr("Head post diameter:"), m_postWidth);
     m_grip = spin(0.0, 10.0, 1, 0.5, tr(" mm"),
                   tr("The hole through each C-shaped hand, for an accessory's handle (Accessories makes handles 3 mm "
                      "across). None: solid hands"));
@@ -207,7 +212,7 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
 
     for (QDoubleSpinBox* box : {m_raise, m_tilt})
         connect(box, &QDoubleSpinBox::valueChanged, this, &BrickFigurePanel::cutChanged);
-    for (QDoubleSpinBox* box : {m_raise, m_tilt, m_forward, m_side, m_post, m_height, m_fit, m_grip, m_headWidth})
+    for (QDoubleSpinBox* box : {m_raise, m_tilt, m_forward, m_side, m_post, m_postWidth, m_height, m_fit, m_grip, m_headWidth})
         connect(box, &QDoubleSpinBox::valueChanged, this, &BrickFigurePanel::changed);
     connect(m_headSize, &QSpinBox::valueChanged, this, &BrickFigurePanel::changed);
     connect(m_build, &QComboBox::currentIndexChanged, this, &BrickFigurePanel::changed);
@@ -253,6 +258,7 @@ void BrickFigurePanel::start(const QString& title, double figureHeight)
     m_fit->setValue(s.value(QStringLiteral("brickFigure/fit"), 0.15).toDouble());
     m_grip->setValue(s.value(QStringLiteral("brickFigure/grip"), 3.0).toDouble());
     m_post->setValue(s.value(QStringLiteral("brickFigure/postHeight"), 5.8).toDouble());
+    m_postWidth->setValue(s.value(QStringLiteral("brickFigure/postDiameter"), 4.9).toDouble());
     setStatus({}, false);
 }
 
@@ -314,6 +320,7 @@ void BrickFigurePanel::remember() const
     p.setValue(QStringLiteral("brickFigure/fit"), m_fit->value());
     p.setValue(QStringLiteral("brickFigure/grip"), m_grip->value());
     p.setValue(QStringLiteral("brickFigure/postHeight"), m_post->value());
+    p.setValue(QStringLiteral("brickFigure/postDiameter"), m_postWidth->value());
 }
 
 void BrickFigurePanel::setWidthPicking(int stage, int points)
@@ -348,6 +355,7 @@ brickfig::Settings BrickFigurePanel::settings() const
     s.longHair = longHair();
     s.headWidth = m_headWidth->value();
     s.postHeight = m_post->value();
+    s.postDiameter = m_postWidth->value();
     return s;
 }
 

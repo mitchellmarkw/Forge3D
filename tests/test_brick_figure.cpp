@@ -570,3 +570,74 @@ TEST_CASE("Brick figure: the head centred on a feature", "[brickfig]")
     const auto parts = brickfig::build(doc, figure, skeleton.points, s, true);
     CHECK_THAT(double(parts[0].mesh.bounds().center()[0]), WithinAbs(double(plainHead.center()[0]) + side, 0.2));
 }
+
+namespace {
+MeshSolid boxOf(Vec3 lo, Vec3 hi)
+{
+    return meshkernel::extruded({{{lo[0], lo[1]}, {hi[0], lo[1]}, {hi[0], hi[1]}, {lo[0], hi[1]}}}, lo[2], hi[2]);
+}
+}  // namespace
+
+TEST_CASE("Brick figure: the toys' 4.9 mm neck stud, the head's collar, a round lug for the legs", "[brickfig][stud]")
+{
+    // The post's width across, by a thin slice through it half way up.
+    const auto postAcross = [](const brickfig::Settings& s) {
+        const auto parts = brickfig::body(s);
+        const brickfig::Seat seat = brickfig::seatFor(s);
+        const MeshSolid torso = meshkernel::fromTriangles(parts[0].mesh.positions, parts[0].mesh.indices);
+        const double zz = seat.z + seat.postHeight / 2;
+        const MeshSolid slab = boxOf({-20, -20, zz - 0.1}, {20, 20, zz + 0.1});
+        const Bounds b = meshkernel::bounds(meshkernel::intersected({torso, slab}));
+        return std::array<double, 2>{double(b.size()[0]), double(b.size()[1])};
+    };
+    brickfig::Settings s;  // (41 mm)
+    auto across = postAcross(s);
+    CHECK_THAT(across[0], WithinAbs(4.9, 0.08));
+    CHECK_THAT(across[1], WithinAbs(4.9, 0.08));
+    // Set, it stays 4.9 mm at any height.
+    s.postDiameter = 4.9;
+    s.height = 36.0;
+    s.grip = 2.0;
+    CHECK_THAT(postAcross(s)[0], WithinAbs(4.9, 0.08));
+    s.height = 60.0;
+    CHECK_THAT(postAcross(s)[0], WithinAbs(4.9, 0.08));
+    CHECK(brickfig::seatFor(s).postRadius == 2.45);
+    s.postDiameter = 0.5;
+    CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
+    s.postDiameter = 30.0;
+    CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
+
+    // The lug between the legs round about their axle, as the legs' tops: as deep as a leg there.
+    s = brickfig::Settings{};
+    const auto parts = brickfig::body(s);
+    const MeshSolid torso = meshkernel::fromTriangles(parts[0].mesh.positions, parts[0].mesh.indices);
+    const MeshSolid leg = meshkernel::fromTriangles(parts[3].mesh.positions, parts[3].mesh.indices);
+    const double axle = 15.0 / 41 * s.height - 7.5 / 41 * s.height / 2;
+    const MeshSolid middle = boxOf({-0.2, -20, axle - 20}, {0.2, 20, axle - 0.3});  // (below the axle)
+    const Bounds lug = meshkernel::bounds(meshkernel::intersected({torso, middle}));
+    const double cut = axle + 0.5;  // (the leg's round top, by the axle)
+    const Bounds legTop = meshkernel::bounds(meshkernel::intersected({leg, boxOf({-30, -30, cut - 0.1}, {30, 30, cut + 0.1})}));
+    CHECK_THAT(double(lug.size()[1]), WithinAbs(double(legTop.size()[1]) - 2 * s.fit, 0.3));
+    CHECK_THAT(double(lug.min[2]), WithinAbs(axle - 7.5 / 41 * s.height / 2, 0.4));
+
+    // The head stands on its collar, part of it: 6.52 mm across and 1.2 mm tall, on the torso's top.
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId figure = addFigure(stack, doc, trianglesOf(tFigure()));
+    const PosedFinish skeleton = rig::fit(onPlate(doc, figure));
+    for (const bool preview : {false, true}) {
+        const auto made = brickfig::build(doc, figure, skeleton.points, s, preview);
+        const MeshSolid head = meshkernel::fromTriangles(made[0].mesh.positions, made[0].mesh.indices);
+        const Bounds hb = meshkernel::bounds(head);
+        const double top = brickfig::seatFor(s).z;
+        CHECK_THAT(double(hb.min[2]), WithinAbs(top, 0.05));
+        // (wherever it's put on the plate)
+        const double cx = (hb.min[0] + hb.max[0]) / 2, cy = (hb.min[1] + hb.max[1]) / 2;
+        const MeshSolid ring = boxOf({cx - 20, cy - 20, top + 0.3}, {cx + 20, cy + 20, top + 0.9});
+        const Bounds cb = meshkernel::bounds(meshkernel::intersected({head, ring}));
+        CHECK_THAT(double(cb.size()[0]), WithinAbs(6.52, 0.15));
+        CHECK_THAT(double(cb.size()[1]), WithinAbs(6.52, 0.15));
+        // The head above it, its full height over the collar.
+        CHECK_THAT(double(hb.max[2]), WithinAbs(s.height, 0.8));
+    }
+}

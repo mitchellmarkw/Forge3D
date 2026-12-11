@@ -86,6 +86,7 @@ struct Sizes {
     double shoulderZ, armR, foreR, handR, handH;
     double pegR, pegL;
     double postR, postH;
+    double collarR, collarH;  // the head's collar (slice 177)
     double round;
 };
 
@@ -119,8 +120,12 @@ Sizes sizesFor(const Settings& s)
     z.handH = 0.065 * T;
     z.pegR = std::max(0.9, 0.025 * T);
     z.pegL = 0.045 * T;
-    z.postR = std::max(1.0, 2.5 / 41 * T);  // (5 mm across at 41 mm, as the toys: slice 162)
+    // The post 4.9 mm across at 41 mm, as the toys' neck stud (slice 177; was 5), or as set.
+    z.postR = s.postDiameter > 0 ? s.postDiameter / 2 : std::max(1.0, 4.9 / 2 / 41 * T);
     z.postH = s.postHeight;
+    // The head's collar: 6.52 mm across and 1.21 tall at 41 mm, as the toys' (round the socket).
+    z.collarH = 1.2 / 41 * T;
+    z.collarR = 6.52 / 2 / 41 * T;
     return z;
 }
 
@@ -228,8 +233,11 @@ Field torsoField(const Sizes& z, bool pegs, double fit = 0.0)
         // The post the head sits on.
         d = std::min(d, cylinderZ(p, 0, 0, z.postR, z.torsoTop - z.round, z.torsoTop + z.postH));
         if (pegs) {
-            const double lugR = z.pegR + 0.012 * z.T;
-            d = std::min(d, box(p, {0, 0, (z.axleZ + z.hipBottom) / 2}, {z.gap / 2 - 0.15, lugR, (z.hipBottom - z.axleZ) / 2 + lugR / 2},
+            // The lug between the legs (slice 177): round about the axle as the legs' tops are, as
+            // deep as them, so it carries their curve across; square up into the hips.
+            const double lugHalf = z.gap / 2 - 0.15, lugR = z.legD / 2 - fit;
+            d = std::min(d, cylinderX(p, 0, z.axleZ, lugR, -lugHalf, lugHalf));
+            d = std::min(d, box(p, {0, 0, (z.axleZ + z.hipBottom) / 2 + 0.005 * z.T}, {lugHalf, lugR, (z.hipBottom - z.axleZ) / 2 + 0.005 * z.T},
                                 0.0));
             d = std::min(d, cylinderX(p, 0, z.axleZ, z.pegR, -(z.gap / 2 + z.pegL), z.gap / 2 + z.pegL));
             // The holes for the arms' pegs, in from each side (slice 162: was a peg right through).
@@ -272,6 +280,9 @@ void check(const Settings& s)
     if (!(s.fit >= 0.0 && s.fit <= 1.0))
         throw std::invalid_argument("The fit must be from 0 to 1 mm.");
     const Sizes z = sizesFor(s);
+    if (!(s.postDiameter == 0.0 || (s.postDiameter >= 1.0 && s.postDiameter <= 0.95 * z.torsoTopD)))
+        throw std::invalid_argument("The head's post must be at least 1 mm across, and fit on the torso's top: make it "
+                                    "thinner, or the figure taller.");
     if (!(s.grip >= 0.0 && s.grip / 2 + s.fit <= 0.7 * z.handR))
         throw std::invalid_argument("The grip hole is too big for the hands at this height: make it smaller, or the "
                                     "figure taller.");
@@ -307,7 +318,7 @@ std::vector<Part> body(const Settings& s, double coarseness)
         return {{"Body", meshOf(all, lo, hi, edge)}};
     }
     std::vector<Part> out;
-    out.push_back({"Torso", meshOf(torsoField(z, true, s.fit), {-W, -0.15 * T, z.axleZ - 0.05 * T}, hi, edge)});
+    out.push_back({"Torso", meshOf(torsoField(z, true, s.fit), {-W, -0.15 * T, z.axleZ - z.legD / 2 - 0.02 * T}, hi, edge)});
     out.push_back({"Left arm", meshOf(armField(z, 1, s.fit, grip), {0, lo[1], 0.3 * T}, hi, edge)});
     out.push_back({"Right arm", meshOf(armField(z, -1, s.fit, grip), {-W, lo[1], 0.3 * T}, {0, hi[1], hi[2]}, edge)});
     out.push_back({"Left leg", meshOf(legField(z, 1, s.fit), {0, lo[1], lo[2]}, {W, hi[1], z.hipBottom + z.round}, edge)});
@@ -482,7 +493,7 @@ std::pair<Transform, double> placing(const Cut& cut, const Settings& s, const Me
     const Bounds hb = meshkernel::bounds(head, turn);
     const double tall = std::max(1e-6, double(hb.max[2]));
     const Sizes z = sizesFor(s);
-    double scale = (z.T - z.torsoTop) * s.headSize / tall;  // (the rest of the height over the torso)
+    double scale = (z.T - z.torsoTop - z.collarH) * s.headSize / tall;  // (the rest of the height over the collar)
     if (s.headWidthPoints) {
         // By the two points instead: their distance across (along the cut, ignoring height).
         const Vec3 a = turn.apply((*s.headWidthPoints)[0]), b = turn.apply((*s.headWidthPoints)[1]);
@@ -515,25 +526,31 @@ std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points&
         grow.m[std::size_t(r)][std::size_t(r)] = scale;
     grow.m[0][3] = s.headSide;
     grow.m[1][3] = -s.headForward;  // the figure faces -Y
-    grow.m[2][3] = z.torsoTop;
+    grow.m[2][3] = z.torsoTop + z.collarH;  // (on its collar: slice 177)
     head = meshkernel::transformed(head, grow);
     // Nothing where the torso goes (slice 176: long hair hanging past the shoulders, squared off
     // round it, with the fit).
     head = meshkernel::subtracted(head, {torsoRoom(z, s.fit)});
     if (meshkernel::isEmpty(head))
         throw std::invalid_argument("Nothing's left of the head over the torso: move the neck's cut up.");
+    // The collar the head stands on (slice 177), as the toys' heads: on the torso's top over the post,
+    // up into the head, part of it (so the head goes on any brick body); round the socket, and the
+    // socket's top, when the head's own neck is thinner than that.
+    {
+        const double r = z.postR + s.fit, wall = std::max(0.6, 0.015 * z.T);
+        const double cr = std::max(z.collarR, r + wall);
+        double ctop = z.torsoTop + z.collarH + 0.01 * z.T;  // (a little into the head)
+        if (cut.neck * scale < r + wall)  // (one cylinder up round the socket too, its top closed)
+            ctop = std::max(ctop, z.torsoTop + z.postH + s.fit + wall);
+        const Field collar = [&](const Vec3& p) { return cylinderZ(p, 0, 0, cr, z.torsoTop, ctop); };
+        const Mesh cm = meshOf(collar, {-cr, -cr, z.torsoTop}, {cr, cr, ctop}, std::max(0.04, cr / 24.0));
+        std::vector<MeshSolid> on{head, meshkernel::fromTriangles(cm.positions, cm.indices)};
+        head = meshkernel::merged(on);
+    }
     // The socket for the post, the fit all round and above it (one piece: none, the post
     // goes in solid).
     if (s.build == Build::Parts && !preview) {
         const double r = z.postR + s.fit;
-        // A neck too thin round the socket gets a collar (as the toys' heads have).
-        const double wall = std::max(0.8, 0.02 * z.T);
-        if (cut.neck * scale < r + wall) {
-            const double cr = r + wall, ctop = z.torsoTop + z.postH + s.fit + wall;
-            const Field collar = [&](const Vec3& p) { return cylinderZ(p, 0, 0, cr, z.torsoTop, ctop); };
-            const Mesh cm = meshOf(collar, {-cr, -cr, z.torsoTop}, {cr, cr, ctop}, std::max(0.05, cr / 14.0));
-            head = meshkernel::merged({head, meshkernel::fromTriangles(cm.positions, cm.indices)});
-        }
         const double top = z.torsoTop + z.postH + s.fit;
         const Field socket = [&](const Vec3& p) { return cylinderZ(p, 0, 0, r, z.torsoTop - 1.0, top); };
         const Mesh sm = meshOf(socket, {-r, -r, z.torsoTop - 1.0}, {r, r, top}, std::max(0.05, r / 12.0));
