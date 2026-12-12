@@ -88,7 +88,9 @@ jobs:
         run: cmake --build --preset windows-release
 
       - name: Unit tests
-        run: ctest --preset windows-release
+        # Four at a time (the runner has 4 cores; each test is its own process, and their files
+        # have their own names).
+        run: ctest --preset windows-release -j 4
 
       - name: Package
         shell: pwsh

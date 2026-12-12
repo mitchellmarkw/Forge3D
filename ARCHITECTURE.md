@@ -2217,6 +2217,23 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Lighter and quicker (slice 179, Forge3D 0.186.0)
+
+- Dragging a body that has a parent (a part inside a combined shape) sets `Drag::deferred`: each mouse move puts
+  the new state in `Drag::pending` instead of the document. Moved or turned (the spec unchanged), it's drawn as
+  `m_partGhost` (its own mesh at `parentWorld * placementTransform(pending)`, see-through orange,
+  `kPartGhostItem`); resized, `m_dragRestTimer` (250 ms) previews it once the mouse rests. On release the
+  pending state goes into the document (one rebuild) and the usual EditBodyCommand is recorded; cancelling
+  puts back `before`.
+- Viewport::upload: a mesh without a mask or paint gets no buffer for them (attributes 2 and 3 disabled, read
+  as the constant 0, set before each draw: the constant isn't kept in the VAO). Sculpting's meshes (headroom)
+  still have them; a partial update to a mesh without them uploads it again with headroom.
+- remesh's `Nearest` is a tree of boxes (median splits, 8 triangles a leaf, nearest boxes first, pruned by the
+  best distance yet) instead of a grid, which crawled where thousands of triangles fell in one cell.
+- meshsteps `welded` keeps a mesh that's already closed by its own corners as it is: joining corners that only
+  share a place (where the mesh engine keeps two parts that touch apart) made non-manifold edges there.
+- CI: `ctest -j 4` (each test its own process; the tests' files have their own names).
+
 ## Make Solid; long hair solid (slice 178, Forge3D 0.185.0, file format 104)
 
 - `solidify::solidified(surface, gap, closed, underneath)` (core/Solidify): on a grid 200 cells across the

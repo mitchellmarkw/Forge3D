@@ -472,6 +472,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     });
     m_stack.setListener([this] { refreshCommandState(); });
 
+    m_dragRestTimer = new QTimer(this);
+    m_dragRestTimer->setSingleShot(true);
+    m_dragRestTimer->setInterval(250);
+    connect(m_dragRestTimer, &QTimer::timeout, this, &MainWindow::restDragPreview);
+
     refreshScene();
     refreshCommandState();
     m_viewport->resetView();
@@ -3687,8 +3692,10 @@ void MainWindow::onLeftPressed(const QVector3D& origin, const QVector3D& directi
         m_dragState.before = *selected;
         m_dragState.handle = handle;
         m_dragState.frame = *frame;
-        if (const ObjectId parent = m_doc.parentOf(selected->id); parent != kInvalidId)
+        if (const ObjectId parent = m_doc.parentOf(selected->id); parent != kInvalidId) {
             m_dragState.parentWorld = m_doc.worldTransform(parent);
+            m_dragState.deferred = true;  // a part: its shape made again on release (slice 179)
+        }
         // Combined shapes and pads resize by scaling what's inside their box.
         if (handle.kind == view::GizmoHandle::Kind::Face &&
             (selected->isBoolean() || std::holds_alternative<PadSpec>(selected->spec))) {
@@ -4017,8 +4024,28 @@ void MainWindow::onLeftDragged(const QVector3D& origin, const QVector3D& directi
     }
 
     d.moved = true;
-    preview(next);
+    if (d.deferred && d.beforeAll.empty()) {
+        // A part inside a combined shape: see-through where it's going while it's moved or
+        // turned; resized, into the document once the mouse rests.
+        d.pending = next;
+        if (next.spec == d.before.spec) {
+            m_partGhost = PartGhost{next.id, d.parentWorld * placementTransform(next.placement, pivotOf(next))};
+            scheduleSceneRefresh();
+        } else {
+            m_dragRestTimer->start();
+        }
+    } else {
+        preview(next);
+    }
     statusBar()->showMessage(status + freeHint);
+}
+
+void MainWindow::restDragPreview()
+{
+    if (m_dragState.kind != Drag::Kind::None && m_dragState.deferred && m_dragState.pending) {
+        m_partGhost.reset();
+        preview(*m_dragState.pending);
+    }
 }
 
 void MainWindow::onLeftReleased(bool wasDrag)
@@ -4150,6 +4177,15 @@ void MainWindow::onLeftReleased(bool wasDrag)
         return;
     }
 
+    if (d.deferred) {
+        m_dragRestTimer->stop();
+        if (m_partGhost) {
+            m_partGhost.reset();
+            scheduleSceneRefresh();
+        }
+        if (d.pending && m_doc.find(d.before.id))
+            preview(*d.pending);  // (the shape's made again once, now)
+    }
     const Body* now = m_doc.find(d.before.id);
     if (!now || *now == d.before)
         return;  // dragged back to where it started
@@ -4180,6 +4216,13 @@ void MainWindow::cancelDrag()
         previewAll(d.beforeAll);
     else if (d.kind != Drag::Kind::None && d.moved)
         preview(d.before);
+    if (d.deferred) {
+        m_dragRestTimer->stop();
+        if (m_partGhost) {
+            m_partGhost.reset();
+            scheduleSceneRefresh();
+        }
+    }
     statusBar()->showMessage(tr("Drag cancelled"), 2000);
     qInfo() << "Drag cancelled";
 }
@@ -4720,6 +4763,7 @@ constexpr std::uint64_t kSplitShaftItem = ~std::uint64_t{0} - 2;
 constexpr std::uint64_t kSplitHeadItem = ~std::uint64_t{0} - 3;
 constexpr std::uint64_t kEmbossWordsItem = ~std::uint64_t{0} - 4;
 constexpr std::uint64_t kEdgesPickedItem = ~std::uint64_t{0} - 5;
+constexpr std::uint64_t kPartGhostItem = ~std::uint64_t{0} - 41;  // a part dragged inside its shape (slice 179)
 constexpr std::uint64_t kEdgesHoverItem = ~std::uint64_t{0} - 6;
 constexpr std::uint64_t kMeasurePickedItem = ~std::uint64_t{0} - 7;
 constexpr std::uint64_t kMeasureHoverItem = ~std::uint64_t{0} - 8;
@@ -8800,6 +8844,20 @@ void MainWindow::refreshScene()
         endFit();
     addSplitItems(items);
     addFitItems(items);
+    if (m_partGhost && m_doc.find(m_partGhost->id)) {
+        // The part being dragged inside its shape, see-through where it's going (slice 179).
+        try {
+            DisplayItem ghost;
+            ghost.id = kPartGhostItem;
+            ghost.mesh = m_doc.mesh(m_partGhost->id);
+            ghost.model = toQMatrix(m_partGhost->world);
+            ghost.color = QVector3D(1.0f, 0.6f, 0.0f);
+            ghost.ghost = true;
+            ghost.helper = true;
+            items.push_back(std::move(ghost));
+        } catch (const std::exception&) {
+        }
+    }
     if (m_measureMode.active) {
         // Measured things: picked in red, under the mouse in orange; the nearest-points
         // line in green, centre to centre in blue. Seen through the shapes.

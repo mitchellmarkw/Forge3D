@@ -159,6 +159,27 @@ std::vector<Mesh> packed(std::vector<Mesh> solids, double margin)
 // to a line or a point left out.
 Mesh welded(const Mesh& m)
 {
+    // Already closed by its own corners (as the mesh engine gives it): kept as it is. Joining
+    // points that only happen to be in the same place (where two parts touch) would join the
+    // surface to itself there, and the remeshing would pile triangles up at it (slice 179).
+    {
+        std::unordered_map<std::uint64_t, int> uses;
+        for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3)
+            for (int k = 0; k < 3; ++k) {
+                const std::uint32_t a = m.indices[t + std::size_t(k)], b = m.indices[t + std::size_t((k + 1) % 3)];
+                ++uses[std::uint64_t(std::min(a, b)) << 32 | std::max(a, b)];
+            }
+        if (std::all_of(uses.begin(), uses.end(), [](const auto& e) { return e.second == 2; })) {
+            Mesh out;
+            out.positions = m.positions;
+            for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+                const std::uint32_t a = m.indices[t], b = m.indices[t + 1], c = m.indices[t + 2];
+                if (a != b && b != c && a != c)
+                    out.indices.insert(out.indices.end(), {a, b, c});
+            }
+            return out;
+        }
+    }
     Mesh out;
     std::map<std::array<float, 3>, std::uint32_t> at;
     std::vector<std::uint32_t> remap(m.positions.size() / 3);

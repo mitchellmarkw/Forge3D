@@ -401,8 +401,22 @@ private:
         QVector3D axis;               // SplitPlane: the plane's direction
         Vec3 turnCentre{};            // Ring: the point it turns about (body coordinates)
         bool moved = false;
+        // Slice 179: a part inside a combined shape isn't changed in the document as it's dragged
+        // (the whole shape was worked out again at every move of the mouse): where it's going
+        // (`pending`) is shown see-through (moved or turned), or put in the document only once the
+        // mouse rests (resized); the shape's made again on release.
+        bool deferred = false;
+        std::optional<Body> pending;
     };
     Drag m_dragState;
+    // The dragged part's copy, see-through where it's going (slice 179).
+    struct PartGhost {
+        ObjectId id = kInvalidId;
+        Transform world;
+    };
+    std::optional<PartGhost> m_partGhost;
+    QTimer* m_dragRestTimer = nullptr;
+    void restDragPreview();
     bool m_pressOnHandle = false;  // a click on a gizmo handle must not change the selection
     view::GizmoMode m_gizmoMode = view::GizmoMode::Move;
     bool m_snap = true;
