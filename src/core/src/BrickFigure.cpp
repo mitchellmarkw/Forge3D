@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "forge/core/BrickFigure.h"
+#include "forge/core/Solidify.h"
 
 #include "forge/core/CommandStack.h"
 #include "forge/core/Commands.h"
@@ -446,10 +447,16 @@ Cut headOf(const Document& doc, ObjectId figure, const rig::Points& points, cons
         out.up = nc.normal;
         out.neck = nc.radius;
         if (s.longHair && !s.headMask.empty()) {
-            // And the long hair painted below it (its edge followed as painted), joined on.
-            std::vector<float> pos = surface.positions;
-            const mask::Pieces pieces = mask::split(pos, surface.indices, s.headMask, MaskCut::Curved);
-            const MeshSolid hair = meshkernel::fromTriangles(pieces.masked.positions, pieces.masked.indices);
+            // And the long hair painted below it, joined on: all the figure that's nearer the painted
+            // surface than the rest, a neck's width in at most (slice 178: it was the painted skin
+            // capped across its edge, paper thin where the hair hangs, or on a hollow scan).
+            const mask::Field paint(s.headMask);
+            const double depth = std::max(2.0 * nc.radius, 0.02 * double(meshkernel::bounds(placed).radius()));
+            const MeshSolid near = solidify::nearestTo(surface, [&](const Vec3& p) { return paint.masked(p); }, depth,
+                                                       std::max(0.05, nc.radius / 25));
+            if (meshkernel::isEmpty(near))
+                throw std::invalid_argument("Nothing's painted: paint the hair that hangs below the cut.");
+            const MeshSolid hair = meshkernel::intersected({placed, near});
             if (!meshkernel::isEmpty(hair))
                 out.head = meshkernel::merged({out.head, hair});
         }

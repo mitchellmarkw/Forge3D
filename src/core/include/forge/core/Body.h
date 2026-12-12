@@ -337,6 +337,7 @@ enum class BooleanOp {
     Port,         // a wrist or accessory peg added, or a grip hole cut through (see `port`)
     Linked,       // another shape mirrored, kept up to date with it (see `link`; no parts)
     Reshape,      // bent by a box of handles round it (see `reshape`; mesh engine)
+    MakeSolid,    // a hollow scan or open surface filled in solid (see `makeSolid`; mesh engine, slice 178)
 };
 
 // What happens to the picked edges of a shape.
@@ -472,6 +473,14 @@ struct SimplifyFinish {
 struct SmoothFinish {
     int strength = 3;
     bool operator==(const SmoothFinish&) const = default;
+};
+
+// A Make Solid step (slice 178): gaps up to `gap` mm sealed (0: only fine cracks); and
+// what's open only underneath filled too (a hollow bust's inside).
+struct MakeSolidFinish {
+    double gap = 0.0;
+    bool underneath = true;
+    bool operator==(const MakeSolidFinish&) const = default;
 };
 
 // A Reshape step (slice 102): a box round the part (the step's coordinates) with handles
@@ -910,6 +919,8 @@ struct BooleanSpec {
     std::optional<SimplifyFinish> simplify{};
     // Smooth: how strongly.
     std::optional<SmoothFinish> smooth{};
+    // Make Solid: how (slice 178).
+    std::optional<MakeSolidFinish> makeSolid{};
     // Reshape: the box and its handles' moves.
     std::optional<ReshapeFinish> reshape{};
     // Thread: where and what size.

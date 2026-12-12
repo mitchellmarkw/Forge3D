@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "forge/core/Solidify.h"
 #include "forge/core/Document.h"
 #include "forge/core/Reshape.h"
 #include "forge/core/MeshSteps.h"
@@ -341,6 +342,11 @@ void Document::validateBoolean(const Body& body, const std::map<ObjectId, Object
         if (!body.boolean->reshape)
             throw std::invalid_argument("Reshape needs its box");
         reshape::check(*body.boolean->reshape);
+    } else if (op == BooleanOp::MakeSolid) {
+        if (ops.size() != 1)
+            throw std::invalid_argument("Make Solid works on exactly one shape");
+        if (!body.boolean->makeSolid || !(body.boolean->makeSolid->gap >= 0.0) || !std::isfinite(body.boolean->makeSolid->gap))
+            throw std::invalid_argument("Make Solid needs the gaps to seal, 0 or more");
     } else if (op == BooleanOp::Smooth) {
         if (ops.size() != 1)
             throw std::invalid_argument("Smooth works on exactly one shape");
@@ -730,7 +736,8 @@ TopoDS_Shape Document::combine(const BooleanSpec& spec) const
             op == BooleanOp::Socket || op == BooleanOp::Hinge || op == BooleanOp::MaskSplit ||
             op == BooleanOp::Hollow || op == BooleanOp::Stamp || op == BooleanOp::PanelLines ||
             op == BooleanOp::Posed || op == BooleanOp::Paint || op == BooleanOp::LimbCut ||
-            op == BooleanOp::Mould || op == BooleanOp::Port || op == BooleanOp::Linked || op == BooleanOp::Reshape)
+            op == BooleanOp::Mould || op == BooleanOp::Port || op == BooleanOp::Linked || op == BooleanOp::Reshape ||
+            op == BooleanOp::MakeSolid)
             throw GeometryError(toString(op) + " is worked out by the mesh engine");
         if (op == BooleanOp::Pattern)
             return patternShape(spec);
@@ -865,6 +872,7 @@ TopoDS_Shape Document::combine(const BooleanSpec& spec) const
             case BooleanOp::Port:
             case BooleanOp::Linked:
             case BooleanOp::Reshape:
+            case BooleanOp::MakeSolid:
                 break;  // handled above / by the mesh engine
             }
         }
@@ -985,7 +993,7 @@ TopoDS_Shape Document::previewCombine(const BooleanSpec& spec) const
          spec.op == BooleanOp::MaskSplit || spec.op == BooleanOp::Hollow || spec.op == BooleanOp::PanelLines ||
          spec.op == BooleanOp::Posed || spec.op == BooleanOp::Paint || spec.op == BooleanOp::LimbCut ||
          spec.op == BooleanOp::Mould || spec.op == BooleanOp::Port || spec.op == BooleanOp::Linked ||
-         spec.op == BooleanOp::Reshape) &&
+         spec.op == BooleanOp::Reshape || spec.op == BooleanOp::MakeSolid) &&
         spec.operands.size() != 1)
         throw std::invalid_argument(toString(spec.op) + " works on exactly one shape");
     return combine(spec);
@@ -1230,7 +1238,7 @@ bool Document::specUsesMesh(const BooleanSpec& spec) const
         spec.op == BooleanOp::Hollow || spec.op == BooleanOp::Stamp || spec.op == BooleanOp::PanelLines ||
         spec.op == BooleanOp::Posed || spec.op == BooleanOp::Paint || spec.op == BooleanOp::LimbCut ||
         spec.op == BooleanOp::Mould || spec.op == BooleanOp::Port || spec.op == BooleanOp::Linked ||
-         spec.op == BooleanOp::Reshape)
+         spec.op == BooleanOp::Reshape || spec.op == BooleanOp::MakeSolid)
         return true;  // letters following a surface, and sculpting, only exist as triangles
     for (ObjectId part : spec.operands)
         if (usesMeshEngine(part))
@@ -1514,6 +1522,36 @@ MeshSolid Document::combineMeshes(const BooleanSpec& spec) const
         if (!spec.link)
             throw GeometryError("The linked mirror has lost what it mirrors");
         return linkedMirror(*spec.link);
+    }
+    if (spec.op == BooleanOp::MakeSolid) {
+        // Its surface as it is (an open scan isn't a solid at all: its triangles as imported).
+        if (!spec.makeSolid || spec.operands.size() != 1)
+            throw GeometryError("Make Solid has no settings");
+        const ObjectId part = spec.operands.front();
+        const Transform t = localTransform(part);
+        std::optional<MeshSolid> closed;
+        Mesh surface;
+        try {
+            closed = meshkernel::transformed(meshSolid(part), t);
+            meshkernel::triangles(*closed, surface.positions, surface.indices);
+        } catch (const std::exception&) {
+            closed.reset();
+            const auto m = mesh(part);
+            if (!m)
+                throw GeometryError("There's no surface to make solid");
+            surface.indices = m->indices;
+            surface.positions.resize(m->positions.size());
+            for (std::size_t i = 0; i + 2 < m->positions.size(); i += 3) {
+                const Vec3 p = t.apply({m->positions[i], m->positions[i + 1], m->positions[i + 2]});
+                for (std::size_t k = 0; k < 3; ++k)
+                    surface.positions[i + k] = float(p[k]);
+            }
+        }
+        try {
+            return solidify::solidified(surface, spec.makeSolid->gap, closed, spec.makeSolid->underneath);
+        } catch (const std::invalid_argument& e) {
+            throw GeometryError(e.what());
+        }
     }
     std::vector<MeshSolid> parts;
     for (ObjectId part : spec.operands)

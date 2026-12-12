@@ -293,7 +293,7 @@ void BrickFigurePanel::showHeadCut()
     m_maskPlace->setVisible(headByMask() || longHair());
     m_maskHint->setText(longHair() ? tr("Paint over the hair that hangs below the cut (the head above the cut is kept "
                                         "whatever's painted). Whatever's where the torso goes is cut away, squared "
-                                        "off round it.")
+                                        "off round it. A hollow scan? Make it solid first (Sculpt, Make Solid).")
                                    : tr("Paint over the whole head, down to where it should come off the neck. The "
                                         "cut goes flat through the paint's edge."));
     m_paint->setText(longHair() ? tr("Paint the Hair...") : tr("Paint the Head..."));
