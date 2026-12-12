@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "BrickFigurePanel.h"
 
+#include <cmath>
+
 #include "forge/core/FigureStyle.h"
 
 #include <QCheckBox>
@@ -130,7 +132,7 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     m_widthState = wrapped({});
     headForm->addRow(m_widthState);
     m_headWidth = spin(0.0, 200.0, 1, 0.5, tr(" mm"),
-                       tr("How far apart the two points are on the brick head; the toys' face is 10 mm across at 41 mm "
+                       tr("How far apart the two points are on the brick head; the toys' face is 10.11 mm across at their 41.83 mm "
                           "(Head size still makes it bigger or smaller)"));
     m_headWidth->setSpecialValueText(tr("As the toys' face"));
     headForm->addRow(tr("Between the points:"), m_headWidth);
@@ -166,10 +168,10 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     buildColumn->addWidget(m_build);
     bodyLayout->addLayout(buildColumn);
     auto* bodyForm = new QFormLayout;
-    m_height = spin(brickfig::kLeastHeight, brickfig::kMostHeight, 1, 5.0, tr(" mm"),
-                    tr("How tall the brick figure is printed, head included (the toys are 41 mm)"));
+    m_height = spin(brickfig::kLeastHeight, brickfig::kMostHeight, 2, 5.0, tr(" mm"),
+                    tr("How tall the brick figure is printed, head included (the toys are 41.83 mm, to the top of their head's stud)"));
     bodyForm->addRow(tr("Height:"), m_height);
-    auto* standard = new QPushButton(tr("Standard Size (41 mm)"));
+    auto* standard = new QPushButton(tr("Standard Size (41.83 mm)"));
     standard->setToolTip(tr("The height of the brick-compatible toys, so it stands with them"));
     connect(standard, &QPushButton::clicked, this, [this] { m_height->setValue(brickfig::kStandardHeight); });
     bodyForm->addRow(QString(), standard);
@@ -181,7 +183,7 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     bodyForm->addRow(tr("Head post height:"), m_post);
     m_postWidth = spin(0.0, 40.0, 2, 0.05, tr(" mm"),
                        tr("How thick the post the head goes on is: 4.9 mm fits the toys' heads and bodies. 0: in proportion "
-                          "to the figure's height (4.9 mm at 41 mm)"));
+                          "to the figure's height (4.9 mm at the toys' 41.83 mm)"));
     m_postWidth->setSpecialValueText(tr("In proportion"));
     bodyForm->addRow(tr("Head post diameter:"), m_postWidth);
     m_studHoles = spin(0.0, 20.0, 2, 0.05, tr(" mm"),
@@ -258,7 +260,10 @@ void BrickFigurePanel::start(const QString& title, double figureHeight)
     setMaskStrokes(0);
     (void)figureHeight;
     const double offered = brickfig::kStandardHeight;  // (the toys' own size the first time: slice 162)
-    m_height->setValue(s.value(QStringLiteral("brickFigure/height"), offered).toDouble());
+    double height = s.value(QStringLiteral("brickFigure/height"), offered).toDouble();
+    if (std::abs(height - 41.0) < 1e-6)
+        height = brickfig::kStandardHeight;  // (the old standard size, before slice 182: the toys' size now)
+    m_height->setValue(height);
     m_headSize->setValue(s.value(QStringLiteral("brickFigure/headSize"), 100).toInt());
     m_build->setCurrentIndex(s.value(QStringLiteral("brickFigure/onePiece"), false).toBool() ? 1 : 0);
     m_fit->setValue(s.value(QStringLiteral("brickFigure/fit"), 0.15).toDouble());

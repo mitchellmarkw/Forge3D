@@ -122,12 +122,16 @@ MeshSolid boxSolid(const Vec3& lo, const Vec3& hi)
 // The body's sizes, as shares of the whole height T, in the build of the familiar brick
 // toy figures (the generic, compatible kind): a torso narrower at the shoulders than the
 // waist, hips with an axle the legs hang from, square legs with flat fronts, arms that
-// angle out and bend forward, C-shaped hands. The head, its neck included, is the top 11/41 (27%), as the toys'.
+// angle out and bend forward, C-shaped hands. The head, its collar and stud included, is the top 12.95 of the toys' 41.83.
 struct Sizes {
     double T;
     double legW, legD, axleZ, footH, footForward;  // each leg; the axle it turns on
     double gap;                                     // between the legs (the hips' lug)
     double hipW, hipBottom, hipTop;
+    double legTopR;                                 // the legs' round tops about the axle (slice 182)
+    double bandW, bandD;                            // the hips' band (slice 182: its own part)
+    double hipPostA, hipPostH, hipPostX, hipPostHole, hipPostTaper, hipPostCorner;  // its two posts into the torso
+    double armHoleR;                                // the arms' holes in the torso (the pegs this less the fit)
     double torsoBottomW, torsoTopW, torsoBottomD, torsoTopD, torsoTop;
     double shoulderZ, armR, foreR, handR, handH;
     double pegR, pegL;
@@ -143,37 +147,50 @@ Sizes sizesFor(const Settings& s)
     Sizes z{};
     z.T = T;
     z.round = 0.012 * T;
-    // Proportions from the toys' own drawing at 41 mm (slice 162): legs 15 tall (feet 2.5), hips 14
-    // wide and 2 tall, a torso 13 tall, 15 wide at the waist and 11 at the shoulders, 7.5 deep, the
-    // neck post 5 across, the head 11 over the torso's top (10, and its seat on the post).
-    z.hipW = 14.0 / 41 * T;
-    z.hipBottom = 15.0 / 41 * T;
-    z.hipTop = 17.0 / 41 * T;
-    z.gap = 0.03 * T;
+    // Proportions from the toys' own drawing (slice 182; was another at 41 mm, slice 162), at their
+    // 41.83 mm: legs 13.96 tall, 15.15 wide (both), 7.83 deep, 0.81 apart, their tops round (R3.54)
+    // about the axle (2.32 across); hips 14.60 wide, 7.85 deep, 2.15 tall, two posts on top into the
+    // torso (8-sided, 4.80 across, 4.75 tall, 8 mm apart, hollow, 2.80 across); a torso 12.77 tall,
+    // 15.44 wide at the waist and 11 at the shoulders, 8 deep, the arms' holes R1.96.
+    const double K = kStandardHeight;
+    z.hipW = 15.15 / K * T;
+    z.hipBottom = 13.96 / K * T;
+    z.hipTop = 16.11 / K * T;
+    z.gap = 0.81 / K * T;
     z.legW = (z.hipW - z.gap) / 2;
-    z.legD = 7.5 / 41 * T;
-    z.axleZ = z.hipBottom - z.legD / 2;  // the leg's round top just under the hips (less the fit)
+    z.legD = 7.83 / K * T;
+    z.legTopR = 3.54 / K * T;
+    z.axleZ = z.hipBottom - z.legTopR;  // the leg's round top just under the hips (less the fit)
+    z.bandW = 14.60 / K * T;
+    z.bandD = 7.85 / K * T;
+    z.hipPostA = 2.40 / K * T;  // (half across its flats, at its foot)
+    z.hipPostH = 4.75 / K * T;
+    z.hipPostX = 4.0 / K * T;
+    z.hipPostHole = 1.40 / K * T;
+    z.hipPostTaper = 0.20 / K * T;
+    z.hipPostCorner = 0.50 / K * T;
     z.footH = 0.06 * T;
     z.footForward = 0.015 * T;
-    z.torsoBottomW = 15.0 / 41 * T;
-    z.torsoTopW = 11.0 / 41 * T;
-    z.torsoBottomD = 7.5 / 41 * T;
-    z.torsoTopD = 6.5 / 41 * T;
-    z.torsoTop = 30.0 / 41 * T;
+    z.torsoBottomW = 15.44 / K * T;
+    z.torsoTopW = 11.0 / K * T;
+    z.torsoBottomD = 8.0 / K * T;
+    z.torsoTopD = 6.93 / K * T;
+    z.torsoTop = 28.88 / K * T;
     z.shoulderZ = z.torsoTop - 0.065 * T;
     z.armR = 0.05 * T;
     z.foreR = 0.045 * T;
     z.handR = 0.062 * T;  // (a 3 mm handle at 41 mm: slice 162; was 5.5%)
     z.handH = 0.065 * T;
-    z.pegR = std::max(0.9, 0.025 * T);
+    z.pegR = std::max(0.9, 1.16 / K * T);  // (the hips' axle, 2.32 across)
+    z.armHoleR = std::max(1.0, 1.96 / K * T);
     z.pegL = 0.045 * T;
-    // The post 4.9 mm across at 41 mm, as the toys' neck stud (slice 177; was 5), or as set.
-    z.postR = s.postDiameter > 0 ? s.postDiameter / 2 : std::max(1.0, 4.9 / 2 / 41 * T);
+    // The post 4.9 mm across at the toys' size, as their neck stud (slice 177; was 5), or as set.
+    z.postR = s.postDiameter > 0 ? s.postDiameter / 2 : std::max(1.0, 4.9 / 2 / K * T);
     z.postH = s.postHeight;
-    // The head's collar: 6.52 mm across and 1.21 tall at 41 mm, as the toys' (round the socket).
-    z.collarH = 1.2 / 41 * T;
+    // The head's collar: 6.52 mm across and 1.21 tall at the toys' size, as theirs (round the socket).
+    z.collarH = 1.21 / K * T;
     z.studR = std::max(0.0, s.studHole / 2);
-    z.collarR = 6.52 / 2 / 41 * T;
+    z.collarR = 6.52 / 2 / K * T;
     return z;
 }
 
@@ -195,6 +212,12 @@ double shoulderPegIn(const Sizes& z)
     return 0.6 * torsoHalfW(z, z.shoulderZ);
 }
 
+// The hips' centre web between the legs, half its width (1.35 across at the toys' size).
+double webHalf(const Sizes& z)
+{
+    return 1.35 / 2 / kStandardHeight * z.T;
+}
+
 // x: +1 the figure's left (+X), -1 its right.
 Field legField(const Sizes& z, double side, double fit, bool joints = true)
 {
@@ -205,8 +228,7 @@ Field legField(const Sizes& z, double side, double fit, bool joints = true)
         // A square leg up to the axle, its top round about it (so it turns under the hips),
         // the foot a little forward at the bottom.
         double d = box(p, {cx, 0, axle / 2}, {hw, z.legD / 2, axle / 2}, z.round);
-        d = std::min(d, cylinderX(p, 0, axle, z.legD / 2, side > 0 ? inner : -outer, side > 0 ? outer : -inner) +
-                            0.0);
+        d = std::min(d, cylinderX(p, 0, axle, z.legTopR, side > 0 ? inner : -outer, side > 0 ? outer : -inner));
         d = std::min(d, box(p, {cx, -z.footForward / 2, z.footH / 2}, {hw, z.legD / 2 + z.footForward / 2, z.footH / 2},
                             z.round));
         // A step in at the back of the leg, above the heel (as the toys have); flat with stud
@@ -221,12 +243,13 @@ Field legField(const Sizes& z, double side, double fit, bool joints = true)
             const double x = side * std::clamp(4.0, inner + z.studR + wall, std::max(inner + z.studR + wall, outer - z.studR - wall));
             d = std::max(d, -cylinderZ(p, x, -z.footForward / 2, z.studR, -1.0, deep));
             // Two into the back, one over the other a stud's pitch apart, as the toys' legs: the
-            // lower one's middle 4.2 mm up, the upper one just under the hips (left out if the legs
-            // are too short for it). 1.9 mm in from the back; the upper one less if need be, to keep a
+            // upper one just under the hips, the lower one 8 mm under it (slice 182; left out if the
+            // legs are too short for it). 1.9 mm in from the back; the upper one less if need be, to keep a
             // wall round the axle's socket.
             const double backY = z.legD / 2;
-            for (const double backZ : {4.2, 12.2}) {
-                if (backZ + z.studR > z.hipBottom - 0.1)
+            const double upper = z.hipBottom - z.studR - 0.15;
+            for (const double backZ : {upper, upper - 8.0}) {
+                if (backZ - z.studR < 0.3)
                     continue;
                 double in = deep;
                 if (std::abs(backZ - axle) < z.studR + z.pegR + fit + 0.4)
@@ -239,8 +262,11 @@ Field legField(const Sizes& z, double side, double fit, bool joints = true)
         }
         if (!joints)
             return d;
+        // Cut back on the inside at the top, round the hips' web (slice 182: wider than the gap).
+        const double half = webHalf(z) + fit;
+        d = std::max(d, -box(p, {0, 0, (axle - z.legTopR - 0.2 + z.hipBottom + 1.0) / 2}, {half, z.legD, (z.hipBottom + 1.0 - (axle - z.legTopR - 0.2)) / 2}, 0.0));
         // The hole for the axle's stub, from the inside only.
-        const double reach = z.gap / 2 + z.pegL + fit;
+        const double reach = webHalf(z) + z.pegL + fit;
         return std::max(d, -cylinderX(p, 0, axle, z.pegR + fit, side > 0 ? -z.T : -reach, side > 0 ? reach : z.T));
     };
 }
@@ -284,12 +310,27 @@ Field armField(const Sizes& z, double side, double fit, double grip, bool joints
             // torso's side, 60% of the way to its middle (its tip short of the hole's end by the fit).
             const double hw = torsoHalfW(z, z.shoulderZ);
             const double tip = hw - shoulderPegIn(z) + fit;
-            d = std::min(d, cylinderX(p, 0, z.shoulderZ, z.pegR, side > 0 ? tip : a.shoulder[0], side > 0 ? a.shoulder[0] : -tip));
+            d = std::min(d, cylinderX(p, 0, z.shoulderZ, z.armHoleR - fit, side > 0 ? tip : a.shoulder[0], side > 0 ? a.shoulder[0] : -tip));
         }
         return d;
     };
 }
 
+// An 8-sided post (or its socket) on the hips: half `a` across its flats at its foot, narrowing by
+// the taper to its top, its corners rounded; at (x, 0), from z0 up `h`.
+double hipPost(const Sizes& z, const Vec3& p, double x, double z0, double h, double grow)
+{
+    const double t = std::clamp((p[2] - z0) / h, 0.0, 1.0);
+    const double a = z.hipPostA - z.hipPostTaper * t + grow, rc = z.hipPostCorner;
+    const double px = p[0] - x, py = p[1], c = 0.70710678;
+    const double q = std::max({std::abs(px), std::abs(py), std::abs(c * (px + py)), std::abs(c * (px - py))});
+    // (rounded: the octagon in by the corner's radius, then out by it, near enough)
+    const double flat = q - (a - rc) - rc;
+    return std::max(flat, std::max(z0 - p[2], p[2] - (z0 + h)));
+}
+
+// The torso (slice 182: the hips are their own part), from the waist up, the head's post on top.
+// With `pegs`: the arms' holes in its sides and the hips' posts' sockets in its underside.
 Field torsoField(const Sizes& z, bool pegs, double fit = 0.0)
 {
     return [=](const Vec3& p) {
@@ -300,24 +341,39 @@ Field torsoField(const Sizes& z, bool pegs, double fit = 0.0)
         const double qz = std::max(z.hipTop - p[2], p[2] - z.torsoTop) + r;
         double d = len3(std::max(qx, 0.0), std::max(qy, 0.0), std::max(qz, 0.0)) +
                    std::min(std::max({qx, qy, qz}), 0.0) - r;
-        // The hips, and the lug between the legs that carries their axle.
-        d = std::min(d, box(p, {0, 0, (z.hipBottom + z.hipTop) / 2 + 0.005 * z.T},
-                            {z.hipW / 2, z.torsoBottomD / 2, (z.hipTop - z.hipBottom) / 2 + 0.005 * z.T}, z.round));
         // The post the head sits on.
         d = std::min(d, cylinderZ(p, 0, 0, z.postR, z.torsoTop - z.round, z.torsoTop + z.postH));
         if (pegs) {
-            // The lug between the legs (slice 177): round about the axle as the legs' tops are, as
-            // deep as them, so it carries their curve across; square up into the hips.
-            const double lugHalf = z.gap / 2 - 0.15, lugR = z.legD / 2 - fit;
-            d = std::min(d, cylinderX(p, 0, z.axleZ, lugR, -lugHalf, lugHalf));
-            d = std::min(d, box(p, {0, 0, (z.axleZ + z.hipBottom) / 2 + 0.005 * z.T}, {lugHalf, lugR, (z.hipBottom - z.axleZ) / 2 + 0.005 * z.T},
-                                0.0));
-            d = std::min(d, cylinderX(p, 0, z.axleZ, z.pegR, -(z.gap / 2 + z.pegL), z.gap / 2 + z.pegL));
             // The holes for the arms' pegs, in from each side (slice 162: was a peg right through).
             const double bottom = torsoHalfW(z, z.shoulderZ) - shoulderPegIn(z);
-            d = std::max(d, -cylinderX(p, 0, z.shoulderZ, z.pegR + fit, bottom, z.T));
-            d = std::max(d, -cylinderX(p, 0, z.shoulderZ, z.pegR + fit, -z.T, -bottom));
+            d = std::max(d, -cylinderX(p, 0, z.shoulderZ, z.armHoleR, bottom, z.T));
+            d = std::max(d, -cylinderX(p, 0, z.shoulderZ, z.armHoleR, -z.T, -bottom));
+            // The sockets for the hips' posts, up from underneath (the fit all round and above).
+            for (const double x : {z.hipPostX, -z.hipPostX})
+                d = std::max(d, -hipPost(z, p, x, z.hipTop - 1.0, z.hipPostH + 1.0 + fit, fit));
         }
+        return d;
+    };
+}
+
+// The hips (slice 182: their own part, as the toys'): a band under the torso, two posts on top
+// into it, and under it the web between the legs, round about the axle as the legs' tops are,
+// with the axle's stubs out to each side. One piece: just the band.
+Field hipsField(const Sizes& z, bool pegs, double fit = 0.0)
+{
+    return [=](const Vec3& p) {
+        double d = box(p, {0, 0, (z.hipBottom + z.hipTop) / 2}, {z.bandW / 2, z.bandD / 2, (z.hipTop - z.hipBottom) / 2}, z.round);
+        if (!pegs)
+            return d;
+        for (const double x : {z.hipPostX, -z.hipPostX}) {
+            double post = hipPost(z, p, x, z.hipTop - 0.2, z.hipPostH + 0.2, 0.0);
+            post = std::max(post, -cylinderZ(p, x, 0, z.hipPostHole, z.hipTop, z.hipTop + z.hipPostH + 1.0));
+            d = std::min(d, post);
+        }
+        const double half = webHalf(z), lugR = z.legTopR - fit;
+        d = std::min(d, cylinderX(p, 0, z.axleZ, lugR, -half, half));
+        d = std::min(d, box(p, {0, 0, (z.axleZ + z.hipBottom) / 2 + 0.1}, {half, lugR, (z.hipBottom - z.axleZ) / 2 + 0.1}, 0.0));
+        d = std::min(d, cylinderX(p, 0, z.axleZ, z.pegR, -(half + z.pegL), half + z.pegL));
         return d;
     };
 }
@@ -333,7 +389,7 @@ void moveBy(Mesh& m, const Vec3& by)
 
 double headWidthFor(const Settings& s)
 {
-    return s.headWidth > 0 ? s.headWidth : 10.0 / 41.0 * s.height;
+    return s.headWidth > 0 ? s.headWidth : 10.11 / kStandardHeight * s.height;
 }
 
 void check(const Settings& s)
@@ -382,7 +438,7 @@ std::vector<Part> body(const Settings& s, double coarseness)
     const double W = torsoHalfW(z, z.shoulderZ) + 0.12 * T + 2 * z.handR;
     const Vec3 lo{-W, -0.25 * T, -0.01 * T}, hi{W, 0.15 * T, z.torsoTop + z.postH + 0.01 * T};
     if (s.build == Build::OnePiece) {
-        const Field torso = torsoField(z, false);
+        const Field torso = torsoField(z, false), hips = hipsField(z, false);
         const Field left = legField(z, 1, 0, false), right = legField(z, -1, 0, false);
         const Field la = armField(z, 1, 0, grip, false), ra = armField(z, -1, 0, grip, false);
         // The legs joined to the hips (the axle's room filled).
@@ -391,17 +447,20 @@ std::vector<Part> body(const Settings& s, double coarseness)
                        z.round);
         };
         const Field all = [&](const Vec3& p) {
-            return std::min({torso(p), left(p), right(p), la(p), ra(p), fill(p)});
+            return std::min({torso(p), hips(p), left(p), right(p), la(p), ra(p), fill(p)});
         };
         return {{"Body", meshOf(all, lo, hi, edge)}};
     }
     std::vector<Part> out;
-    out.push_back({"Torso", meshOf(torsoField(z, true, s.fit), {-W, -0.15 * T, z.axleZ - z.legD / 2 - 0.02 * T}, hi, edge)});
+    out.push_back({"Torso", meshOf(torsoField(z, true, s.fit), {-W, -0.15 * T, z.hipTop - 0.02 * T}, hi, edge)});
     out.push_back({"Left arm", meshOf(armField(z, 1, s.fit, grip), {0, lo[1], 0.3 * T}, hi, edge)});
     out.push_back({"Right arm", meshOf(armField(z, -1, s.fit, grip), {-W, lo[1], 0.3 * T}, {0, hi[1], hi[2]}, edge)});
     out.push_back({"Left leg", meshOf(legField(z, 1, s.fit), {0, lo[1], lo[2]}, {W, hi[1], z.hipBottom + z.round}, edge)});
     out.push_back({"Right leg", meshOf(legField(z, -1, s.fit), {-W, lo[1], lo[2]}, {0, hi[1], z.hipBottom + z.round},
                                        edge)});
+    // The hips, their own part (slice 182), last (so the others keep their places).
+    out.push_back({"Hips", meshOf(hipsField(z, true, s.fit), {-z.bandW / 2 - z.pegL, -z.bandD / 2 - 0.1, z.axleZ - z.legTopR - 0.1},
+                                  {z.bandW / 2 + z.pegL, z.bandD / 2 + 0.1, z.hipTop + z.hipPostH + 0.1}, edge)});
     for (const Part& p : out)
         if (p.mesh.empty())
             throw std::invalid_argument("The " + p.name + " came out empty: make the figure taller.");
@@ -412,7 +471,7 @@ std::vector<Part> body(const Settings& s, double coarseness)
     // finer than the body's own mesh.
     {
         const double hw = torsoHalfW(z, z.shoulderZ), bottom = hw - shoulderPegIn(z), tip = bottom + s.fit;
-        const double mouth = z.pegR + s.fit, rim = mouth + 0.1, inside = mouth + 0.2;
+        const double mouth = z.armHoleR, peg = z.armHoleR - s.fit, rim = mouth + 0.1, inside = mouth + 0.2;
         const double rise = 0.3, rimL = 0.6, wide = tip + rise + rimL + 0.2;
         const auto solidOf = [](const Mesh& m) { return meshkernel::fromTriangles(m.positions, m.indices); };
         const auto meshFrom = [](const MeshSolid& m) {
@@ -429,7 +488,7 @@ std::vector<Part> body(const Settings& s, double coarseness)
             torso = meshkernel::subtracted(torso, {latheX(0, z.shoulderZ, {{m[0], mouth}, {m[1], mouth}}),
                                                    latheX(0, z.shoulderZ, {{w[0], inside}, {w[1], inside}})});
             // The rim, and the slit.
-            std::vector<std::array<double, 2>> rimProfile{{tip, z.pegR}, {tip + rise, rim}, {tip + rise + rimL, rim}};
+            std::vector<std::array<double, 2>> rimProfile{{tip, peg}, {tip + rise, rim}, {tip + rise + rimL, rim}};
             for (auto& pt : rimProfile)
                 pt[0] *= sg;
             if (sg < 0)

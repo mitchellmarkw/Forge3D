@@ -2217,6 +2217,21 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Brick Figure: the toys' proportions; hips their own part (slice 182, Forge3D 0.189.0)
+
+- `kStandardHeight` 41.83 (the toys' drawing: legs 13.96, hips 2.15, torso 12.77, collar 1.21, head 9.74, stud
+  2.0); `sizesFor` takes every size as its drawing value / 41.83 × T. New `Sizes`: `legTopR` (R3.54; the axle
+  is that far under the hips), `bandW/bandD`, `hipPost*` (half across flats 2.40, 4.75 tall, at x ±4.0, hole
+  R1.40, taper 0.20, corners R0.50), `armHoleR` (R1.96; the arms' pegs are this less the fit, the clip's mouth
+  this).
+- `torsoField` is now the torso from the waist up: the head's post, the arms' holes and two sockets for the
+  hips' posts (`hipPost` grown by the fit, up the post's height and the fit). `hipsField` is the band, the two
+  posts (hollow) and, under it, the web (1.35 wide, `webHalf`), round about the axle with R3.54 less the fit,
+  and the axle's stubs (R1.16) out by `pegL` past the web. `legField` cuts the legs' inner tops back round the
+  web (by the fit) and its axle holes reach `webHalf + pegL + fit`.
+- `body()`'s parts: Torso, the arms, the legs, then **Hips** (last, so the others keep their places). One piece:
+  the band joined in (no posts).
+
 ## Brick Figure: the arms clip in (slice 181, Forge3D 0.188.0)
 
 - After `body()` meshes the parts (Parts only), the clip's cut exactly with mesh booleans (the level set's
