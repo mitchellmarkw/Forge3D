@@ -207,6 +207,28 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent)
     });
     m_strengthLabel = new QLabel(tr("Strength:"));
     general->addRow(m_strengthLabel, m_strength);
+    // Make Solid's settings (slice 178).
+    m_gap = new QDoubleSpinBox;
+    m_gap->setRange(0.0, 500.0);
+    m_gap->setDecimals(1);
+    m_gap->setSingleStep(0.5);
+    m_gap->setSuffix(tr(" mm"));
+    m_gap->setSpecialValueText(tr("Automatic"));
+    m_gap->setKeyboardTracking(false);
+    m_gap->setToolTip(tr("Holes and gaps in the surface up to this wide are closed before it's filled. Automatic: only fine "
+                         "cracks (about 0.5% of the shape's size)"));
+    m_underneath = new QCheckBox(tr("Fill what's open underneath"));
+    m_underneath->setToolTip(tr("Also fill a hollow that's closed all round and above but open at the bottom, as a hollow "
+                                "bust's inside. Untick it if it fills something that should stay open"));
+    const auto sendSolid = [this] {
+        if (m_body)
+            emit makeSolidRequested(m_body->id, m_gap->value(), m_underneath->isChecked());
+    };
+    connect(m_gap, &QDoubleSpinBox::valueChanged, this, sendSolid);
+    connect(m_underneath, &QCheckBox::toggled, this, sendSolid);
+    m_gapLabel = new QLabel(tr("Seal gaps up to:"));
+    general->addRow(m_gapLabel, m_gap);
+    general->addRow(m_underneath);
     // A sculpt step's strength: 100% is as sculpted, less tones it down, more pushes it further.
     m_sculptRow = new QWidget;
     {
@@ -506,6 +528,15 @@ void PropertiesPanel::setBody(const Body* body, const QString& context, bool isP
         const QSignalBlocker block(m_strength);
         m_strength->setValue(body->boolean->smooth->strength);
     }
+    const bool solid = body->isBoolean() && body->boolean->op == BooleanOp::MakeSolid && body->boolean->makeSolid;
+    m_gap->setVisible(solid && !isPart);
+    m_gapLabel->setVisible(solid && !isPart);
+    m_underneath->setVisible(solid && !isPart);
+    if (solid) {
+        const QSignalBlocker a(m_gap), b(m_underneath);
+        m_gap->setValue(body->boolean->makeSolid->gap);
+        m_underneath->setChecked(body->boolean->makeSolid->underneath);
+    }
     const bool sculpted = body->isBoolean() && body->boolean->op == BooleanOp::Sculpt && body->boolean->sculpt;
     m_sculptRow->setVisible(sculpted && !isPart);
     m_sculptLabel->setVisible(sculpted && !isPart);
@@ -551,6 +582,10 @@ void PropertiesPanel::setBody(const Body* body, const QString& context, bool isP
                 button->setText(tr("Remove the words"));
                 button->setToolTip(tr("Give back the shape without the embossed words, where it is"));
             }
+            break;
+        case BooleanOp::MakeSolid:
+            button->setText(tr("Make it hollow again"));
+            button->setToolTip(tr("Give back the shape as it was before it was made solid, where it is"));
             break;
         case BooleanOp::Smooth:
             button->setText(tr("Remove the smoothing"));

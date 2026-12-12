@@ -437,6 +437,7 @@ std::string toString(BooleanOp op)
     case BooleanOp::Port: return "Port";
     case BooleanOp::Linked: return "Linked mirror";
     case BooleanOp::Reshape: return "Reshape";
+    case BooleanOp::MakeSolid: return "Make Solid";
     }
     return "Combine";
 }

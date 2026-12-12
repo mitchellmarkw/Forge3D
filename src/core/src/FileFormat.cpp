@@ -279,6 +279,7 @@ const char* opName(BooleanOp op)
     case BooleanOp::Port: return "port";
     case BooleanOp::Linked: return "linked";
     case BooleanOp::Reshape: return "reshape";
+    case BooleanOp::MakeSolid: return "makeSolid";
     }
     return "merge";
 }
@@ -814,6 +815,8 @@ json bodyToJson(const Body& b)
             j["simplify"] = json{{"keep", sf->keep}};
         if (const auto& sm = b.boolean->smooth)
             j["smooth"] = json{{"strength", sm->strength}};
+        if (const auto& ms = b.boolean->makeSolid)
+            j["makeSolid"] = json{{"gap", ms->gap}, {"underneath", ms->underneath}};
         if (const auto& rs = b.boolean->reshape) {
             std::vector<double> moves;
             moves.reserve(rs->moves.size() * 3);
@@ -1623,6 +1626,8 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             spec.op = BooleanOp::Linked;
         else if (op == "reshape" && version >= 53)
             spec.op = BooleanOp::Reshape;
+        else if (op == "makeSolid" && version >= 104)
+            spec.op = BooleanOp::MakeSolid;
         else
             damaged(where + ": unknown combine operation '" + op + "'");
         const auto operands = j.find("operands");
@@ -2191,6 +2196,12 @@ Body bodyFromJson(const json& j, std::size_t index, int version,
             } catch (const std::exception& e) {
                 damaged(where + ": the reshape box is damaged (" + e.what() + ")");
             }
+        }
+        if (spec.op == BooleanOp::MakeSolid) {
+            const auto mj = j.find("makeSolid");
+            if (mj == j.end() || !mj->is_object())
+                damaged(where + ": missing how to make it solid");
+            spec.makeSolid = MakeSolidFinish{std::max(0.0, mj->value("gap", 0.0)), mj->value("underneath", true)};
         }
         if (spec.op == BooleanOp::Smooth) {
             const auto sj = j.find("smooth");

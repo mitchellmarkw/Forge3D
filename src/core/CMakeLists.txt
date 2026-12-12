@@ -105,6 +105,7 @@ add_library(forge_core STATIC
     src/Sculpt.cpp
     src/Remesh.cpp
     src/MeshSteps.cpp
+    src/Solidify.cpp
     src/Patterns.cpp
     src/Measure.cpp
     src/Thread.cpp

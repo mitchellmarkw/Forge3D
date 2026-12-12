@@ -2217,6 +2217,27 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Make Solid; long hair solid (slice 178, Forge3D 0.185.0, file format 104)
+
+- `solidify::solidified(surface, gap, closed, underneath)` (core/Solidify): on a grid 200 cells across the
+  shape's longest side. The surface is welded and each open edge loop capped with a fan; the cells its
+  triangles cross are the skin, grown by `gap/2` (0: not at all) to seal gaps. Outside is flood-filled from
+  the grid's sides round that, then let back in over the seal to the skin. With `underneath`, an outside cell
+  that meets the surface or the inside looking all 17 ways level and up (sweeps along each way: a cell hits if
+  the next one on does) is inside too: a hollow bust's inside, never a cup the right way up.
+- A solid given (`closed`) keeps its triangles: the filling is a level set of the distance to its triangles that
+  face the outside (the first cell clear of the skin along the normal is outside), signed by the cells and,
+  near the surface, by the nearest triangles' normals; filled from 0.3 cells in. Inner walls aren't counted,
+  so it goes right through them. Merged with the solid; crumbs of filling on their own outside it are dropped.
+  An open surface is made again from the same distance (all its triangles; near it, the side found by a probe
+  a cell on from the nearest point).
+- `BooleanOp::MakeSolid` with `MakeSolidFinish{gap, underneath}` (file format 104, "makeSolid"). `combineMeshes`
+  takes its operand's solid if it is one, else its triangles as imported (`mesh()`), so an open scan works.
+- `solidify::nearestTo(surface, chosen, depth, edge)`: the cells nearer a chosen part of the surface than the rest
+  (spread out from the surface's sampled points, up to `depth`), as a rough solid. Brick Figure's long hair is
+  the figure intersected with that round the mask's paint (depth two neck widths), replacing the curved mask
+  split (the skin capped across its edge).
+
 ## Brick Figure: the toys' neck stud, collar and lug (slice 177, Forge3D 0.184.0)
 
 - `brickfig::Settings::postDiameter` (mm; 0: in proportion, 4.9 mm at 41 mm). `sizesFor` sets `postR` from it;

@@ -675,7 +675,9 @@ private:
     QAction* m_simplifyAction = nullptr;
     void simplifySelected();
     QAction* m_smoothAction = nullptr;
+    QAction* m_makeSolidAction = nullptr;  // slice 178
     void smoothSelected();
+    void makeSolidSelected();
     QAction* m_extrudeDownAction = nullptr;
     void extrudeDownSelected();
     // Adds a step on the selected object (at its rollback bar if it's rolled back).

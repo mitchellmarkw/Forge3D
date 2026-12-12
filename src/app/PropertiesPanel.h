@@ -64,6 +64,8 @@ signals:
     void simplifyKeepRequested(ObjectId id, double keep);
     // Smooth: how strongly (1..10).
     void smoothStrengthRequested(ObjectId id, int strength);
+    // Make Solid: the gaps sealed (mm, 0: automatic) and whether what's open underneath is filled.
+    void makeSolidRequested(ObjectId id, double gap, bool underneath);
     // A sculpt step's strength, 0..1.5 (1 = as sculpted).
     void sculptStrengthRequested(ObjectId id, double strength);
     // A size or position to follow the design variables ("=" pressed in it, or its menu):
@@ -115,6 +117,9 @@ private:
     std::size_t m_simplifyFrom = 0;
     QLabel* m_strengthLabel = nullptr;
     QSpinBox* m_strength = nullptr;
+    QLabel* m_gapLabel = nullptr;  // Make Solid (slice 178)
+    QDoubleSpinBox* m_gap = nullptr;
+    QCheckBox* m_underneath = nullptr;
     QWidget* m_sculptRow = nullptr;  // a sculpt step's strength: slider and percent
     QLabel* m_sculptLabel = nullptr;
     QSlider* m_sculptSlider = nullptr;

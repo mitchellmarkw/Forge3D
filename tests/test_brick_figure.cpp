@@ -33,6 +33,11 @@ using rig::Point;
 
 namespace {
 
+MeshSolid boxOf(Vec3 lo, Vec3 hi)
+{
+    return meshkernel::extruded({{{lo[0], lo[1]}, {hi[0], lo[1]}, {hi[0], hi[1]}, {lo[0], hi[1]}}}, lo[2], hi[2]);
+}
+
 struct Capsule {
     Vec3 a, b;
     double r;
@@ -545,6 +550,59 @@ TEST_CASE("Brick figure: a hand over the head isn't kept; long hair is, round th
     CHECK(meshkernel::volume(meshkernel::intersected({hs, ts})) < 0.05);
     // Behind it, not in it.
     CHECK(head.max[1] > torso.max[1] + 0.5);
+    // The hair solid, as thick as it is (slice 178: it was the painted skin capped across, paper thin).
+    const auto below = [&](const brickfig::Part& h) {
+        const MeshSolid m = meshkernel::fromTriangles(h.mesh.positions, h.mesh.indices);
+        const Bounds hb = h.mesh.bounds();
+        const double z = double(cutOnly.min[2]) - 1.0;
+        return meshkernel::intersected({m, boxOf({hb.min[0] - 1, hb.min[1] - 1, hb.min[2] - 1}, {hb.max[0] + 1, hb.max[1] + 1, z})});
+    };
+    const MeshSolid hair = below(made[0]);
+    const Bounds hairBox = meshkernel::bounds(hair);
+    CHECK(hairBox.size()[1] > 2.0);
+    CHECK(meshkernel::volume(hair) > 0.25 * hairBox.size()[0] * hairBox.size()[1] * hairBox.size()[2]);
+
+    // A hollow scan (its walls 1.2 mm; both arms out), made solid: the same hair as the solid figure's.
+    parts[4] = {{12, 0, 118}, {72, 0, 118}, 4.5};
+    const MeshSolid straight = capsules(parts, box, 1.5);
+    std::vector<Capsule> inner = parts;
+    for (Capsule& c : inner)
+        c.r -= 1.2;
+    const MeshSolid hollow = meshkernel::subtracted(straight, {capsules(inner, box, 1.5)});
+    REQUIRE(meshkernel::volume(hollow) < 0.6 * meshkernel::volume(straight));
+    const auto hairOf = [&](ObjectId id) {
+        const Bounds at = doc.worldBounds(id), own2 = meshkernel::bounds(straight);
+        brickfig::Settings t = s;
+        t.headMask.clear();
+        for (const double z : {100.0, 108.0, 116.0, 124.0, 132.0})
+            for (const double x : {-6.0, 6.0}) {
+                MaskDab dab;
+                dab.centre = {double(at.min[0] - own2.min[0]) + x, double(at.min[1] - own2.min[1]) + 15.0,
+                              double(at.min[2] - own2.min[2]) + z};
+                dab.radius = 5.0;
+                t.headMask.push_back(dab);
+            }
+        return below(brickfig::build(doc, id, rig::fit(onPlate(doc, id)).points, t)[0]);
+    };
+    const ObjectId solidFigure = addFigure(stack, doc, trianglesOf(straight));
+    const double solidHair = meshkernel::volume(hairOf(solidFigure));
+    const ObjectId scan = addFigure(stack, doc, trianglesOf(hollow));
+    Body filled;
+    filled.id = doc.allocateId();
+    filled.name = "Made Solid";
+    filled.boolean = BooleanSpec{};
+    filled.boolean->op = BooleanOp::MakeSolid;
+    filled.boolean->operands = {scan};
+    filled.boolean->makeSolid = MakeSolidFinish{};
+    stack.execute(std::make_unique<CombineCommand>(filled));
+    CHECK_THAT(meshkernel::volume(doc.meshSolid(filled.id)), WithinRel(meshkernel::volume(straight), 0.03));
+    // Its hair below the cut solid too (where the neck's cut comes isn't quite the same on the copy, so
+    // nor is how much of it's below).
+    const MeshSolid scanHair = hairOf(filled.id);
+    const Bounds sh = meshkernel::bounds(scanHair);
+    CHECK(sh.size()[1] > 2.0);
+    CHECK(meshkernel::volume(scanHair) > 0.25 * sh.size()[0] * sh.size()[1] * sh.size()[2]);
+    CHECK(solidHair > 0.0);
 }
 
 TEST_CASE("Brick figure: the head centred on a feature", "[brickfig]")
@@ -570,13 +628,6 @@ TEST_CASE("Brick figure: the head centred on a feature", "[brickfig]")
     const auto parts = brickfig::build(doc, figure, skeleton.points, s, true);
     CHECK_THAT(double(parts[0].mesh.bounds().center()[0]), WithinAbs(double(plainHead.center()[0]) + side, 0.2));
 }
-
-namespace {
-MeshSolid boxOf(Vec3 lo, Vec3 hi)
-{
-    return meshkernel::extruded({{{lo[0], lo[1]}, {hi[0], lo[1]}, {hi[0], hi[1]}, {lo[0], hi[1]}}}, lo[2], hi[2]);
-}
-}  // namespace
 
 TEST_CASE("Brick figure: the toys' 4.9 mm neck stud, the head's collar, a round lug for the legs", "[brickfig][stud]")
 {

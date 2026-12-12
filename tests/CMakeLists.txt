@@ -53,6 +53,7 @@ add_executable(forge_tests
     test_accessory.cpp
     test_figure_style.cpp
     test_brick_figure.cpp
+    test_solidify.cpp
     test_model_scale.cpp
     test_building.cpp
     test_fairy.cpp

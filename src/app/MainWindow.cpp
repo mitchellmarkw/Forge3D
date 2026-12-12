@@ -973,6 +973,12 @@ void MainWindow::createActions()
     m_smoothAction->setToolTip(tr("Smooth: round off the whole surface of the selected shape, edges and corners "
                                   "included. Set how strongly in Properties."));
     connect(m_smoothAction, &QAction::triggered, this, &MainWindow::smoothSelected);
+    m_makeSolidAction = new QAction(tr("Make Solid"), this);
+    m_makeSolidAction->setToolTip(tr("Make Solid: fill in a hollow scan (an inner wall with nothing inside, closed or open "
+                                     "underneath like a bust) or an open surface, so it's solid all through for "
+                                     "cutting into parts and slicing. Gaps and how it's filled are in Properties."));
+    m_makeSolidAction->setStatusTip(m_makeSolidAction->toolTip());
+    connect(m_makeSolidAction, &QAction::triggered, this, &MainWindow::makeSolidSelected);
     m_extrudeDownAction = new QAction(tr("Extrude Down"), this);
     m_extrudeDownAction->setToolTip(tr("Extrude Down: stretch the underside of the selected shape straight down to "
                                        "the plate, filling everything below it (for printing without supports)"));
@@ -1693,6 +1699,7 @@ void MainWindow::createToolBar()
         {m_sculptAction, "sculpt"},
         {m_simplifyAction, "simplify"},
         {m_smoothAction, "smooth"},
+        {m_makeSolidAction, "make-solid"},
         {m_reshapeAction, "reshape"},
         {m_extrudeDownAction, "extrude-down"},
         {m_measureAction, "measure"},
@@ -1888,9 +1895,10 @@ void MainWindow::createToolBar()
     group(features, tr("Repeat"), {button(m_patternAction)});
     common(features);
 
-    Page sculpt = page(tr("Sculpt"), tr("Sculpting brushes, and smoothing or simplifying a whole shape"));
+    Page sculpt = page(tr("Sculpt"), tr("Sculpting brushes, and smoothing, simplifying or filling in a whole shape"));
     group(sculpt, tr("Sculpt"), {button(m_sculptAction)});
-    group(sculpt, tr("Whole Shape"), {button(m_smoothAction), button(m_reshapeAction), button(m_simplifyAction)});
+    group(sculpt, tr("Whole Shape"),
+          {button(m_smoothAction), button(m_reshapeAction), button(m_simplifyAction), button(m_makeSolidAction)});
     common(sculpt);
 
     Page tools = page(tr("Tools"), tr("Design variables, checks, the best way up to print, and your shape library"));
@@ -3109,6 +3117,17 @@ void MainWindow::createDocks()
         after.boolean->smooth->strength = strength;
         QApplication::setOverrideCursor(Qt::WaitCursor);
         run(std::make_unique<EditBodyCommand>(*body, after, "Smooth"));
+        QApplication::restoreOverrideCursor();
+    });
+    connect(m_properties, &PropertiesPanel::makeSolidRequested, this, [this](ObjectId id, double gap, bool underneath) {
+        const Body* body = m_doc.find(id);
+        if (!body || !body->isBoolean() || !body->boolean->makeSolid ||
+            *body->boolean->makeSolid == MakeSolidFinish{gap, underneath})
+            return;
+        Body after = *body;
+        after.boolean->makeSolid = MakeSolidFinish{gap, underneath};
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        run(std::make_unique<EditBodyCommand>(*body, after, "Make Solid"));
         QApplication::restoreOverrideCursor();
     });
     connect(m_properties, &PropertiesPanel::sculptStrengthRequested, this, [this](ObjectId id, double strength) {
@@ -7061,6 +7080,31 @@ bool MainWindow::addStepOnSelected(BooleanSpec spec, const std::string& name)
     return done;
 }
 
+void MainWindow::makeSolidSelected()
+{
+    const ObjectId id = selectedOne();
+    if (toolOpen() || id == kInvalidId || m_selection.size() != 1 || !m_doc.isTopLevel(id)) {
+        statusBar()->showMessage(tr("Make Solid: select one shape on the plate first."), 6000);
+        return;
+    }
+    // (An open surface is fine: that's what it's for.)
+    BooleanSpec spec;
+    spec.op = BooleanOp::MakeSolid;
+    spec.makeSolid = MakeSolidFinish{};
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const bool done = addStepOnSelected(spec, "Made Solid");
+    QApplication::restoreOverrideCursor();
+    if (done) {
+        const ObjectId tip = history::tip(m_doc, id);
+        if (const auto problem = m_doc.problemWith(tip))
+            QMessageBox::information(this, tr("Forge3D"), tr("It couldn't be made solid: %1").arg(QString::fromStdString(*problem)));
+        else
+            statusBar()->showMessage(tr("Made solid. If a gap was left open, set Seal gaps up to in Properties; untick "
+                                        "Fill what's open underneath if it filled something it shouldn't."),
+                                     10000);
+    }
+}
+
 void MainWindow::smoothSelected()
 {
     const ObjectId id = selectedOne();
@@ -8949,6 +8993,7 @@ void MainWindow::refreshScene()
     m_sculptAction->setEnabled(m_selection.size() == 1 && m_doc.isTopLevel(m_selection.front()) && !toolOpen());
     m_simplifyAction->setEnabled(m_sculptAction->isEnabled());
     m_smoothAction->setEnabled(m_sculptAction->isEnabled());
+    m_makeSolidAction->setEnabled(m_sculptAction->isEnabled());
     m_reshapeAction->setEnabled(m_sculptAction->isEnabled());
     m_extrudeDownAction->setEnabled(m_sculptAction->isEnabled());
     m_split->setEnabled(m_selection.size() == 1 && allTopLevel && !toolOpen() && !rolled);

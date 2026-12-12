@@ -239,6 +239,14 @@ std::string describe(const Document& doc, ObjectId id)
         return "strength " + std::to_string(spec.smooth->strength);
     }
     case BooleanOp::ExtrudeDown: return "down to the plate";
+    case BooleanOp::MakeSolid: {
+        if (!spec.makeSolid)
+            return {};
+        std::string d = spec.makeSolid->gap > 0 ? "gaps up to " + std::to_string(int(std::lround(spec.makeSolid->gap * 10)) / 10) +
+                                                      "." + std::to_string(int(std::lround(spec.makeSolid->gap * 10)) % 10) + " mm sealed"
+                                                : "fine cracks sealed";
+        return spec.makeSolid->underneath ? d + ", open underneath filled" : d;
+    }
     case BooleanOp::Reshape: return spec.reshape ? reshape::describe(*spec.reshape) : std::string();
     case BooleanOp::Socket: return spec.socket ? socket::describe(*spec.socket) : std::string();
     case BooleanOp::Hinge: return spec.hinge ? hinge::describe(*spec.hinge) : std::string();

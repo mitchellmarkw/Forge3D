@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.185.0 Beta — Slice 178: Make Solid; long hair kept solid (2026-12-11)
+
+- **Make Solid** (Sculpt tab, Whole Shape): fills in a hollow scan, whether the inside's closed or open underneath
+  like a bust's, or a scan that's just an open surface, so it's solid all through for cutting into parts and
+  slicing. A shape that was already a solid keeps its own surface exactly, with the inside filled right up to
+  its inner walls; an open surface is made again, closed (at about 0.5% of its size). In Properties: **Seal gaps
+  up to** (holes and gaps up to that wide are closed first; Automatic: only fine cracks) and **Fill what's open
+  underneath** (on: a hollow that's closed all round and above, open only at the bottom, is filled; a cup the
+  right way up never is). It's a step in the shape's history: "Make it hollow again" takes it off.
+- **Brick Figure's long hair is solid**: the hair painted below the cut is now all of the figure that's nearer
+  the paint than the rest, as deep as it goes, instead of just the painted skin with a cap across it, which
+  came out paper thin and showed as a speckled "point cloud" (worst on a hollow scan). On a hollow scan, Make
+  Solid first, as the panel now says.
+- File format 104 (the Make Solid step).
+
 ## 0.184.0 Beta — Slice 177: Brick Figure: the toys' neck stud, a collar, a round lug (2026-12-11)
 
 - **The neck stud is 4.9 mm across**, as the toys', and there's a new **Head post diameter** (Body) that keeps
