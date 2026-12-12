@@ -74,6 +74,51 @@ Mesh meshOf(const Field& f, const Vec3& lo, const Vec3& hi, double edge)
     return m;
 }
 
+// A solid turned about a line along X (at y, z) from a profile of (x, radius), x rising (slice 180:
+// the arm's clip, exact where the body's own mesh is too coarse for it).
+MeshSolid latheX(double y, double z, const std::vector<std::array<double, 2>>& profile, int segments = 96)
+{
+    std::vector<float> pos;
+    std::vector<std::uint32_t> idx;
+    const auto at = [&](double x, double r, int k) {
+        const double a = 2 * 3.14159265358979 * k / segments;
+        pos.insert(pos.end(), {float(x), float(y + r * std::cos(a)), float(z + r * std::sin(a))});
+    };
+    for (const auto& [x, r] : profile)
+        for (int k = 0; k < segments; ++k)
+            at(x, r, k);
+    const auto ring = [&](std::size_t i, int k) { return std::uint32_t(i * std::size_t(segments) + std::size_t((k + segments) % segments)); };
+    for (std::size_t i = 0; i + 1 < profile.size(); ++i)
+        for (int k = 0; k < segments; ++k) {
+            const std::uint32_t a = ring(i, k), b = ring(i, k + 1), c = ring(i + 1, k + 1), d = ring(i + 1, k);
+            idx.insert(idx.end(), {a, c, b, a, d, c});
+        }
+    const auto cap = [&](std::size_t i, bool end) {
+        const auto centre = std::uint32_t(pos.size() / 3);
+        pos.insert(pos.end(), {float(profile[i][0]), float(y), float(z)});
+        for (int k = 0; k < segments; ++k) {
+            if (end)
+                idx.insert(idx.end(), {centre, ring(i, k + 1), ring(i, k)});
+            else
+                idx.insert(idx.end(), {centre, ring(i, k), ring(i, k + 1)});
+        }
+    };
+    cap(0, false);
+    cap(profile.size() - 1, true);
+    MeshSolid s = meshkernel::fromTriangles(pos, idx);
+    if (meshkernel::volume(s) < 0) {  // (wound the other way round)
+        for (std::size_t t = 0; t < idx.size(); t += 3)
+            std::swap(idx[t + 1], idx[t + 2]);
+        s = meshkernel::fromTriangles(pos, idx);
+    }
+    return s;
+}
+
+MeshSolid boxSolid(const Vec3& lo, const Vec3& hi)
+{
+    return meshkernel::extruded({{{lo[0], lo[1]}, {hi[0], lo[1]}, {hi[0], hi[1]}, {lo[0], hi[1]}}}, lo[2], hi[2]);
+}
+
 // The body's sizes, as shares of the whole height T, in the build of the familiar brick
 // toy figures (the generic, compatible kind): a torso narrower at the shoulders than the
 // waist, hips with an axle the legs hang from, square legs with flat fronts, arms that
@@ -314,6 +359,8 @@ void check(const Settings& s)
     if (!(s.studHole == 0.0 || (s.studHole >= 1.0 && s.studHole + 0.8 <= z.legW && s.studHole + 0.8 <= z.legD)))
         throw std::invalid_argument("The stud holes are too big for the legs at this height: make them smaller (0: none), "
                                     "or the figure taller.");
+    if (shoulderPegIn(z) < s.fit + 1.1 + 0.5 + 0.5)
+        throw std::invalid_argument("The arms' clips don't fit in the torso at this height: make the figure taller.");
     if (!(s.grip >= 0.0 && s.grip / 2 + s.fit <= 0.7 * z.handR))
         throw std::invalid_argument("The grip hole is too big for the hands at this height: make it smaller, or the "
                                     "figure taller.");
@@ -358,6 +405,42 @@ std::vector<Part> body(const Settings& s, double coarseness)
     for (const Part& p : out)
         if (p.mesh.empty())
             throw std::invalid_argument("The " + p.name + " came out empty: make the figure taller.");
+    // The arms clip in (slice 180). Each peg's tip has a rim 0.1 mm bigger all round than the hole's
+    // mouth (sloped up to over 0.3 mm, then 0.6 mm long) and a 0.2 mm slit standing upright along
+    // it, out to the torso's side, so its halves squeeze together through the mouth; inside, the
+    // hole's 0.2 mm bigger than the mouth, so the rim springs out behind it. Cut exactly, after:
+    // finer than the body's own mesh.
+    {
+        const double hw = torsoHalfW(z, z.shoulderZ), bottom = hw - shoulderPegIn(z), tip = bottom + s.fit;
+        const double mouth = z.pegR + s.fit, rim = mouth + 0.1, inside = mouth + 0.2;
+        const double rise = 0.3, rimL = 0.6, wide = tip + rise + rimL + 0.2;
+        const auto solidOf = [](const Mesh& m) { return meshkernel::fromTriangles(m.positions, m.indices); };
+        const auto meshFrom = [](const MeshSolid& m) {
+            Mesh out2;
+            meshkernel::triangles(m, out2.positions, out2.indices);
+            return out2;
+        };
+        MeshSolid torso = solidOf(out[0].mesh);
+        for (const int side : {1, 2}) {
+            const double sg = side == 1 ? 1.0 : -1.0;
+            const auto xs = [&](double a, double b) { return std::array<double, 2>{std::min(sg * a, sg * b), std::max(sg * a, sg * b)}; };
+            // The mouth exactly (the body's mesh rounds it), and wider inside.
+            const auto m = xs(bottom, hw + 1.0), w = xs(bottom, wide);
+            torso = meshkernel::subtracted(torso, {latheX(0, z.shoulderZ, {{m[0], mouth}, {m[1], mouth}}),
+                                                   latheX(0, z.shoulderZ, {{w[0], inside}, {w[1], inside}})});
+            // The rim, and the slit.
+            std::vector<std::array<double, 2>> rimProfile{{tip, z.pegR}, {tip + rise, rim}, {tip + rise + rimL, rim}};
+            for (auto& pt : rimProfile)
+                pt[0] *= sg;
+            if (sg < 0)
+                std::reverse(rimProfile.begin(), rimProfile.end());  // (a lathe's profile rises in x)
+            MeshSolid arm = meshkernel::merged({solidOf(out[std::size_t(side)].mesh), latheX(0, z.shoulderZ, rimProfile)});
+            const auto sl = xs(tip - 0.05, hw + s.fit);
+            arm = meshkernel::subtracted(arm, {boxSolid({sl[0], -0.1, z.shoulderZ - rim - 0.1}, {sl[1], 0.1, z.shoulderZ + rim + 0.1})});
+            out[std::size_t(side)].mesh = meshFrom(arm);
+        }
+        out[0].mesh = meshFrom(torso);
+    }
     return out;
 }
 

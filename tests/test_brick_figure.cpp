@@ -731,3 +731,36 @@ TEST_CASE("Brick figure: stud holes under the feet and in the backs of the legs"
     s.height = 33.0;
     CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
 }
+
+TEST_CASE("Brick figure: the arms clip into the torso", "[brickfig][clip]")
+{
+    brickfig::Settings s;  // 41 mm, fit 0.15
+    const auto parts = brickfig::body(s);
+    const MeshSolid torso = meshkernel::fromTriangles(parts[0].mesh.positions, parts[0].mesh.indices);
+    const MeshSolid arm = meshkernel::fromTriangles(parts[1].mesh.positions, parts[1].mesh.indices);
+    const auto in = [](const MeshSolid& m, Vec3 lo, Vec3 hi) { return meshkernel::volume(meshkernel::intersected({m, boxOf(lo, hi)})); };
+    // Where the peg goes: along X at the shoulders' height, from the hole's end (`bottom`) outwards.
+    const double T = s.height, pegR = std::max(0.9, 0.025 * T), mouth = pegR + s.fit;
+    const Bounds tb = meshkernel::bounds(torso);
+    const double sz = 30.0 / 41 * T - 0.065 * T;  // (the shoulders' height)
+    // The hole's end: the deepest point of the empty space along the axis.
+    double bottom = 0;
+    for (double x = 0.0; x < double(tb.max[0]); x += 0.05)
+        if (in(torso, {x, -0.05, sz - 0.05}, {x + 0.05, 0.05, sz + 0.05}) < 1e-6) {
+            bottom = x;
+            break;
+        }
+    REQUIRE(bottom > 0.5);
+    // Inside, wider than the mouth (empty in a ring between them); at the mouth, not.
+    const double r = mouth + 0.12;
+    CHECK(in(torso, {bottom + 0.4, r - 0.02, sz - 0.03}, {bottom + 0.9, r + 0.02, sz + 0.03}) < 1e-4);
+    CHECK(in(torso, {bottom + 1.8, r - 0.02, sz - 0.03}, {bottom + 2.2, r + 0.02, sz + 0.03}) > 1e-4);
+    // The arm's peg: its tip at bottom + fit, a rim 0.1 bigger than the mouth past the slope.
+    const double tip = bottom + s.fit;
+    CHECK(in(arm, {tip + 0.45, -0.03, sz + mouth + 0.06}, {tip + 0.8, 0.03, sz + mouth + 0.09}) < 1e-6);  // (the slit)
+    CHECK(in(arm, {tip + 0.45, mouth + 0.02, sz - 0.1}, {tip + 0.8, mouth + 0.08, sz + 0.1}) > 1e-4);  // the rim, side on
+    CHECK(in(arm, {tip + 1.4, mouth + 0.02, sz - 0.1}, {tip + 1.8, mouth + 0.08, sz + 0.1}) < 1e-6);   // past it, the peg
+    // The slit: nothing within 0.08 of the middle along the peg, to the torso's side.
+    CHECK(in(arm, {tip + 0.1, -0.08, sz - 0.5}, {tip + 2.5, 0.08, sz + 0.5}) < 1e-6);
+    CHECK(in(arm, {tip + 0.1, 0.15, sz - 0.5}, {tip + 2.5, 0.4, sz + 0.5}) > 0.1);
+}
