@@ -2217,6 +2217,14 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Brick Figure: stud holes (slice 180, Forge3D 0.187.0)
+
+- `brickfig::Settings::studHole` (mm; 0: none) → `Sizes::studR`. `legField` cuts a cylinder up into the foot
+  (to 1.9 mm) and two in along +Y from the back at z = 4.2 and 12.2 mm (the upper one dropped if it doesn't fit
+  under the hips, and kept 0.4 mm clear of the axle's socket), all at x = ±4 mm (the stud pitch) clamped to keep
+  a 0.4 mm wall inside the leg. With them the back has no step above the heel. `check` wants the hole plus 0.8 mm
+  within the leg's width and depth. Fixed size at any height (studs don't scale).
+
 ## Lighter and quicker (slice 179, Forge3D 0.186.0)
 
 - Dragging a body that has a parent (a part inside a combined shape) sets `Drag::deferred`: each mouse move puts

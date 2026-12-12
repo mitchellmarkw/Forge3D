@@ -208,6 +208,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 177 | Brick Figure: the toys' 4.9 mm neck stud at any height; the head's collar; a round lug between the legs | Done (unreleased) |
 | 178 | Make Solid for hollow and open scans; Brick Figure's long hair kept solid (file format 104) | Done (unreleased) |
 | 179 | Lighter and quicker: parts dragged without remaking their shape each move; no zero buffers on the GPU; Smooth's fold fix; tests run 4 at a time | Done (unreleased) |
+| 180 | Brick Figure: 5 mm stud holes under the feet and two in the back of each leg, 8 mm apart | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

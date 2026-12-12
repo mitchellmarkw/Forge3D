@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.187.0 Beta — Slice 180: Brick Figure: stud holes in the legs (2026-12-11)
+
+- **Stud holes, as the toys' legs have**: one up into each foot from underneath, and two in the back of each
+  leg, one over the other (the lower one's middle 4.2 mm up, the upper one just under the hips), all a stud's
+  pitch (8 mm) apart, so the figure stands on bricks and against a wall of studs. The backs of the legs are flat
+  with them (no step above the heel). 5 mm across and 1.9 mm deep (the toys' studs are 4.8 across, 1.7 tall),
+  at any height, as the neck's post.
+  **Stud holes (feet, backs of legs)** under Body sets their size; None leaves them out. Below about 38 mm tall
+  the legs are too narrow for 5 mm holes: you're told so.
+
 ## 0.186.0 Beta — Slice 179: lighter and quicker (2026-12-11)
 
 - **Moving a part inside a combined shape** no longer works the whole shape out again at every move of the

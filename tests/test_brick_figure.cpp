@@ -649,6 +649,7 @@ TEST_CASE("Brick figure: the toys' 4.9 mm neck stud, the head's collar, a round 
     s.postDiameter = 4.9;
     s.height = 36.0;
     s.grip = 2.0;
+    s.studHole = 0.0;  // (too narrow at 36 mm for 5 mm holes)
     CHECK_THAT(postAcross(s)[0], WithinAbs(4.9, 0.08));
     s.height = 60.0;
     CHECK_THAT(postAcross(s)[0], WithinAbs(4.9, 0.08));
@@ -691,4 +692,42 @@ TEST_CASE("Brick figure: the toys' 4.9 mm neck stud, the head's collar, a round 
         // The head above it, its full height over the collar.
         CHECK_THAT(double(hb.max[2]), WithinAbs(s.height, 0.8));
     }
+}
+
+TEST_CASE("Brick figure: stud holes under the feet and in the backs of the legs", "[brickfig][studholes]")
+{
+    brickfig::Settings s;  // 41 mm, 5 mm holes
+    const auto parts = brickfig::body(s);
+    REQUIRE(parts.size() == 5);
+    const MeshSolid left = meshkernel::fromTriangles(parts[3].mesh.positions, parts[3].mesh.indices);
+    const MeshSolid right = meshkernel::fromTriangles(parts[4].mesh.positions, parts[4].mesh.indices);
+    const auto in = [](const MeshSolid& m, Vec3 lo, Vec3 hi) { return meshkernel::volume(meshkernel::intersected({m, boxOf(lo, hi)})); };
+    const double foot = 0.015 * s.height / 2;  // (the foot's a little forward)
+    for (const double x : {4.0, -4.0}) {
+        const MeshSolid& leg = x > 0 ? left : right;
+        // Up into the foot, a stud's pitch from the middle: empty 1.9 mm up, 5 mm across.
+        CHECK(in(leg, {x - 1.6, -1.6 - foot, 0.05}, {x + 1.6, 1.6 - foot, 1.8}) < 0.05);
+        CHECK(in(leg, {x - 1.6, -1.6 - foot, 2.0}, {x + 1.6, 1.6 - foot, 2.3}) > 1.0);  // (a roof over it)
+        // Two into the back, one over the other 8 mm apart.
+        const double backY = 7.5 / 41 * s.height / 2;
+        for (const double backZ : {4.2, 12.2}) {
+            CHECK(in(leg, {x - 1.6, backY - 1.2, backZ - 1.6}, {x + 1.6, backY + 1.0, backZ + 1.6}) < 0.05);
+            CHECK(in(leg, {x - 1.6, backY - 3.0, backZ - 1.6}, {x + 1.6, backY - 2.1, backZ + 1.6}) > 1.0);
+        }
+        CHECK(in(leg, {x - 1.6, backY - 1.8, 7.6}, {x + 1.6, backY - 0.2, 8.6}) > 1.0);  // (leg between them)
+    }
+    // Their middles 8 mm apart: a hole each side of x = 4 is a hole, outside it isn't.
+    CHECK(in(left, {6.6, -1, 0.05}, {6.9, 1, 1.5}) > 0.05);
+    // None.
+    s.studHole = 0.0;
+    const auto plain = brickfig::body(s);
+    const MeshSolid solidLeg = meshkernel::fromTriangles(plain[3].mesh.positions, plain[3].mesh.indices);
+    CHECK(in(solidLeg, {2.4, -1.6, 0.05}, {5.6, 1.6, 1.8}) > 10.0);
+    CHECK(meshkernel::volume(solidLeg) > meshkernel::volume(left) + 40.0);
+    // Too big for the legs.
+    s.studHole = 7.0;
+    CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
+    s.studHole = 5.0;
+    s.height = 33.0;
+    CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
 }
