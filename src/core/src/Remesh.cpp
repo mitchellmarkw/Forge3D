@@ -372,27 +372,32 @@ struct Work {
     }
 };
 
-// The nearest point on the original surface, through a grid of its triangles.
+// The nearest point on the original surface, through a tree of boxes round its triangles
+// (slice 179: it was a grid, which slowed to a crawl where smoothing had bunched thousands of
+// triangles into one of its cells).
 class Nearest {
 public:
     explicit Nearest(const Mesh& m) : m_mesh(m)
     {
-        double edges = 0.0;
-        std::size_t count = 0;
-        for (std::size_t t = 0; t + 2 < m.indices.size() && count < 30000; t += 3, ++count)
-            edges += len(P(m.indices[t + 1]) - P(m.indices[t]));
-        m_cell = std::max(count ? 2.0 * edges / double(count) : 1.0, 1e-6);
-        for (std::uint32_t t = 0; t < m.triangleCount(); ++t) {
+        const std::uint32_t n = std::uint32_t(m.triangleCount());
+        m_order.resize(n);
+        m_lo.resize(n);
+        m_hi.resize(n);
+        for (std::uint32_t t = 0; t < n; ++t) {
+            m_order[t] = t;
             V3 lo = P(m.indices[3 * t]), hi = lo;
             for (int k = 1; k < 3; ++k) {
                 const V3 q = P(m.indices[3 * t + k]);
                 lo = {std::min(lo.x, q.x), std::min(lo.y, q.y), std::min(lo.z, q.z)};
                 hi = {std::max(hi.x, q.x), std::max(hi.y, q.y), std::max(hi.z, q.z)};
             }
-            for (std::int64_t i = cellOf(lo.x); i <= cellOf(hi.x); ++i)
-                for (std::int64_t j = cellOf(lo.y); j <= cellOf(hi.y); ++j)
-                    for (std::int64_t k = cellOf(lo.z); k <= cellOf(hi.z); ++k)
-                        m_cells[key(i, j, k)].push_back(t);
+            m_lo[t] = lo;
+            m_hi[t] = hi;
+        }
+        if (n > 0) {
+            m_nodes.reserve(4 * std::size_t(n) / kLeaf + 4);
+            m_nodes.push_back({});
+            build(0, 0, n);
         }
     }
 
@@ -404,40 +409,95 @@ public:
 
     Found nearest(V3 q) const
     {
-        const std::int64_t ci = cellOf(q.x), cj = cellOf(q.y), ck = cellOf(q.z);
         Found best;
         double bestD = 1e300;
-        for (std::int64_t ring = 0; ring <= 6; ++ring) {
-            for (std::int64_t i = ci - ring; i <= ci + ring; ++i)
-                for (std::int64_t j = cj - ring; j <= cj + ring; ++j)
-                    for (std::int64_t k = ck - ring; k <= ck + ring; ++k) {
-                        if (std::max({std::abs(i - ci), std::abs(j - cj), std::abs(k - ck)}) != ring)
-                            continue;  // only the shell of this ring
-                        const auto cell = m_cells.find(key(i, j, k));
-                        if (cell == m_cells.end())
-                            continue;
-                        for (std::uint32_t t : cell->second)
-                            consider(q, t, best, bestD);
-                    }
-            // Nothing in a further ring can be nearer than this ring's inner edge.
-            if (bestD < 1e299 && std::sqrt(bestD) <= double(ring) * m_cell)
-                break;
+        if (m_nodes.empty())
+            return best;
+        // Nearest boxes first; none further than the best yet.
+        std::uint32_t stack[128];
+        int top = 0;
+        stack[top++] = 0;
+        while (top > 0) {
+            const Node& node = m_nodes[stack[--top]];
+            if (boxDistance(q, node.lo, node.hi) >= bestD)
+                continue;
+            if (node.count > 0) {
+                for (std::uint32_t i = node.first; i < node.first + node.count; ++i)
+                    consider(q, m_order[i], best, bestD);
+                continue;
+            }
+            const std::uint32_t a = node.first, b = node.first + 1;  // its two, side by side
+            const double da = boxDistance(q, m_nodes[a].lo, m_nodes[a].hi), db = boxDistance(q, m_nodes[b].lo, m_nodes[b].hi);
+            if (top + 2 > 128) {  // (can't happen with a balanced tree; just in case)
+                for (std::uint32_t i = 0; i < m_order.size(); ++i)
+                    consider(q, m_order[i], best, bestD);
+                return best;
+            }
+            if (da < db) {
+                stack[top++] = b;
+                stack[top++] = a;
+            } else {
+                stack[top++] = a;
+                stack[top++] = b;
+            }
         }
-        if (bestD > 1e299)  // far from everything: look at every triangle
-            for (std::uint32_t t = 0; t < m_mesh.triangleCount(); ++t)
-                consider(q, t, best, bestD);
         return best;
     }
 
 private:
+    static constexpr std::uint32_t kLeaf = 8;
+    struct Node {
+        V3 lo, hi;
+        std::uint32_t first = 0;  // a leaf: its first in m_order; else its first child (the second is next)
+        std::uint32_t count = 0;  // a leaf: how many (else 0)
+    };
+
+    // Node `at` for m_order[from..to): its box, split at the middle along its longest side, its
+    // two children side by side at the end.
+    void build(std::uint32_t at, std::uint32_t from, std::uint32_t to)
+    {
+        V3 lo = m_lo[m_order[from]], hi = m_hi[m_order[from]];
+        for (std::uint32_t i = from + 1; i < to; ++i) {
+            const V3 &a = m_lo[m_order[i]], &b = m_hi[m_order[i]];
+            lo = {std::min(lo.x, a.x), std::min(lo.y, a.y), std::min(lo.z, a.z)};
+            hi = {std::max(hi.x, b.x), std::max(hi.y, b.y), std::max(hi.z, b.z)};
+        }
+        m_nodes[at].lo = lo;
+        m_nodes[at].hi = hi;
+        if (to - from <= kLeaf) {
+            m_nodes[at].first = from;
+            m_nodes[at].count = to - from;
+            return;
+        }
+        const V3 size = hi - lo;
+        const int axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+        const auto centre = [&](std::uint32_t t) {
+            const V3 c = (m_lo[t] + m_hi[t]) * 0.5;
+            return axis == 0 ? c.x : axis == 1 ? c.y : c.z;
+        };
+        const std::uint32_t mid = from + (to - from) / 2;
+        std::nth_element(m_order.begin() + from, m_order.begin() + mid, m_order.begin() + to,
+                         [&](std::uint32_t a, std::uint32_t b) { return centre(a) < centre(b); });
+        const std::uint32_t first = std::uint32_t(m_nodes.size());
+        m_nodes.push_back({});
+        m_nodes.push_back({});
+        m_nodes[at].first = first;
+        m_nodes[at].count = 0;
+        build(first, from, mid);
+        build(first + 1, mid, to);
+    }
+
+    static double boxDistance(V3 q, V3 lo, V3 hi)
+    {
+        const double dx = std::max({lo.x - q.x, 0.0, q.x - hi.x});
+        const double dy = std::max({lo.y - q.y, 0.0, q.y - hi.y});
+        const double dz = std::max({lo.z - q.z, 0.0, q.z - hi.z});
+        return dx * dx + dy * dy + dz * dz;
+    }
+
     V3 P(std::uint32_t i) const
     {
         return {m_mesh.positions[3 * i], m_mesh.positions[3 * i + 1], m_mesh.positions[3 * i + 2]};
-    }
-    std::int64_t cellOf(double x) const { return std::int64_t(std::floor(x / m_cell)); }
-    static std::uint64_t key(std::int64_t i, std::int64_t j, std::int64_t k)
-    {
-        return (std::uint64_t(i & 0x1fffff) << 42) | (std::uint64_t(j & 0x1fffff) << 21) | std::uint64_t(k & 0x1fffff);
     }
 
     void consider(V3 q, std::uint32_t t, Found& best, double& bestD) const
@@ -500,8 +560,9 @@ private:
     }
 
     const Mesh& m_mesh;
-    double m_cell = 1.0;
-    std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> m_cells;
+    std::vector<std::uint32_t> m_order;
+    std::vector<V3> m_lo, m_hi;
+    std::vector<Node> m_nodes;
 };
 
 }  // namespace

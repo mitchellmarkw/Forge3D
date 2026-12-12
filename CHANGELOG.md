@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.186.0 Beta — Slice 179: lighter and quicker (2026-12-11)
+
+- **Moving a part inside a combined shape** no longer works the whole shape out again at every move of the
+  mouse (with a big scan in it, a second or more and up to 2 GB each time): while it's dragged, the part is
+  shown see-through in orange where it's going, and the shape's made again once, when it's let go. Resizing a
+  part waits until the mouse rests.
+- **Less memory for every shape shown**: shapes that aren't painted or masked no longer carry two buffers of
+  zeros as big as the shape on the graphics card (20 bytes a point, and as much again while they were made).
+- **Smooth is much quicker** on shapes made of parts that touch (a sphere Extruded Down took nearly two
+  minutes; now under a second): the points where they meet were joined into a fold that the evening-out piled
+  triangles up at. Evening out triangles (Smooth, sculpting) finds its way back to the surface faster too.
+- The Windows build runs its tests four at a time.
+
 ## 0.185.0 Beta — Slice 178: Make Solid; long hair kept solid (2026-12-11)
 
 - **Make Solid** (Sculpt tab, Whole Shape): fills in a hollow scan, whether the inside's closed or open underneath

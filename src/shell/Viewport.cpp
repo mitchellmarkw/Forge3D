@@ -781,25 +781,42 @@ void Viewport::upload(GpuMesh& gpu, const std::shared_ptr<const forge::Mesh>& me
     glEnableVertexAttribArray(1);
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
 
-    // The mask (sculpting), or none: always a buffer, so the attribute is always there.
-    if (mesh->shade.size() == mesh->vertexCount()) {
-        fill(gpu.shade, mesh->shade.data(), mesh->shade.size() * sizeof(float), gpu.pointRoom * sizeof(float));
+    // The mask (sculpting) and painted colours. Without them, no buffer (slice 179: they were
+    // buffers of zeros as big as the shape, 20 bytes a point, and as much again while they were
+    // made): the attributes read a constant 0 (none: the shape's own colour). While sculpting
+    // (headroom) they're always buffers, written to in place as the mask changes.
+    const bool masked = mesh->shade.size() == mesh->vertexCount();
+    if (masked || headroom) {
+        if (masked) {
+            fill(gpu.shade, mesh->shade.data(), mesh->shade.size() * sizeof(float), gpu.pointRoom * sizeof(float));
+        } else {
+            const std::vector<float> none(std::max(mesh->vertexCount(), gpu.pointRoom), 0.0f);
+            fill(gpu.shade, none.data(), none.size() * sizeof(float), gpu.pointRoom * sizeof(float));
+        }
+        glEnableVertexAttribArray(2);
+        glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 0, nullptr);
     } else {
-        const std::vector<float> none(std::max(mesh->vertexCount(), gpu.pointRoom), 0.0f);
-        fill(gpu.shade, none.data(), none.size() * sizeof(float), gpu.pointRoom * sizeof(float));
+        if (gpu.shade.isCreated())
+            gpu.shade.destroy();
+        glDisableVertexAttribArray(2);
+        glVertexAttrib1f(2, 0.0f);
     }
-    glEnableVertexAttribArray(2);
-    glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 0, nullptr);
-
-    // Painted colours, or none (all zero: the shape's own colour).
-    if (mesh->paint.size() == 4 * mesh->vertexCount()) {
-        fill(gpu.paint, mesh->paint.data(), mesh->paint.size() * sizeof(float), gpu.pointRoom * 4 * sizeof(float));
+    const bool painted = mesh->paint.size() == 4 * mesh->vertexCount();
+    if (painted || headroom) {
+        if (painted) {
+            fill(gpu.paint, mesh->paint.data(), mesh->paint.size() * sizeof(float), gpu.pointRoom * 4 * sizeof(float));
+        } else {
+            const std::vector<float> none(4 * std::max(mesh->vertexCount(), gpu.pointRoom), 0.0f);
+            fill(gpu.paint, none.data(), none.size() * sizeof(float), gpu.pointRoom * 4 * sizeof(float));
+        }
+        glEnableVertexAttribArray(3);
+        glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, 0, nullptr);
     } else {
-        const std::vector<float> none(4 * std::max(mesh->vertexCount(), gpu.pointRoom), 0.0f);
-        fill(gpu.paint, none.data(), none.size() * sizeof(float), gpu.pointRoom * 4 * sizeof(float));
+        if (gpu.paint.isCreated())
+            gpu.paint.destroy();
+        glDisableVertexAttribArray(3);
+        glVertexAttrib4f(3, 0.0f, 0.0f, 0.0f, 0.0f);
     }
-    glEnableVertexAttribArray(3);
-    glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, 0, nullptr);
 
     // The index buffer binding is stored in the VAO, so bind it while the VAO is bound.
     fill(gpu.indices, mesh->indices.data(), mesh->indices.size() * sizeof(std::uint32_t),
@@ -843,8 +860,9 @@ void Viewport::syncGpuMeshes()
         GpuMesh& gpu = *found->second;
         const auto source = gpu.source;
         const auto& mesh = *source;
-        if (mesh.vertexCount() > gpu.pointRoom || mesh.triangleCount() > gpu.triangleRoom) {
-            upload(gpu, source, true);  // outgrew its room: all again, with more
+        if (mesh.vertexCount() > gpu.pointRoom || mesh.triangleCount() > gpu.triangleRoom || !gpu.shade.isCreated() ||
+            !gpu.paint.isCreated()) {
+            upload(gpu, source, true);  // outgrew its room (or had none for a mask): all again, with more
             continue;
         }
         const bool masked = mesh.shade.size() == mesh.vertexCount();
@@ -1003,6 +1021,9 @@ void Viewport::paintGL()
             m_meshShader->setUniformValue("uSelected", item.selected ? 1.0f : 0.0f);
             m_meshShader->setUniformValue("uAlpha", pass == Pass::Ghost ? 0.45f : seeThrough ? 0.42f : item.alpha);
             QOpenGLVertexArrayObject::Binder bind(found->second->vao.get());
+            // (No mask or paint buffer: read as 0. Set each time; it isn't kept with the VAO.)
+            glVertexAttrib1f(2, 0.0f);
+            glVertexAttrib4f(3, 0.0f, 0.0f, 0.0f, 0.0f);
             const bool wire = m_look == Look::Wireframe && pass == Pass::Solid && m_gl33;
             if (wire) {
                 m_meshShader->setUniformValue("uWire", 1.0f);

@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <chrono>
 #include <cmath>
 
 using namespace forge;
@@ -234,7 +235,11 @@ TEST_CASE("Slow results are saved with the file and used when it's opened", "[me
     s.operands = {down};
     s.smooth = SmoothFinish{4};
     const ObjectId smooth = step(stack, doc, s);
+    // (Slice 179: this took nearly two minutes, the points where the sphere meets what's below it
+    // joined into a fold that the remeshing piled triangles up at.)
+    const auto started = std::chrono::steady_clock::now();
     const double volume = volumeOf(doc, smooth);
+    CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() < 20.0);
     file::save(doc, path, "test");
 
     SECTION("used as saved")
