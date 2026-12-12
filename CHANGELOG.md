@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.188.0 Beta — Slice 181: Brick Figure: the arms clip in (2026-12-11)
+
+- **The arms clip into the torso** so they stay in: each arm's peg has a rim at its tip, 0.1 mm bigger all round
+  than the hole's mouth (sloped up to, so it goes in), and is split along its length by a 0.2 mm upright slit,
+  so its two halves squeeze together through the mouth. Inside, the hole is 0.2 mm wider than its mouth, so the
+  rim springs out behind it. Sized from the hole (the peg and the Fit), so it clips at any Fit. Made exactly,
+  finer than the rest of the body.
+
 ## 0.187.0 Beta — Slice 180: Brick Figure: stud holes in the legs (2026-12-11)
 
 - **Stud holes, as the toys' legs have**: one up into each foot from underneath, and two in the back of each

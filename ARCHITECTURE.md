@@ -2217,6 +2217,15 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Brick Figure: the arms clip in (slice 181, Forge3D 0.188.0)
+
+- After `body()` meshes the parts (Parts only), the clip's cut exactly with mesh booleans (the level set's
+  ~T/220 cells are too coarse for 0.1-0.2 mm): `latheX` (a solid turned about a line along X from an (x, r)
+  profile, 96 sides) and `boxSolid`. The torso loses the mouth (radius pegR + fit, exact) and, from the hole's
+  end to 0.2 mm past the rim, radius mouth + 0.2. Each arm gains a rim at its tip (pegR up to mouth + 0.1 over
+  0.3 mm, then 0.6 mm) and loses a slit 0.2 mm wide in Y from the tip to the torso's side. `check` wants the
+  peg's depth in the torso to leave 0.5 mm of mouth past the wide part.
+
 ## Brick Figure: stud holes (slice 180, Forge3D 0.187.0)
 
 - `brickfig::Settings::studHole` (mm; 0: none) → `Sizes::studR`. `legField` cuts a cylinder up into the foot
