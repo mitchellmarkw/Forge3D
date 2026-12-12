@@ -26,7 +26,7 @@ namespace brickfig {
 enum class Build { Parts, OnePiece };
 
 struct Settings {
-    double height = 41.0;    // mm, the whole figure printed, head included (the toys' own: slice 162)
+    double height = 41.83;   // mm, the whole figure printed, head included (the toys' own, to the top of their head's stud: slice 182)
     double headSize = 1.0;   // the head's size against the usual (the top 27% of the height, as the toys)
     Build build = Build::Parts;
     double fit = 0.15;       // mm: room round each peg in its hole
@@ -38,12 +38,12 @@ struct Settings {
     double headSide = 0.0;     // mm to the right as you face it, +X (less: left), slice 160
     // Slice 163: the head sized by two points clicked on the figure's head, straight on (its
     // temples, or its cheeks): they're made `headWidth` apart across the brick head (0: as the
-    // toys' face, 10 mm at 41 mm), so hair or a hat doesn't change its size. None: by its height.
+    // toys' face, 10.11 mm at their 41.83 mm), so hair or a hat doesn't change its size. None: by its height.
     std::optional<std::array<Vec3, 2>> headWidthPoints;
     double headWidth = 0.0;
     double postHeight = 5.8;   // mm the head's post stands above the torso (slice 160; was 5% of the height)
-    // Slice 177: the post's diameter (mm; 0: the toys' 4.9 mm at 41 mm tall, in proportion at other
-    // heights). The head stands on a collar (the toys' 6.5 mm across, 1.2 mm tall at 41 mm), centred
+    // Slice 177: the post's diameter (mm; 0: the toys' 4.9 mm at their 41.83 mm, in proportion at other
+    // heights). The head stands on a collar (the toys' 6.52 mm across, 1.21 mm tall), centred
     // over the post on the torso's top and made with the head.
     double postDiameter = 0.0;
     // Slice 180: holes for the toys' studs (mm across; 0: none), as the toys' legs have: one up into
@@ -63,15 +63,18 @@ struct Settings {
     bool operator==(const Settings&) const = default;
 };
 inline constexpr double kLeastHeight = 20.0, kMostHeight = 400.0;
-inline constexpr double kStandardHeight = 41.0;  // the toys' own height, head and post included (slice 162)
+// The toys' own height (slice 182, from their drawing): legs 13.96, hips 2.15, torso 12.77, the head's
+// collar 1.21, the head 9.74 and its stud 2.0 (was 41: slice 162).
+inline constexpr double kStandardHeight = 41.83;
 inline constexpr double kLeastHeadSize = 0.6, kMostHeadSize = 1.6;
 
 // Throws std::invalid_argument (in plain words) if it can't be made.
 void check(const Settings& s);
 
 // The body's parts, standing put together, the figure's feet on Z = 0 and centred on
-// X = Y = 0, facing -Y (closed surfaces). One piece: just "Body". Parts: "Torso" (hips,
-// neck post and pegs), "Left arm", "Right arm", "Left leg", "Right leg".
+// X = Y = 0, facing -Y (closed surfaces). One piece: just "Body". Parts: "Torso" (neck post,
+// the arms' holes, the hips' sockets), "Left arm", "Right arm", "Left leg", "Right leg", "Hips"
+// (slice 182: the band, its two posts up into the torso, the axle and web for the legs).
 struct Part {
     std::string name;
     Mesh mesh;

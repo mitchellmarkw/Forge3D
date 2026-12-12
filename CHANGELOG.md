@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.189.0 Beta — Slice 182: Brick Figure: the toys' own proportions, hips their own part (2026-12-12)
+
+- **The hips are their own part**, as the toys': a band under the torso (14.60 wide, 7.85 deep, 2.15 tall) with
+  two 8-sided posts on top (4.80 across, 4.75 tall, 8 mm apart, hollow) that push up into sockets in the
+  torso's underside, and under it the web and the axle (2.32 across) the legs turn on. The legs are cut back at
+  their tops round the web (1.35 wide, wider than the gap between them), as the toys'.
+- **The toys' own proportions**, from their drawing, at their own size: **41.83 mm** to the top of the head's
+  stud (it was 41 mm, with legs 3 mm too long and the head 2 mm too short). Legs 13.96 tall, 15.15 wide, 7.83
+  deep, 0.81 apart, their tops round (R3.54) about the axle; the torso 12.77 tall, 15.44 wide at the waist and
+  11 at the shoulders, 8 deep; the arms' holes the toys' R1.96 (the arms' clips sized from them); the head's
+  collar 6.52 × 1.21 and the face 10.11 across; the rest of the height (12.95) the head's. A figure last made
+  at the old standard 41 mm opens at 41.83. Standard Size is 41.83 mm; the height has two decimals.
+- The stud holes in the backs of the legs go from the hips: the upper one just under them, the lower 8 mm down.
+
 ## 0.188.0 Beta — Slice 181: Brick Figure: the arms clip in (2026-12-11)
 
 - **The arms clip into the torso** so they stay in: each arm's peg has a rim at its tip, 0.1 mm bigger all round

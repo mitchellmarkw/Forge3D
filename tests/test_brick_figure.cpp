@@ -135,7 +135,7 @@ TEST_CASE("Brick figure: the body's parts", "[brickfig]")
     brickfig::Settings s;
     s.height = 60.0;
     const std::vector<brickfig::Part> parts = brickfig::body(s);
-    REQUIRE(parts.size() == 5);
+    REQUIRE(parts.size() == 6);
     std::vector<std::string> names;
     double lowest = 1e9, highest = -1e9;
     std::vector<MeshSolid> solids;
@@ -148,11 +148,11 @@ TEST_CASE("Brick figure: the body's parts", "[brickfig]")
         highest = std::max(highest, double(b.max[2]));
         solids.push_back(m);
     }
-    CHECK(names == std::vector<std::string>{"Torso", "Left arm", "Right arm", "Left leg", "Right leg"});
+    CHECK(names == std::vector<std::string>{"Torso", "Left arm", "Right arm", "Left leg", "Right leg", "Hips"});
     CHECK_THAT(lowest, WithinAbs(0.0, 0.5));  // standing on the plate
     const brickfig::Seat seat = brickfig::seatFor(s);
     CHECK_THAT(highest, WithinAbs(seat.z + seat.postHeight, 0.5));
-    CHECK_THAT(seat.z, WithinAbs(30.0 / 41 * s.height, 1e-9));
+    CHECK_THAT(seat.z, WithinAbs(28.88 / brickfig::kStandardHeight * s.height, 1e-9));
     // The parts don't overlap (they're made the fit apart, pegs in holes).
     for (std::size_t i = 0; i < solids.size(); ++i)
         for (std::size_t j = i + 1; j < solids.size(); ++j)
@@ -166,18 +166,41 @@ TEST_CASE("Brick figure: the body's parts", "[brickfig]")
     const auto one = brickfig::body(s);
     REQUIRE(one.size() == 1);
     CHECK(one[0].name == "Body");
-    // The toys' own size (slice 162): 41 mm, the hips 15 mm across; each arm's peg its own, 3.5 mm and
-    // more into a hole in the torso's side.
+    // The toys' own size (slice 182, from their drawing): 41.83 mm; the torso 15.44 wide at the waist,
+    // 8 deep, 12.77 tall; the legs 13.96 tall, 15.15 wide (both), 7.83 deep; the hips 14.60 wide and
+    // 2.15 tall, their posts 4.75 up into the torso. Each arm's peg its own, 3.3 mm and more into a
+    // hole in the torso's side.
     s = brickfig::Settings{};
     CHECK(s.height == brickfig::kStandardHeight);
+    CHECK(s.height == 41.83);
     const auto toy = brickfig::body(s);
     const Bounds torso = toy[0].mesh.bounds();
-    CHECK_THAT(double(torso.size()[0]), WithinAbs(15.0, 0.3));
-    CHECK_THAT(double(torso.size()[1]), WithinAbs(7.5, 0.3));
-    CHECK_THAT(double(toy[3].mesh.bounds().max[2]) - double(toy[3].mesh.bounds().min[2]), WithinAbs(15.0, 1.5));
+    CHECK_THAT(double(torso.size()[0]), WithinAbs(15.44, 0.35));  // (its bottom edge rounded, its sides sloping in)
+    CHECK_THAT(double(torso.size()[1]), WithinAbs(8.0, 0.2));
+    CHECK_THAT(double(torso.min[2]), WithinAbs(16.11, 0.15));
+    const Bounds legsBox = toy[3].mesh.bounds(), legsBox2 = toy[4].mesh.bounds();
+    CHECK_THAT(double(legsBox.max[2]), WithinAbs(13.96, 0.25));
+    CHECK_THAT(double(legsBox.max[0]) - double(legsBox2.min[0]), WithinAbs(15.15, 0.2));
+    CHECK_THAT(double(legsBox.size()[1]), WithinAbs(7.83 + 0.015 * s.height, 0.25));  // (the foot a little forward)
+    const Bounds hips = toy[5].mesh.bounds();
+    CHECK_THAT(double(hips.max[2]), WithinAbs(16.11 + 4.75, 0.15));  // (to its posts' tops)
+    {
+        const MeshSolid h = meshkernel::fromTriangles(toy[5].mesh.positions, toy[5].mesh.indices);
+        const Bounds band = meshkernel::bounds(meshkernel::intersected({h, boxOf({-20, -20, 14.5}, {20, 20, 15.5})}));
+        CHECK_THAT(double(band.size()[0]), WithinAbs(14.60, 0.2));
+        CHECK_THAT(double(band.size()[1]), WithinAbs(7.85, 0.2));
+        // Its two posts, 4.8 across, 8 mm apart.
+        const Bounds posts = meshkernel::bounds(meshkernel::intersected({h, boxOf({-20, -20, 17.0}, {20, 20, 17.5})}));
+        CHECK_THAT(double(posts.size()[0]), WithinAbs(8.0 + 4.8, 0.2));
+        CHECK_THAT(double(posts.size()[1]), WithinAbs(4.8, 0.2));
+        // And in the torso's sockets, the fit apart.
+        const MeshSolid t = meshkernel::fromTriangles(toy[0].mesh.positions, toy[0].mesh.indices);
+        CHECK(meshkernel::volume(meshkernel::intersected({h, t})) < 0.05);
+        CHECK(meshkernel::volume(meshkernel::intersected({t, boxOf({2.4, -1.6, 16.4}, {5.6, 1.6, 20.6})})) < 0.05);
+    }
     const Bounds leftArm = toy[1].mesh.bounds(), rightArm = toy[2].mesh.bounds();
-    const double top = 30.0 / 41 * s.height, shoulder = top - 0.065 * s.height, hip = 17.0 / 41 * s.height;
-    const double shoulderHalf = 0.5 * (15.0 + (11.0 - 15.0) * (shoulder - hip) / (top - hip)) / 41 * s.height;
+    const double top = 28.88, shoulder = top - 0.065 * s.height, hip = 16.11;
+    const double shoulderHalf = 0.5 * (15.44 + (11.0 - 15.44) * (shoulder - hip) / (top - hip));
     CHECK(shoulderHalf - leftArm.min[0] > 3.3);
     CHECK(shoulderHalf + rightArm.max[0] > 3.3);
     CHECK(leftArm.min[0] > 1.0);  // (the torso's middle left whole between the holes)
@@ -200,14 +223,14 @@ TEST_CASE("Brick figure: the figure's head on a brick body", "[brickfig]")
     s.height = 80.0;
     const brickfig::Made made = brickfig::make(stack, doc, figure, skeleton.points, s);
     CHECK(stack.count() == before + 1);
-    REQUIRE(made.parts.size() == 6);
+    REQUIRE(made.parts.size() == 7);
     CHECK(doc.find(made.parts[0])->name == "Brick head");
     CHECK(doc.isTopLevel(figure));  // the figure stays
     const Bounds head = doc.worldBounds(made.parts[0]);
     const Bounds torso = doc.worldBounds(made.parts[1]);
     // The head the top 30% of the height, on the torso's top, its socket over the post.
-    CHECK_THAT(double(head.size()[2]), WithinAbs(11.0 / 41 * s.height, 1.0));
-    CHECK_THAT(double(head.min[2]), WithinAbs(30.0 / 41 * s.height, 0.8));
+    CHECK_THAT(double(head.size()[2]), WithinAbs(12.95 / brickfig::kStandardHeight * s.height, 1.0));
+    CHECK_THAT(double(head.min[2]), WithinAbs(28.88 / brickfig::kStandardHeight * s.height, 0.8));
     CHECK(torso.max[2] > head.min[2]);  // the post up into it
     const auto onPlateSolid = [&](ObjectId id) { return meshkernel::transformed(doc.meshSolid(id), doc.worldTransform(id)); };
     CHECK(meshkernel::volume(meshkernel::intersected({onPlateSolid(made.parts[0]), onPlateSolid(made.parts[1])})) < 0.5);
@@ -246,7 +269,7 @@ TEST_CASE("Brick figure: a big head cut under its chin, centred on the post", "[
     const Bounds head = doc.worldBounds(made.parts[0]);
     const Bounds torso = doc.worldBounds(made.parts[1]);
     // All the head (36 mm round, cut under it): 30% of the height, a sphere's width.
-    CHECK_THAT(double(head.size()[2]), WithinAbs(11.0 / 41 * s.height, 1.0));
+    CHECK_THAT(double(head.size()[2]), WithinAbs(12.95 / brickfig::kStandardHeight * s.height, 1.0));
     CHECK(head.size()[0] > 0.8 * head.size()[2]);
     // Its neck on the post's middle: the head a little forward of the torso's middle (as it
     // was of its neck), not more.
@@ -308,8 +331,8 @@ TEST_CASE("Brick figure: a quick preview, and a head marked with a mask", "[bric
     s.headMask = {dab};
     const auto masked = brickfig::build(doc, figure, skeleton.points, s);
     const Bounds head = masked[0].mesh.bounds();
-    CHECK_THAT(double(head.size()[2]), WithinAbs(11.0 / 41 * s.height, 1.0));
-    CHECK_THAT(double(head.min[2]), WithinAbs(30.0 / 41 * s.height, 0.8));
+    CHECK_THAT(double(head.size()[2]), WithinAbs(12.95 / brickfig::kStandardHeight * s.height, 1.0));
+    CHECK_THAT(double(head.min[2]), WithinAbs(28.88 / brickfig::kStandardHeight * s.height, 0.8));
     // Nothing masked round the neck (a speck on the foot): refused, plainly.
     MaskDab speck;
     speck.centre = {b.center()[0] + 12.0, b.min[1], 3.0};
@@ -415,10 +438,10 @@ TEST_CASE("Brick figure: the head sized across the face by two points", "[brickf
     CHECK_THAT((*left)[0], WithinAbs(10.0, 0.8));
     s.headWidthPoints = std::array<Vec3, 2>{Vec3{(*left)[0], (*left)[1], (*left)[2]}, Vec3{(*right)[0], (*right)[1], (*right)[2]}};
     const double across = (*left)[0] - (*right)[0];
-    // The head as wide as the toys' face (10 mm at 41 mm) between them, whatever its height.
+    // The head as wide as the toys' face (10.11 mm at their 41.83 mm) between them, whatever its height.
     const auto parts = brickfig::build(doc, figure, skeleton.points, s, true);
     const Bounds head = parts[0].mesh.bounds();
-    const double want = 10.0 / 41 * s.height;
+    const double want = 10.11 / brickfig::kStandardHeight * s.height;
     CHECK_THAT(double(head.size()[0]), WithinAbs(want * 20.0 / across, 0.8));
     // Their own width; Head size on top.
     s.headWidth = 12.0;
@@ -659,18 +682,19 @@ TEST_CASE("Brick figure: the toys' 4.9 mm neck stud, the head's collar, a round 
     s.postDiameter = 30.0;
     CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
 
-    // The lug between the legs round about their axle, as the legs' tops: as deep as a leg there.
+    // The lug between the legs (on the hips) round about their axle, as the legs' tops: as deep as a
+    // leg there.
     s = brickfig::Settings{};
     const auto parts = brickfig::body(s);
-    const MeshSolid torso = meshkernel::fromTriangles(parts[0].mesh.positions, parts[0].mesh.indices);
+    const MeshSolid torso = meshkernel::fromTriangles(parts[5].mesh.positions, parts[5].mesh.indices);
     const MeshSolid leg = meshkernel::fromTriangles(parts[3].mesh.positions, parts[3].mesh.indices);
-    const double axle = 15.0 / 41 * s.height - 7.5 / 41 * s.height / 2;
+    const double axle = 13.96 - 3.54;
     const MeshSolid middle = boxOf({-0.2, -20, axle - 20}, {0.2, 20, axle - 0.3});  // (below the axle)
     const Bounds lug = meshkernel::bounds(meshkernel::intersected({torso, middle}));
     const double cut = axle + 0.5;  // (the leg's round top, by the axle)
     const Bounds legTop = meshkernel::bounds(meshkernel::intersected({leg, boxOf({-30, -30, cut - 0.1}, {30, 30, cut + 0.1})}));
     CHECK_THAT(double(lug.size()[1]), WithinAbs(double(legTop.size()[1]) - 2 * s.fit, 0.3));
-    CHECK_THAT(double(lug.min[2]), WithinAbs(axle - 7.5 / 41 * s.height / 2, 0.4));
+    CHECK_THAT(double(lug.min[2]), WithinAbs(axle - 3.54 + s.fit, 0.3));
 
     // The head stands on its collar, part of it: 6.52 mm across and 1.2 mm tall, on the torso's top.
     Document doc;
@@ -696,9 +720,9 @@ TEST_CASE("Brick figure: the toys' 4.9 mm neck stud, the head's collar, a round 
 
 TEST_CASE("Brick figure: stud holes under the feet and in the backs of the legs", "[brickfig][studholes]")
 {
-    brickfig::Settings s;  // 41 mm, 5 mm holes
+    brickfig::Settings s;  // the toys' size, 5 mm holes
     const auto parts = brickfig::body(s);
-    REQUIRE(parts.size() == 5);
+    REQUIRE(parts.size() == 6);
     const MeshSolid left = meshkernel::fromTriangles(parts[3].mesh.positions, parts[3].mesh.indices);
     const MeshSolid right = meshkernel::fromTriangles(parts[4].mesh.positions, parts[4].mesh.indices);
     const auto in = [](const MeshSolid& m, Vec3 lo, Vec3 hi) { return meshkernel::volume(meshkernel::intersected({m, boxOf(lo, hi)})); };
@@ -708,9 +732,9 @@ TEST_CASE("Brick figure: stud holes under the feet and in the backs of the legs"
         // Up into the foot, a stud's pitch from the middle: empty 1.9 mm up, 5 mm across.
         CHECK(in(leg, {x - 1.6, -1.6 - foot, 0.05}, {x + 1.6, 1.6 - foot, 1.8}) < 0.05);
         CHECK(in(leg, {x - 1.6, -1.6 - foot, 2.0}, {x + 1.6, 1.6 - foot, 2.3}) > 1.0);  // (a roof over it)
-        // Two into the back, one over the other 8 mm apart.
-        const double backY = 7.5 / 41 * s.height / 2;
-        for (const double backZ : {4.2, 12.2}) {
+        // Two into the back, one over the other 8 mm apart, the upper one just under the hips.
+        const double backY = 7.83 / 2, upper = 13.96 - 2.5 - 0.15;
+        for (const double backZ : {upper, upper - 8.0}) {
             CHECK(in(leg, {x - 1.6, backY - 1.2, backZ - 1.6}, {x + 1.6, backY + 1.0, backZ + 1.6}) < 0.05);
             CHECK(in(leg, {x - 1.6, backY - 3.0, backZ - 1.6}, {x + 1.6, backY - 2.1, backZ + 1.6}) > 1.0);
         }
@@ -734,15 +758,15 @@ TEST_CASE("Brick figure: stud holes under the feet and in the backs of the legs"
 
 TEST_CASE("Brick figure: the arms clip into the torso", "[brickfig][clip]")
 {
-    brickfig::Settings s;  // 41 mm, fit 0.15
+    brickfig::Settings s;  // the toys' size, fit 0.15
     const auto parts = brickfig::body(s);
     const MeshSolid torso = meshkernel::fromTriangles(parts[0].mesh.positions, parts[0].mesh.indices);
     const MeshSolid arm = meshkernel::fromTriangles(parts[1].mesh.positions, parts[1].mesh.indices);
     const auto in = [](const MeshSolid& m, Vec3 lo, Vec3 hi) { return meshkernel::volume(meshkernel::intersected({m, boxOf(lo, hi)})); };
     // Where the peg goes: along X at the shoulders' height, from the hole's end (`bottom`) outwards.
-    const double T = s.height, pegR = std::max(0.9, 0.025 * T), mouth = pegR + s.fit;
+    const double T = s.height, mouth = 1.96 / brickfig::kStandardHeight * T;  // (the toys' true R1.96)
     const Bounds tb = meshkernel::bounds(torso);
-    const double sz = 30.0 / 41 * T - 0.065 * T;  // (the shoulders' height)
+    const double sz = 28.88 / brickfig::kStandardHeight * T - 0.065 * T;  // (the shoulders' height)
     // The hole's end: the deepest point of the empty space along the axis.
     double bottom = 0;
     for (double x = 0.0; x < double(tb.max[0]); x += 0.05)
