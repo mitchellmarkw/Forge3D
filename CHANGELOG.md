@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.184.0 Beta — Slice 177: Brick Figure: the toys' neck stud, a collar, a round lug (2026-12-11)
+
+- **The neck stud is 4.9 mm across**, as the toys', and there's a new **Head post diameter** (Body) that keeps
+  it that size whatever height the figure is: heads and bodies fit other brick lines' when printed at other
+  heights. "In proportion" (0) scales it with the height as before (4.9 mm at 41 mm; it was 5.0).
+- **The head stands on a collar**, as the toys' heads do: 6.52 mm across and 1.2 mm tall at 41 mm, centred over
+  the post on the torso's top in the preview, and made as part of the head, so the head goes on any brick body.
+  The head's height is measured over the collar.
+- **The lug between the legs is round**, the same circle as the legs' tops, so the hips don't look notched in
+  the middle.
+
 ## 0.183.0 Beta — Slice 176: Brick Figure: busts, long hair, centring on a feature (2026-12-10)
 
 - **Busts and heads on their own**: the flat cut at the neck now keeps everything above it that the cut goes

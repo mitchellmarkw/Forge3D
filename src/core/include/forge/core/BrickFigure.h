@@ -42,6 +42,10 @@ struct Settings {
     std::optional<std::array<Vec3, 2>> headWidthPoints;
     double headWidth = 0.0;
     double postHeight = 5.8;   // mm the head's post stands above the torso (slice 160; was 5% of the height)
+    // Slice 177: the post's diameter (mm; 0: the toys' 4.9 mm at 41 mm tall, in proportion at other
+    // heights). The head stands on a collar (the toys' 6.5 mm across, 1.2 mm tall at 41 mm), centred
+    // over the post on the torso's top and made with the head.
+    double postDiameter = 0.0;
     // Or the head is what's masked (slice 109; plate coordinates): cut flat through the
     // mask's edge. Empty: the neck's cut above.
     std::vector<MaskDab> headMask;

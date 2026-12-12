@@ -2217,6 +2217,19 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Brick Figure: the toys' neck stud, collar and lug (slice 177, Forge3D 0.184.0)
+
+- `brickfig::Settings::postDiameter` (mm; 0: in proportion, 4.9 mm at 41 mm). `sizesFor` sets `postR` from it;
+  `check` wants 1 mm to 95% of the torso's top depth. The panel's **Head post diameter** offers 4.9 mm the
+  first time (prefs `brickFigure/postDiameter`), so a print at any height fits the toys'.
+- `Sizes::collarR/collarH` (6.52 and 1.21 mm at 41 mm, from the toys' head). `build` stands the head
+  `collarH` over the torso's top (the head scaled to the height left over it) and merges a cylinder from the
+  torso's top a little up into the head, of `max(collarR, socket + wall)`; if the head's own neck is thinner
+  than the socket's wall, that one cylinder carries on up round the socket and closes over it (replacing the
+  slice 160 collar that only Parts got). Preview and Parts both have it: it's part of the head.
+- `torsoField`'s lug between the legs is a `cylinderX` of the legs' top radius (less the fit) about the axle,
+  with a box up into the hips; the torso's mesh box goes down to its bottom.
+
 ## Brick Figure: busts, long hair, centring (slice 176, Forge3D 0.183.0)
 
 - `headOf` (flat cut): `aboveCut` trims the figure by the neck's plane (`meshkernel::trimmed`) and keeps the
