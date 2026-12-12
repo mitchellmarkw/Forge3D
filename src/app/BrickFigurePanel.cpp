@@ -184,6 +184,12 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
                           "to the figure's height (4.9 mm at 41 mm)"));
     m_postWidth->setSpecialValueText(tr("In proportion"));
     bodyForm->addRow(tr("Head post diameter:"), m_postWidth);
+    m_studHoles = spin(0.0, 20.0, 2, 0.05, tr(" mm"),
+                       tr("Holes for the toys' studs, as their legs have: one up into each foot, and one in the back of each "
+                          "leg, a stud's pitch (8 mm) apart, so the figure stands on bricks and against them. 5 mm fits the "
+                          "toys' studs; 0: none"));
+    m_studHoles->setSpecialValueText(tr("None"));
+    bodyForm->addRow(tr("Stud holes (feet, backs of legs):"), m_studHoles);
     m_grip = spin(0.0, 10.0, 1, 0.5, tr(" mm"),
                   tr("The hole through each C-shaped hand, for an accessory's handle (Accessories makes handles 3 mm "
                      "across). None: solid hands"));
@@ -212,7 +218,7 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
 
     for (QDoubleSpinBox* box : {m_raise, m_tilt})
         connect(box, &QDoubleSpinBox::valueChanged, this, &BrickFigurePanel::cutChanged);
-    for (QDoubleSpinBox* box : {m_raise, m_tilt, m_forward, m_side, m_post, m_postWidth, m_height, m_fit, m_grip, m_headWidth})
+    for (QDoubleSpinBox* box : {m_raise, m_tilt, m_forward, m_side, m_post, m_postWidth, m_studHoles, m_height, m_fit, m_grip, m_headWidth})
         connect(box, &QDoubleSpinBox::valueChanged, this, &BrickFigurePanel::changed);
     connect(m_headSize, &QSpinBox::valueChanged, this, &BrickFigurePanel::changed);
     connect(m_build, &QComboBox::currentIndexChanged, this, &BrickFigurePanel::changed);
@@ -259,6 +265,7 @@ void BrickFigurePanel::start(const QString& title, double figureHeight)
     m_grip->setValue(s.value(QStringLiteral("brickFigure/grip"), 3.0).toDouble());
     m_post->setValue(s.value(QStringLiteral("brickFigure/postHeight"), 5.8).toDouble());
     m_postWidth->setValue(s.value(QStringLiteral("brickFigure/postDiameter"), 4.9).toDouble());
+    m_studHoles->setValue(s.value(QStringLiteral("brickFigure/studHole"), 5.0).toDouble());
     setStatus({}, false);
 }
 
@@ -321,6 +328,7 @@ void BrickFigurePanel::remember() const
     p.setValue(QStringLiteral("brickFigure/grip"), m_grip->value());
     p.setValue(QStringLiteral("brickFigure/postHeight"), m_post->value());
     p.setValue(QStringLiteral("brickFigure/postDiameter"), m_postWidth->value());
+    p.setValue(QStringLiteral("brickFigure/studHole"), m_studHoles->value());
 }
 
 void BrickFigurePanel::setWidthPicking(int stage, int points)
@@ -356,6 +364,7 @@ brickfig::Settings BrickFigurePanel::settings() const
     s.headWidth = m_headWidth->value();
     s.postHeight = m_post->value();
     s.postDiameter = m_postWidth->value();
+    s.studHole = m_studHoles->value();
     return s;
 }
 

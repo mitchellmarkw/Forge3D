@@ -72,6 +72,7 @@ private:
     QDoubleSpinBox* m_headWidth = nullptr;
     QDoubleSpinBox* m_post = nullptr;
     QDoubleSpinBox* m_postWidth = nullptr;  // slice 177
+    QDoubleSpinBox* m_studHoles = nullptr;  // slice 180
     QComboBox* m_build = nullptr;
     QDoubleSpinBox* m_height = nullptr;
     QDoubleSpinBox* m_fit = nullptr;

@@ -46,6 +46,10 @@ struct Settings {
     // heights). The head stands on a collar (the toys' 6.5 mm across, 1.2 mm tall at 41 mm), centred
     // over the post on the torso's top and made with the head.
     double postDiameter = 0.0;
+    // Slice 180: holes for the toys' studs (mm across; 0: none), as the toys' legs have: one up into
+    // each foot from underneath, and one into the back of each leg, a stud's pitch (8 mm) apart
+    // where the legs are wide enough, so the figure stands on bricks and against them.
+    double studHole = 5.0;
     // Or the head is what's masked (slice 109; plate coordinates): cut flat through the
     // mask's edge. Empty: the neck's cut above.
     std::vector<MaskDab> headMask;

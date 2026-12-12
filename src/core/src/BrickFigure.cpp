@@ -88,6 +88,7 @@ struct Sizes {
     double pegR, pegL;
     double postR, postH;
     double collarR, collarH;  // the head's collar (slice 177)
+    double studR;             // stud holes in the legs (slice 180; 0: none)
     double round;
 };
 
@@ -126,6 +127,7 @@ Sizes sizesFor(const Settings& s)
     z.postH = s.postHeight;
     // The head's collar: 6.52 mm across and 1.21 tall at 41 mm, as the toys' (round the socket).
     z.collarH = 1.2 / 41 * T;
+    z.studR = std::max(0.0, s.studHole / 2);
     z.collarR = 6.52 / 2 / 41 * T;
     return z;
 }
@@ -162,9 +164,34 @@ Field legField(const Sizes& z, double side, double fit, bool joints = true)
                             0.0);
         d = std::min(d, box(p, {cx, -z.footForward / 2, z.footH / 2}, {hw, z.legD / 2 + z.footForward / 2, z.footH / 2},
                             z.round));
-        // A step in at the back of the leg, above the heel (as the toys have).
-        d = std::max(d, -box(p, {cx, z.legD / 2, (z.footH + axle) / 2 - 0.02 * z.T},
-                              {hw + 1.0, 0.02 * z.T, (axle - z.footH) / 2 - 0.05 * z.T}, 0.0));
+        // A step in at the back of the leg, above the heel (as the toys have); flat with stud
+        // holes in it (slice 180: as the toys' legs with them).
+        if (z.studR <= 0)
+            d = std::max(d, -box(p, {cx, z.legD / 2, (z.footH + axle) / 2 - 0.02 * z.T},
+                                  {hw + 1.0, 0.02 * z.T, (axle - z.footH) / 2 - 0.05 * z.T}, 0.0));
+        if (z.studR > 0) {
+            // Stud holes (slice 180): a stud's pitch apart (4 mm either side of the middle) if the
+            // leg's wide enough round it, else in the middle of the leg; 1.9 mm deep (a stud's 1.7).
+            const double wall = 0.4, deep = 1.9;
+            const double x = side * std::clamp(4.0, inner + z.studR + wall, std::max(inner + z.studR + wall, outer - z.studR - wall));
+            d = std::max(d, -cylinderZ(p, x, -z.footForward / 2, z.studR, -1.0, deep));
+            // Two into the back, one over the other a stud's pitch apart, as the toys' legs: the
+            // lower one's middle 4.2 mm up, the upper one just under the hips (left out if the legs
+            // are too short for it). 1.9 mm in from the back; the upper one less if need be, to keep a
+            // wall round the axle's socket.
+            const double backY = z.legD / 2;
+            for (const double backZ : {4.2, 12.2}) {
+                if (backZ + z.studR > z.hipBottom - 0.1)
+                    continue;
+                double in = deep;
+                if (std::abs(backZ - axle) < z.studR + z.pegR + fit + 0.4)
+                    in = std::min(deep, backY - (z.pegR + fit + 0.4));
+                if (in < 0.6)
+                    continue;
+                const double off = std::hypot(p[0] - x, p[2] - backZ) - z.studR;
+                d = std::max(d, -std::max(off, std::max(backY - in - p[1], p[1] - z.legD)));
+            }
+        }
         if (!joints)
             return d;
         // The hole for the axle's stub, from the inside only.
@@ -284,6 +311,9 @@ void check(const Settings& s)
     if (!(s.postDiameter == 0.0 || (s.postDiameter >= 1.0 && s.postDiameter <= 0.95 * z.torsoTopD)))
         throw std::invalid_argument("The head's post must be at least 1 mm across, and fit on the torso's top: make it "
                                     "thinner, or the figure taller.");
+    if (!(s.studHole == 0.0 || (s.studHole >= 1.0 && s.studHole + 0.8 <= z.legW && s.studHole + 0.8 <= z.legD)))
+        throw std::invalid_argument("The stud holes are too big for the legs at this height: make them smaller (0: none), "
+                                    "or the figure taller.");
     if (!(s.grip >= 0.0 && s.grip / 2 + s.fit <= 0.7 * z.handR))
         throw std::invalid_argument("The grip hole is too big for the hands at this height: make it smaller, or the "
                                     "figure taller.");
