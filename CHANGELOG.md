@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.192.0 Beta — Slice 185: Brick Figure: the hair as a piece for the brick head (2026-12-13)
+
+- **Hair or headgear** (with a standard brick head): tick **Make the hair (or hat) a piece that fits on the head**,
+  then **Paint the Hair...** over the figure's hair or hat. It's made as a piece of its own, **Hair**, sitting on the
+  brick head as the toys' hair does:
+  - its shape as on the figure, scaled up evenly (the same every way, so it keeps its shape) until it covers
+    the brick head, even if that makes it bigger than the face's scale;
+  - at least 0.8 mm thick over the head (thicker where the figure's hair was thin over it);
+  - hollow inside to the head's shape with the fit all round, and gripping the head's stud snugly;
+  - nothing below the head (hair hanging past the neck is cut off there).
+- The hair goes where the face says the head is, so a fringe sits over the brows as on the figure.
+
 ## 0.191.0 Beta — Slice 184: Brick Figure: the face as it is (2026-12-12)
 
 - **The face goes on the brick head as it is**: its depth in proportion to its size (the nose as proud as it

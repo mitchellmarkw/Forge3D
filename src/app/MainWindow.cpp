@@ -2722,8 +2722,9 @@ void MainWindow::createDocks()
         refreshScene();
     });
     connect(m_brickPanel, &BrickFigurePanel::changed, this, [this] { m_brickTimer->start(); });
-    connect(m_brickPanel, &BrickFigurePanel::paintHeadRequested, this, [this] { paintBrickHead(false); });
-    connect(m_brickPanel, &BrickFigurePanel::paintFaceRequested, this, [this] { paintBrickHead(true); });
+    connect(m_brickPanel, &BrickFigurePanel::paintHeadRequested, this, [this] { paintBrickHead(0); });
+    connect(m_brickPanel, &BrickFigurePanel::paintFaceRequested, this, [this] { paintBrickHead(1); });
+    connect(m_brickPanel, &BrickFigurePanel::paintHairRequested, this, [this] { paintBrickHead(2); });
     connect(m_brickPanel, &BrickFigurePanel::pickFaceRequested, this, [this] {
         auto& mode = m_brickMode;
         if (mode.facePicking) {
@@ -13164,15 +13165,18 @@ brickfig::Settings MainWindow::brickSettings() const
             s.faceMask = m_brickMode.faceMask;
         else if (m_brickMode.facePoints.size() == 3)
             s.facePoints = std::array<Vec3, 3>{m_brickMode.facePoints[0], m_brickMode.facePoints[1], m_brickMode.facePoints[2]};
+        if (m_brickPanel->hairPiece())  // (slice 185)
+            s.hairMask = m_brickMode.hairMask;
     }
     return s;
 }
 
-void MainWindow::paintBrickHead(bool face)
+void MainWindow::paintBrickHead(int what)
 {
     if (!m_brickMode.active)
         return;
-    m_brickPaintingFace = face;
+    m_brickPaintingWhat = what;
+    const bool face = what == 1;
     m_brickTimer->stop();
     const ObjectId target = m_brickMode.target;
     m_brickPainting = m_brickMode;
@@ -13186,10 +13190,16 @@ void MainWindow::paintBrickHead(bool face)
     }
     m_maskMode.brickHead = true;
     // What was painted before, to change.
-    m_maskMode.dabs = face ? m_brickPainting->faceMask : m_brickPainting->headMask;
+    m_maskMode.dabs = what == 2 ? m_brickPainting->hairMask : face ? m_brickPainting->faceMask : m_brickPainting->headMask;
     if (!m_maskMode.dabs.empty())
         m_maskMode.strokeStarts.push_back(0);
     repaintMask();
+    if (what == 2) {
+        m_maskPanel->startBrickHead(tr("Paint the hair of '%1'").arg(QString::fromStdString(m_doc.find(target)->name)));
+        statusBar()->showMessage(tr("Brick Figure: paint over all the hair (or the hat), not the face, then Use This Mask. Esc goes "
+                                    "back without changing it."));
+        return;
+    }
     if (face) {
         m_maskPanel->startBrickHead(tr("Paint the face of '%1'").arg(QString::fromStdString(m_doc.find(target)->name)));
         statusBar()->showMessage(tr("Brick Figure: paint over the face (eyes, nose, mouth and chin; not the hair or ears), then "
@@ -13214,12 +13224,13 @@ void MainWindow::resumeBrickFigure(const std::vector<MaskDab>* painted)
     if (!m_doc.find(mode.target))
         return;
     if (painted)
-        (m_brickPaintingFace ? mode.faceMask : mode.headMask) = *painted;
-    m_brickPaintingFace = false;
+        (m_brickPaintingWhat == 2 ? mode.hairMask : m_brickPaintingWhat == 1 ? mode.faceMask : mode.headMask) = *painted;
+    m_brickPaintingWhat = 0;
     mode.preview.reset();
     m_brickMode = std::move(mode);
     m_brickPanel->setMaskStrokes(m_brickMode.headMask.empty() ? 0 : int(m_brickMode.headMask.size()));
     m_brickPanel->setFaceState(int(m_brickMode.faceMask.size()), int(m_brickMode.facePoints.size()), 0);
+    m_brickPanel->setHairStrokes(int(m_brickMode.hairMask.size()));
     m_propsDockWidth = m_propsDock->width();
     m_properties->hide();
     m_brickPanel->show();

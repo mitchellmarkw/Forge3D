@@ -883,3 +883,62 @@ TEST_CASE("Brick figure: a standard brick head with the figure's face", "[brickf
     s.faceDepth = 0.1;
     CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
 }
+
+TEST_CASE("Brick figure: the hair as a piece that goes on the brick head", "[brickfig][brickhair]")
+{
+    // The figure with a nose, and hair over the top and back of its head (facing -Y).
+    std::vector<Capsule> parts{
+        {{0, 0, 62}, {0, 0, 112}, 12}, {{0, 0, 112}, {0, 0, 128}, 5}, {{0, 0, 136}, {0, 0, 138}, 10},
+        {{0, -9.0, 135.5}, {0, -11.5, 134.0}, 2.2},  // the nose
+        {{0, 2.5, 140}, {0, 3.5, 143}, 10.8},        // the hair
+        {{12, 0, 118}, {50, 0, 90}, 4.5}, {{-12, 0, 118}, {-50, 0, 90}, 4.5},
+        {{9, 0, 62}, {12, 0, 7}, 6}, {{-9, 0, 62}, {-12, 0, 7}, 6},
+        {{12, 2, 4}, {12, -14, 3.5}, 3.5}, {{-12, 2, 4}, {-12, -14, 3.5}, 3.5},
+    };
+    Bounds box;
+    box.expand(-60, -30, -5);
+    box.expand(60, 30, 160);
+    const MeshSolid shape = capsules(parts, box, 1.0);
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId figure = addFigure(stack, doc, trianglesOf(shape));
+    const rig::Points points = rig::fit(onPlate(doc, figure)).points;
+    const Bounds at = doc.worldBounds(figure), own = meshkernel::bounds(shape);
+    const auto plate = [&](double x, double y, double z) {
+        return Vec3{x + at.min[0] - own.min[0], y + at.min[1] - own.min[1], z + at.min[2] - own.min[2]};
+    };
+    brickfig::Settings s;  // the toys' size
+    s.headStyle = brickfig::HeadStyle::BrickRound;
+    s.facePoints = std::array<Vec3, 3>{plate(3.5, -9.2, 140.0), plate(-3.5, -9.2, 140.0), plate(0, -8.4, 129.5)};
+    for (const Vec3& c : {Vec3{0, 0, 154}, Vec3{0, 8, 148}, Vec3{0, 12, 140}, Vec3{8, 4, 147}, Vec3{-8, 4, 147},
+                          Vec3{10, 8, 140}, Vec3{-10, 8, 140}, Vec3{5, -5, 151}, Vec3{-5, -5, 151}}) {
+        MaskDab dab;
+        dab.centre = plate(c[0], c[1], c[2]);
+        dab.radius = 6.0;
+        s.hairMask.push_back(dab);
+    }
+    REQUIRE_NOTHROW(brickfig::check(s));
+    const auto made = brickfig::build(doc, figure, points, s);
+    REQUIRE(made.back().name == "Hair");
+    const MeshSolid head = meshkernel::fromTriangles(made[0].mesh.positions, made[0].mesh.indices);
+    const MeshSolid hair = meshkernel::fromTriangles(made.back().mesh.positions, made.back().mesh.indices);
+    REQUIRE(!meshkernel::isEmpty(hair));
+    const Bounds hb = meshkernel::bounds(head), rb = meshkernel::bounds(hair), tb = made[1].mesh.bounds();
+    const double cx = (tb.min[0] + tb.max[0]) / 2, cy = (tb.min[1] + tb.max[1]) / 2;
+    // On the head, not into it (the fit between them, but at the stud, which it grips).
+    CHECK(meshkernel::volume(meshkernel::intersected({head, hair})) < 0.05);
+    // Over its top, at least a wall thick over the stud; and round its back.
+    CHECK(double(rb.max[2]) > double(hb.max[2]) + 0.75);
+    CHECK(double(rb.max[1]) > double(hb.max[1]) + 0.75);
+    CHECK(double(rb.min[0]) < double(hb.min[0]) - 0.75);
+    CHECK(double(rb.max[0]) > double(hb.max[0]) + 0.75);
+    // Nothing on the torso.
+    CHECK(double(rb.min[2]) > double(hb.min[2]) + 0.1);
+    // The stud gripped: hair round it, right up against its side, not over the face.
+    const double studO = 3.08 / 2 + 0.90, top = double(hb.max[2]);
+    CHECK(meshkernel::volume(meshkernel::intersected({hair, boxOf({cx + studO + 0.02, cy - 0.3, top - 1.2}, {cx + studO + 0.3, cy + 0.3, top - 0.4})})) > 0.05);
+    CHECK(meshkernel::volume(meshkernel::intersected({hair, boxOf({cx - 2, double(hb.min[1]) - 2, top - 8.0}, {cx + 2, double(hb.min[1]) + 1.5, top - 5.0})})) < 0.01);
+    // An own head can't have one.
+    s.headStyle = brickfig::HeadStyle::Own;
+    CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
+}
