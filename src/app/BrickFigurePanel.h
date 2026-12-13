@@ -33,6 +33,7 @@ public:
     void setFaceState(int strokes, int points, int picking);
     // Slice 185: the hair (or a hat) made a piece that goes on the brick head; how much is painted.
     bool hairPiece() const;
+    bool hairBelow() const;  // slice 186
     void setHairStrokes(int strokes);
     // Centre on a Feature (slice 176): picking the point; the Head sideways by it sets.
     void setCentrePicking(bool picking);
@@ -77,6 +78,7 @@ private:
     int m_faceStrokes = 0, m_facePoints = 0, m_facePicking = 0;
     QGroupBox* m_hairBox = nullptr;  // slice 185
     QCheckBox* m_hairPiece = nullptr;
+    QCheckBox* m_hairBelow = nullptr;
     QLabel* m_hairHint = nullptr;
     QLabel* m_hairState = nullptr;
     QPushButton* m_hairPaint = nullptr;

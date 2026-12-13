@@ -2217,6 +2217,14 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Brick Figure: long hair on the brick head (slice 186, Forge3D 0.193.0)
+
+- `Settings::hairBelow`: the hair field loses its cut at the head's foot; instead the room it leaves is also the
+  torso (as `torsoRoom`, a box of its half width and depth at each height, plus the fit), the arms' tops (a
+  cylinder along X round the shoulder, `armR + 2·fit`, from the torso's side out past the arm) and the plate.
+- The hair's box is now from its reach in each direction with hair (not a cube round the middle); its cell is the
+  head's, or coarser to keep to about 25 million points.
+
 ## Brick Figure: the hair as a piece (slice 185, Forge3D 0.192.0)
 
 - `Settings::hairMask` (brick heads only; `check` refuses it with an own head). `brickHead` now returns the head

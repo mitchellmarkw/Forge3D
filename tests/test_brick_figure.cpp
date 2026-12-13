@@ -891,6 +891,7 @@ TEST_CASE("Brick figure: the hair as a piece that goes on the brick head", "[bri
         {{0, 0, 62}, {0, 0, 112}, 12}, {{0, 0, 112}, {0, 0, 128}, 5}, {{0, 0, 136}, {0, 0, 138}, 10},
         {{0, -9.0, 135.5}, {0, -11.5, 134.0}, 2.2},  // the nose
         {{0, 2.5, 140}, {0, 3.5, 143}, 10.8},        // the hair
+        {{0, 10, 138}, {0, 16, 108}, 4.0},           // and down its back (slice 186)
         {{12, 0, 118}, {50, 0, 90}, 4.5}, {{-12, 0, 118}, {-50, 0, 90}, 4.5},
         {{9, 0, 62}, {12, 0, 7}, 6}, {{-9, 0, 62}, {-12, 0, 7}, 6},
         {{12, 2, 4}, {12, -14, 3.5}, 3.5}, {{-12, 2, 4}, {-12, -14, 3.5}, 3.5},
@@ -911,7 +912,8 @@ TEST_CASE("Brick figure: the hair as a piece that goes on the brick head", "[bri
     s.headStyle = brickfig::HeadStyle::BrickRound;
     s.facePoints = std::array<Vec3, 3>{plate(3.5, -9.2, 140.0), plate(-3.5, -9.2, 140.0), plate(0, -8.4, 129.5)};
     for (const Vec3& c : {Vec3{0, 0, 154}, Vec3{0, 8, 148}, Vec3{0, 12, 140}, Vec3{8, 4, 147}, Vec3{-8, 4, 147},
-                          Vec3{10, 8, 140}, Vec3{-10, 8, 140}, Vec3{5, -5, 151}, Vec3{-5, -5, 151}}) {
+                          Vec3{10, 8, 140}, Vec3{-10, 8, 140}, Vec3{5, -5, 151}, Vec3{-5, -5, 151},
+                          Vec3{0, 14, 128}, Vec3{0, 17, 118}, Vec3{0, 19, 108}}) {
         MaskDab dab;
         dab.centre = plate(c[0], c[1], c[2]);
         dab.radius = 6.0;
@@ -938,6 +940,19 @@ TEST_CASE("Brick figure: the hair as a piece that goes on the brick head", "[bri
     const double studO = 3.08 / 2 + 0.90, top = double(hb.max[2]);
     CHECK(meshkernel::volume(meshkernel::intersected({hair, boxOf({cx + studO + 0.02, cy - 0.3, top - 1.2}, {cx + studO + 0.3, cy + 0.3, top - 0.4})})) > 0.05);
     CHECK(meshkernel::volume(meshkernel::intersected({hair, boxOf({cx - 2, double(hb.min[1]) - 2, top - 8.0}, {cx + 2, double(hb.min[1]) + 1.5, top - 5.0})})) < 0.01);
+    // Hanging below the head (slice 186): down its back, past the shoulders, clear of the torso.
+    s.hairBelow = true;
+    const auto hanging = brickfig::build(doc, figure, points, s);
+    REQUIRE(hanging.back().name == "Hair");
+    const MeshSolid longHair = meshkernel::fromTriangles(hanging.back().mesh.positions, hanging.back().mesh.indices);
+    const Bounds lb = meshkernel::bounds(longHair);
+    CHECK(double(lb.min[2]) < double(hb.min[2]) - 4.0);
+    CHECK(double(lb.max[1]) > double(tb.max[1]) + 0.5);  // (behind the torso)
+    for (std::size_t i = 0; i + 1 < hanging.size(); ++i) {
+        INFO(hanging[i].name);
+        const MeshSolid part = meshkernel::fromTriangles(hanging[i].mesh.positions, hanging[i].mesh.indices);
+        CHECK(meshkernel::volume(meshkernel::intersected({part, longHair})) < 0.05);
+    }
     // An own head can't have one.
     s.headStyle = brickfig::HeadStyle::Own;
     CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);

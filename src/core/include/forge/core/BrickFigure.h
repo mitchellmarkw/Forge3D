@@ -72,6 +72,9 @@ struct Settings {
     // face's scale as far as covers the head (the same every way), at least 0.8 mm thick over it,
     // hollowed to the head with the fit all round, gripping its stud snugly. A brick head only.
     std::vector<MaskDab> hairMask;
+    // Slice 186: and it hangs below the head as on the figure (past the shoulders), none where the
+    // torso goes or round the arms' tops, with the fit. Otherwise it stops at the head.
+    bool hairBelow = false;
     // Or the head is what's masked (slice 109; plate coordinates): cut flat through the
     // mask's edge. Empty: the neck's cut above.
     std::vector<MaskDab> headMask;
