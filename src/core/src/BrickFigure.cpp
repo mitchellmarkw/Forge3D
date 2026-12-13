@@ -16,6 +16,8 @@
 #include <deque>
 #include <cmath>
 #include <functional>
+#include <numbers>
+#include <optional>
 #include <stdexcept>
 
 namespace forge::brickfig {
@@ -401,6 +403,8 @@ void check(const Settings& s)
                                     "at most 0 (no limit) to 5 mm.");
     if (!(s.headWidth >= 0.0 && s.headWidth <= 0.6 * s.height))
         throw std::invalid_argument("The head's width between the points must be at most 60% of the height.");
+    if (!s.hairMask.empty() && s.headStyle == HeadStyle::Own)
+        throw std::invalid_argument("The hair piece goes on a standard brick head: choose one under Head.");
     if (!(s.height >= kLeastHeight && s.height <= kMostHeight))
         throw std::invalid_argument("The brick figure must be from 20 to 400 mm tall.");
     if (!(s.headSize >= kLeastHeadSize && s.headSize <= kMostHeadSize))
@@ -700,6 +704,10 @@ struct FaceMap {
     double u0 = 0, v0 = 0, cell = 1;
     int nu = 0, nv = 0;
     std::vector<float> o;
+    // Where it came from (slice 185, for the hair): the face's frame on the figure (out of it, up it, to
+    // its left), the point its middle is measured from, its scale, and its level at the middle.
+    Vec3 origin{0, 0, 0}, l{1, 0, 0}, up{0, 0, 1}, f{0, -1, 0};
+    double k = 1, ax = 0, ay = 0, anchorV = 0, level0 = 0;
     double at(double u, double v) const
     {
         if (nu < 2 || nv < 2)
@@ -846,6 +854,8 @@ FaceMap faceMap(const Mesh& surface, const Settings& s, double width, double hei
     if (std::size_t(map.nu) * std::size_t(map.nv) > 4'000'000u)
         throw std::invalid_argument("The face is too big to work with.");
     const double ax = painted ? (x0 + x1) / 2 : 0.0, ay = painted ? (y0 + y1) / 2 : 0.0;
+    map.origin = origin, map.l = l, map.up = up, map.f = f;
+    map.k = k, map.ax = ax, map.ay = ay, map.anchorV = anchorV;
     map.u0 = (x0 - ax) * kx;
     map.v0 = (y0 - ay) * k + anchorV;
     const std::size_t n = std::size_t(map.nu) * std::size_t(map.nv);
@@ -927,6 +937,7 @@ FaceMap faceMap(const Mesh& surface, const Settings& s, double width, double hei
             for (int r2 = 0; r2 < terms; ++r2)
                 q[r2] = A[r2][4] / A[r2][r2];
     }
+    map.level0 = q[0];
     std::vector<double> level(n, 0.0);
     for (int j = 0; j < map.nv; ++j)
         for (int i = 0; i < map.nu; ++i) {
@@ -985,7 +996,49 @@ FaceMap faceMap(const Mesh& surface, const Settings& s, double width, double hei
 }  // namespace
 
 namespace {
-MeshSolid brickHead(const Document& doc, ObjectId figure, const Settings& s, bool preview, bool socket)
+
+// Slice 185: the hair (or a hat) painted on the figure, made a piece that goes on the brick head as
+// the toys' hair does: the painted surface's reach from the head's middle (in each direction, on a
+// grid of directions), scaled up from the face's scale until it covers the brick head (as the toys'
+// hair is bigger than their head), never thinner than a wall over it; hollowed to the head with the
+// fit all round, its stud gripped snugly; nothing below the head's collar.
+constexpr double kPi = std::numbers::pi;
+struct HairShape {
+    static constexpr int nTh = 90, nPh = 180;  // (2° steps: up from +Z, round from +X)
+    std::vector<double> reach;                 // the hair's outside from the head's middle
+    std::vector<double> there;                 // 1 where there's hair that way, 0 not (blurred: its edge)
+    static double at(const std::vector<double>& grid, const Vec3& d)
+    {
+        const double r = std::sqrt(dot3(d, d));
+        if (r < 1e-12)
+            return grid[0];
+        const double th = std::acos(std::clamp(d[2] / r, -1.0, 1.0)) / kPi * nTh - 0.5;
+        double ph = std::atan2(d[1], d[0]);
+        if (ph < 0)
+            ph += 2 * kPi;
+        ph = ph / (2 * kPi) * nPh - 0.5;
+        const int i = int(std::floor(th)), j = int(std::floor(ph));
+        const double ft = th - i, fp = ph - j;
+        const auto g = [&](int a, int b) {
+            a = std::clamp(a, 0, nTh - 1);
+            b = ((b % nPh) + nPh) % nPh;
+            return grid[std::size_t(a) * nPh + std::size_t(b)];
+        };
+        return (g(i, j) * (1 - fp) + g(i, j + 1) * fp) * (1 - ft) + (g(i + 1, j) * (1 - fp) + g(i + 1, j + 1) * fp) * ft;
+    }
+    static Vec3 direction(int i, int j)
+    {
+        const double th = (i + 0.5) / nTh * kPi, ph = (j + 0.5) / nPh * 2 * kPi;
+        return {std::sin(th) * std::cos(ph), std::sin(th) * std::sin(ph), std::cos(th)};
+    }
+};
+
+struct BrickHeadMade {
+    MeshSolid head;
+    std::optional<MeshSolid> hair;
+};
+
+BrickHeadMade brickHead(const Document& doc, ObjectId figure, const Settings& s, bool preview, bool socket)
 {
     const Sizes z = sizesFor(s);
     const double sc = s.height / kStandardHeight;
@@ -1008,9 +1061,9 @@ MeshSolid brickHead(const Document& doc, ObjectId figure, const Settings& s, boo
     }
     const FaceMap face = faceMap(surface, s, faceWidth, H, sc, !flat);
     const double fit = s.fit;
-    const Field field = [&](const Vec3& p) {
+    // The head's body: round (its front pushed out or in by the face), or flat in front with the face on it.
+    const Field body = [&](const Vec3& p) {
         const double v = p[2] - zb;
-        // The body: round (its front pushed out or in by the face), or flat in front with the face on it.
         double radius = R;
         if (!flat && p[1] < 0.3 * R) {
             const double u = std::atan2(p[0], -p[1]) * R;
@@ -1027,9 +1080,14 @@ MeshSolid brickHead(const Document& doc, ObjectId figure, const Settings& s, boo
             if (o > 0)
                 d = std::min(d, std::max(-p[1] - (yFlat + o), p[1] + yFlat - 0.3 * sc));
         }
+        return d;
+    };
+    const auto collar = [&](const Vec3& p) { return cylinderZ(p, 0, 0, z.collarR, 0.0, zb + 0.2 * sc); };
+    const auto studSolid = [&](const Vec3& p) { return cylinderZ(p, 0, 0, studO, zt - 0.3 * sc, zt + studH); };
+    const Field field = [&](const Vec3& p) {
         // The collar under it, the hollow stud on top.
-        d = std::min(d, cylinderZ(p, 0, 0, z.collarR, 0.0, zb + 0.2 * sc));
-        d = std::min(d, std::max(cylinderZ(p, 0, 0, studO, zt - 0.3 * sc, zt + studH), -cylinderZ(p, 0, 0, studI, zt + 0.2 * sc, zt + studH + 1.0)));
+        double d = std::min(body(p), collar(p));
+        d = std::min(d, std::max(studSolid(p), -cylinderZ(p, 0, 0, studI, zt + 0.2 * sc, zt + studH + 1.0)));
         if (socket)  // the post's socket, the fit all round and above it
             d = std::max(d, -cylinderZ(p, 0, 0, z.postR + fit, -1.0, z.postH + fit));
         return d;
@@ -1040,17 +1098,205 @@ MeshSolid brickHead(const Document& doc, ObjectId figure, const Settings& s, boo
         most = std::max(most, double(o));
     const double m = R + most + 0.3 * sc;
     const Mesh made = meshOf(field, {-m, -m, -0.1}, {m, m, zt + studH + 0.1}, edge);
-    MeshSolid head = meshkernel::fromTriangles(made.positions, made.indices);
+    BrickHeadMade out;
+    out.head = meshkernel::fromTriangles(made.positions, made.indices);
+
+    if (!s.hairMask.empty()) {
+        // The head's middle, and where it is on the figure (by the face: its frame and scale).
+        const Vec3 C{0, 0, zb + H / 2};
+        const double Rf = flat ? yFlat : R;
+        const double k = face.k;
+        const Vec3 c = [&] {
+            const double q0 = face.ax, q1 = face.ay + (H / 2 - face.anchorV) / k, q2 = (face.level0 - Rf) / k;
+            return Vec3{face.origin[0] + face.l[0] * q0 + face.up[0] * q1 + face.f[0] * q2,
+                        face.origin[1] + face.l[1] * q0 + face.up[1] * q1 + face.f[1] * q2,
+                        face.origin[2] + face.l[2] * q0 + face.up[2] * q1 + face.f[2] * q2};
+        }();
+        // The figure turned as the head (its left +X, its front -Y, up +Z), from c.
+        const auto turned = [&](const Vec3& P) {
+            const Vec3 d = sub3(P, c);
+            return Vec3{dot3(d, face.l), -dot3(d, face.f), dot3(d, face.up)};
+        };
+        // The painted hair's reach in each direction (the figure's size).
+        HairShape hair;
+        hair.reach.assign(std::size_t(HairShape::nTh) * HairShape::nPh, 0.0);
+        const mask::Field paint(s.hairMask);
+        const double step = kPi / HairShape::nTh;  // (radians a cell)
+        const auto add = [&](const Vec3& P) {
+            const Vec3 d = turned(P);
+            const double r = std::sqrt(dot3(d, d));
+            if (r < 1e-9)
+                return;
+            const int i = std::clamp(int(std::acos(std::clamp(d[2] / r, -1.0, 1.0)) / kPi * HairShape::nTh), 0, HairShape::nTh - 1);
+            double ph = std::atan2(d[1], d[0]);
+            if (ph < 0)
+                ph += 2 * kPi;
+            const int j = std::clamp(int(ph / (2 * kPi) * HairShape::nPh), 0, HairShape::nPh - 1);
+            double& cell = hair.reach[std::size_t(i) * HairShape::nPh + std::size_t(j)];
+            cell = std::max(cell, r);
+        };
+        std::size_t painted = 0;
+        for (std::size_t t = 0; t + 2 < surface.indices.size(); t += 3) {
+            Vec3 q[3];
+            for (int a = 0; a < 3; ++a) {
+                const std::size_t i = surface.indices[t + std::size_t(a)];
+                q[a] = {surface.positions[3 * i], surface.positions[3 * i + 1], surface.positions[3 * i + 2]};
+            }
+            const Vec3 mid = scaled3({q[0][0] + q[1][0] + q[2][0], q[0][1] + q[1][1] + q[2][1], q[0][2] + q[1][2] + q[2][2]}, 1.0 / 3);
+            if (!paint.masked(mid))
+                continue;
+            ++painted;
+            // Points over it, closer than a cell (seen from the head's middle).
+            const double dist = std::max(1e-6, std::sqrt(dot3(sub3(mid, c), sub3(mid, c))));
+            double longest = 0;
+            for (int a = 0; a < 3; ++a)
+                longest = std::max(longest, std::sqrt(dot3(sub3(q[a], q[(a + 1) % 3]), sub3(q[a], q[(a + 1) % 3]))));
+            const int n = std::clamp(int(std::ceil(longest / (0.5 * step * dist))), 1, 200);
+            for (int a = 0; a <= n; ++a)
+                for (int b = 0; a + b <= n; ++b) {
+                    const double wa = double(a) / n, wb = double(b) / n, wc = 1 - wa - wb;
+                    add({q[0][0] * wa + q[1][0] * wb + q[2][0] * wc, q[0][1] * wa + q[1][1] * wb + q[2][1] * wc,
+                         q[0][2] * wa + q[1][2] * wb + q[2][2] * wc});
+                }
+        }
+        if (painted == 0)
+            throw std::invalid_argument("Nothing's painted on the hair: paint over the hair (or hat).");
+        // Tidied: round the top and bottom (where the cells are narrow) one reach all round; gaps filled
+        // (a cell mostly round with hair); where there's hair, a little blurred (its edge, smooth); the reach
+        // carried on past the edge (so the edge is cut cleanly through it) and smoothed a little.
+        const auto idx = [](int i, int j) {
+            j = ((j % HairShape::nPh) + HairShape::nPh) % HairShape::nPh;
+            return std::size_t(i) * HairShape::nPh + std::size_t(j);
+        };
+        auto& reach = hair.reach;
+        for (int i = 0; i < HairShape::nTh; ++i) {
+            if (i >= 4 && i < HairShape::nTh - 4)
+                continue;
+            int count = 0;
+            double sum = 0;
+            for (int j = 0; j < HairShape::nPh; ++j)
+                if (reach[idx(i, j)] > 0)
+                    ++count, sum += reach[idx(i, j)];
+            for (int j = 0; j < HairShape::nPh; ++j)
+                reach[idx(i, j)] = 3 * count >= HairShape::nPh ? sum / count : 0.0;
+        }
+        const auto spread = [&](std::vector<double>& grid, int least) {  // (empty cells from their neighbours)
+            std::vector<double> next = grid;
+            bool any = false;
+            for (int i = 0; i < HairShape::nTh; ++i)
+                for (int j = 0; j < HairShape::nPh; ++j) {
+                    if (grid[idx(i, j)] > 0)
+                        continue;
+                    int count = 0;
+                    double sum = 0;
+                    for (int di = -1; di <= 1; ++di)
+                        for (int dj = -1; dj <= 1; ++dj)
+                            if ((di || dj) && i + di >= 0 && i + di < HairShape::nTh && grid[idx(i + di, j + dj)] > 0)
+                                ++count, sum += grid[idx(i + di, j + dj)];
+                    if (count >= least)
+                        next[idx(i, j)] = sum / count, any = true;
+                }
+            grid = std::move(next);
+            return any;
+        };
+        for (int pass = 0; pass < 8; ++pass)
+            spread(reach, 4);
+        const auto blur = [&](std::vector<double>& grid) {
+            std::vector<double> next = grid;
+            for (int i = 0; i < HairShape::nTh; ++i)
+                for (int j = 0; j < HairShape::nPh; ++j) {
+                    int count = 0;
+                    double sum = 0;
+                    for (int di = -1; di <= 1; ++di)
+                        for (int dj = -1; dj <= 1; ++dj)
+                            if (i + di >= 0 && i + di < HairShape::nTh)
+                                ++count, sum += grid[idx(i + di, j + dj)];
+                    next[idx(i, j)] = sum / count;
+                }
+            grid = std::move(next);
+        };
+        hair.there.assign(reach.size(), 0.0);
+        double all = 0;
+        std::size_t cells = 0;
+        for (std::size_t q = 0; q < reach.size(); ++q)
+            if (reach[q] > 0)
+                hair.there[q] = 1.0, all += reach[q], ++cells;
+        blur(hair.there);
+        blur(hair.there);
+        for (int pass = 0; pass < 8 && spread(reach, 1); ++pass) {
+        }
+        for (double& r : reach)
+            if (r <= 0)
+                r = all / double(std::max<std::size_t>(cells, 1));
+        blur(reach);
+        // What it must cover: the head, its collar and its stud (solid), from the middle out each way.
+        const auto cover = [&](const Vec3& p) { return std::min({body(p), collar(p), studSolid(p)}); };
+        const double wall = std::max(0.8, 0.8 * sc);
+        std::vector<double> least(hair.reach.size(), 0.0), ratios;
+        for (int i = 0; i < HairShape::nTh; ++i)
+            for (int j = 0; j < HairShape::nPh; ++j) {
+                const std::size_t q = idx(i, j);
+                const Vec3 d = HairShape::direction(i, j);
+                double t = 0;
+                for (int it = 0; it < 400 && t < 4 * R; ++it) {
+                    const double v = cover({C[0] + d[0] * t, C[1] + d[1] * t, C[2] + d[2] * t});
+                    if (v >= 0)
+                        break;
+                    t += std::max(-v, 0.01 * sc);
+                }
+                least[q] = t + fit + wall;
+                if (hair.there[q] > 0.75)
+                    ratios.push_back(least[q] / hair.reach[q]);
+            }
+        {  // (smoothed, never less: no step in it round the stud)
+            std::vector<double> most = least;
+            for (int i = 0; i < HairShape::nTh; ++i)
+                for (int j = 0; j < HairShape::nPh; ++j)
+                    for (int di = -1; di <= 1; ++di)
+                        for (int dj = -1; dj <= 1; ++dj)
+                            if (i + di >= 0 && i + di < HairShape::nTh)
+                                most[idx(i, j)] = std::max(most[idx(i, j)], least[idx(i + di, j + dj)]);
+            blur(most);
+            least = std::move(most);
+        }
+        // Its scale: the face's, or as much more as covers the head (most of the way round: where it
+        // doesn't, it's made a wall thick over it), the same every way so it keeps its shape.
+        std::sort(ratios.begin(), ratios.end());
+        const double scale = std::max(k, ratios.empty() ? k : ratios[std::size_t(0.85 * double(ratios.size() - 1))]);
+        double far = 0;
+        for (std::size_t q = 0; q < hair.reach.size(); ++q) {
+            hair.reach[q] = std::max(scale * hair.reach[q], least[q]);
+            if (hair.there[q] > 0)
+                far = std::max(far, hair.reach[q]);
+        }
+        // Hollow to the head (the fit all round), its stud gripped (no fit); none under the collar's middle.
+        const Field hairField = [&](const Vec3& p) {
+            const Vec3 d = sub3(p, C);
+            const double r = std::sqrt(dot3(d, d));
+            const double outside = r - HairShape::at(hair.reach, d);
+            const double edge = (0.5 - HairShape::at(hair.there, d)) * r * step * 3;  // (the edge, across the directions)
+            const double room = std::min({body(p) - fit, collar(p) - fit, studSolid(p)});
+            return std::max({outside, edge, -room, 0.2 * sc - p[2]});
+        };
+        const double hm = far + 0.2 * sc;
+        const Mesh hairMesh = meshOf(hairField, {C[0] - hm, C[1] - hm, 0.0}, {C[0] + hm, C[1] + hm, C[2] + hm}, edge);
+        out.hair = meshkernel::fromTriangles(hairMesh.positions, hairMesh.indices);
+        if (meshkernel::isEmpty(*out.hair))
+            throw std::invalid_argument("No hair could be made from what's painted: paint over the hair on top of the head.");
+    }
     // On the torso's top, centred on the post.
     Transform up;
     up.m[2][3] = z.torsoTop;
-    return meshkernel::transformed(head, up);
+    out.head = meshkernel::transformed(out.head, up);
+    if (out.hair)
+        out.hair = meshkernel::transformed(*out.hair, up);
+    return out;
 }
 }  // namespace
 
 namespace {
 MeshSolid ownHead(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s, const Sizes& z, bool preview);
-std::vector<Part> assemble(const Document& doc, ObjectId figure, const Settings& s, const Sizes& z, MeshSolid head, bool preview);
+std::vector<Part> assemble(const Document& doc, ObjectId figure, const Settings& s, const Sizes& z, MeshSolid head, std::optional<MeshSolid> hair, bool preview);
 }  // namespace
 
 std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s,
@@ -1061,13 +1307,17 @@ std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points&
         throw std::invalid_argument("Choose a figure on the plate.");
     const Sizes z = sizesFor(s);
     MeshSolid head;
+    std::optional<MeshSolid> hair;
     if (s.headStyle != HeadStyle::Own) {
-        // A standard brick head with the figure's face on it (slice 183), its collar and socket its own.
-        head = brickHead(doc, figure, s, preview, s.build == Build::Parts && !preview);
+        // A standard brick head with the figure's face on it (slice 183), its collar and socket its own;
+        // and the hair as a piece that goes on it (slice 185).
+        BrickHeadMade made = brickHead(doc, figure, s, preview, s.build == Build::Parts && !preview);
+        head = std::move(made.head);
+        hair = std::move(made.hair);
     } else {
         head = ownHead(doc, figure, points, s, z, preview);
     }
-    return assemble(doc, figure, s, z, std::move(head), preview);
+    return assemble(doc, figure, s, z, std::move(head), std::move(hair), preview);
 }
 
 namespace {
@@ -1119,7 +1369,7 @@ MeshSolid ownHead(const Document& doc, ObjectId figure, const rig::Points& point
     return head;
 }
 
-std::vector<Part> assemble(const Document& doc, ObjectId figure, const Settings& s, const Sizes& z, MeshSolid head, bool preview)
+std::vector<Part> assemble(const Document& doc, ObjectId figure, const Settings& s, const Sizes& z, MeshSolid head, std::optional<MeshSolid> hair, bool preview)
 {
     Mesh headMesh;
     meshkernel::triangles(head, headMesh.positions, headMesh.indices);
@@ -1134,6 +1384,12 @@ std::vector<Part> assemble(const Document& doc, ObjectId figure, const Settings&
         Mesh m;
         meshkernel::triangles(joined, m.positions, m.indices);
         parts = {Part{"Brick figure", std::move(m)}};
+    }
+    // The hair, a piece of its own (slice 185), on the head; last.
+    if (hair) {
+        Mesh hm;
+        meshkernel::triangles(*hair, hm.positions, hm.indices);
+        parts.push_back(Part{"Hair", std::move(hm)});
     }
     // Beside the figure, to its right on the plate.
     const Bounds fb = doc.worldBounds(figure);

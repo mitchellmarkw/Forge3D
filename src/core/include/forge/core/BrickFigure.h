@@ -67,6 +67,11 @@ struct Settings {
     double faceDepth = 1.0;
     double faceInset = 0.0;
     double faceStandOut = 0.0;
+    // Slice 185: the hair (or a hat) painted (plate coordinates; empty: none), made a piece ("Hair") that
+    // goes on the brick head as the toys' hair does: its shape as on the figure, scaled up from the
+    // face's scale as far as covers the head (the same every way), at least 0.8 mm thick over it,
+    // hollowed to the head with the fit all round, gripping its stud snugly. A brick head only.
+    std::vector<MaskDab> hairMask;
     // Or the head is what's masked (slice 109; plate coordinates): cut flat through the
     // mask's edge. Empty: the neck's cut above.
     std::vector<MaskDab> headMask;
@@ -113,7 +118,7 @@ double headWidthFor(const Settings& s);
 // Throws std::invalid_argument (in plain words) if the head can't be found.
 double sideToCentre(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s, const Vec3& at);
 
-// Every part as it will be made (the head first; one piece: one part), where it will be on
+// Every part as it will be made (the head first; one piece: one part; the hair piece, if any, last), where it will be on
 // the plate: beside the figure, where there's room (Settings::plate). `preview`: quickly, coarser, the head without its socket.
 // Throws std::invalid_argument (in plain words) if it can't be made.
 std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s,

@@ -118,6 +118,24 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     faceColumn->addLayout(faceForm);
     layout->addWidget(m_faceBox);
 
+    // The hair (or a hat) as a piece that goes on the brick head (slice 185).
+    m_hairBox = new QGroupBox(tr("Hair or headgear"));
+    auto* hairColumn = new QVBoxLayout(m_hairBox);
+    m_hairPiece = new QCheckBox(tr("Make the hair (or hat) a piece that fits on the head"));
+    m_hairPiece->setToolTip(tr("Paints over the figure's hair (or hat) to make it a piece of its own that goes on the brick "
+                               "head as the toys' hair does: its shape as on the figure, made big enough to cover the head, "
+                               "at least 0.8 mm thick, hollow inside with the fit, gripping the head's stud"));
+    hairColumn->addWidget(m_hairPiece);
+    m_hairHint = wrapped(tr("Paint over all the hair (or the hat), not the face: from the eyebrows up, and round the back "
+                            "and sides."));
+    hairColumn->addWidget(m_hairHint);
+    m_hairState = wrapped({});
+    hairColumn->addWidget(m_hairState);
+    m_hairPaint = new QPushButton(tr("Paint the Hair..."));
+    m_hairPaint->setToolTip(tr("Paint the mask over the hair (or hat), then come back here"));
+    hairColumn->addWidget(m_hairPaint);
+    layout->addWidget(m_hairBox);
+
     auto* cutBox = new QGroupBox(tr("Where the head comes off"));
     m_cutBox = cutBox;
     auto* cut = new QVBoxLayout(cutBox);
@@ -311,6 +329,11 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
         else
             emit pickFaceRequested();
     });
+    connect(m_hairPiece, &QCheckBox::toggled, this, [this] {
+        setHairStrokes(m_hairStrokes);
+        emit changed();
+    });
+    connect(m_hairPaint, &QPushButton::clicked, this, &BrickFigurePanel::paintHairRequested);
     showHeadStyle();
     connect(apply, &QPushButton::clicked, this, [this] {
         remember();
@@ -358,6 +381,11 @@ void BrickFigurePanel::start(const QString& title, double figureHeight)
         m_faceOut->setValue(s.value(QStringLiteral("brickFigure/faceMostOut"), 0.0).toDouble());
     }
     setFaceState(0, 0, 0);
+    {
+        const QSignalBlocker b(m_hairPiece);
+        m_hairPiece->setChecked(s.value(QStringLiteral("brickFigure/hairPiece"), false).toBool());
+    }
+    setHairStrokes(0);
     showHeadStyle();
     setStatus({}, false);
 }
@@ -392,6 +420,23 @@ void BrickFigurePanel::showHeadStyle()
     m_cutBox->setVisible(own);
     m_headBox->setVisible(own);
     m_faceBox->setVisible(!own);
+    m_hairBox->setVisible(!own);
+}
+
+bool BrickFigurePanel::hairPiece() const
+{
+    return headStyle() != brickfig::HeadStyle::Own && m_hairPiece->isChecked();
+}
+
+void BrickFigurePanel::setHairStrokes(int strokes)
+{
+    m_hairStrokes = strokes;
+    const bool on = m_hairPiece->isChecked();
+    m_hairHint->setVisible(on);
+    m_hairState->setVisible(on);
+    m_hairPaint->setVisible(on);
+    m_hairState->setText(strokes > 0 ? tr("Painted (%n stroke(s)): the piece is made as \"Hair\", on the head.", nullptr, strokes)
+                                     : tr("Nothing painted yet: click Paint the Hair."));
 }
 
 void BrickFigurePanel::setFaceState(int strokes, int points, int picking)
@@ -471,6 +516,7 @@ void BrickFigurePanel::remember() const
     p.setValue(QStringLiteral("brickFigure/faceDepth"), m_faceDepth->value());
     p.setValue(QStringLiteral("brickFigure/faceSetIn"), m_faceIn->value());
     p.setValue(QStringLiteral("brickFigure/faceMostOut"), m_faceOut->value());
+    p.setValue(QStringLiteral("brickFigure/hairPiece"), m_hairPiece->isChecked());
 }
 
 void BrickFigurePanel::setWidthPicking(int stage, int points)

@@ -1032,12 +1032,14 @@ private:
         std::vector<MaskDab> faceMask;              // the face painted, for a brick head (slice 183)
         std::vector<Vec3> facePoints;               // its eyes and chin clicked (plate coordinates)
         int facePicking = 0;                        // the point wanted next (1-3; 0: not picking)
+        std::vector<MaskDab> hairMask;              // the hair (or hat) painted, a piece for a brick head (slice 185)
     };
     BrickMode m_brickMode;
     std::optional<BrickMode> m_brickPainting;  // Brick Figure set aside while the head's painted
-    bool m_brickPaintingFace = false;          // ...or the face, for a brick head (slice 183)
+    // ...the head (0), or for a brick head the face (1, slice 183) or the hair (2, slice 185)
+    int m_brickPaintingWhat = 0;
     QTimer* m_brickTimer = nullptr;
-    void paintBrickHead(bool face = false);
+    void paintBrickHead(int what = 0);
     void resumeBrickFigure(const std::vector<MaskDab>* painted);
     brickfig::Settings brickSettings() const;
     void startBrickFigure();

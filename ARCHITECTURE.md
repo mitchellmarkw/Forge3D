@@ -2217,6 +2217,21 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Brick Figure: the hair as a piece (slice 185, Forge3D 0.192.0)
+
+- `Settings::hairMask` (brick heads only; `check` refuses it with an own head). `brickHead` now returns the head
+  and the hair; `assemble` puts the hair last, a part named "Hair" (in both builds: it's an accessory).
+- `FaceMap` keeps its frame (origin, left, up, out), scale `k`, and level at the middle, so the brick head's middle
+  can be found on the figure: `c`, from which the figure is turned as the head.
+- `HairShape`: the painted surface's furthest reach from `c` on a 90 × 180 grid of directions (each painted
+  triangle sampled finer than a cell). Tidied: the rings round the poles one value; gaps closed (8 passes, a cell
+  with 4+ neighbours); a `there` grid (1/0, blurred twice) for the edge; the reach carried past the edge and blurred.
+- Its scale: the larger of the face's `k` and the 85th percentile, over the directions with hair, of
+  (the head's reach that way, its stud solid + fit + wall) / (the hair's reach); the reach then at least that
+  (dilated and blurred, so never less). Wall `max(0.8, 0.8·sc)` mm.
+- The field: `max(r − reach(d), (0.5 − there(d))·r·step·3, −(head − fit), 0.2·sc − z)`, the stud's room exact
+  (a snug grip); meshed like the head.
+
 ## Brick Figure: the face as it is (slice 184, Forge3D 0.191.0)
 
 - `faceMap`'s level is now a surface fitted (least squares) through the cells round the face's edge only:

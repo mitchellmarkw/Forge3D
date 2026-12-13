@@ -31,6 +31,9 @@ public:
     brickfig::HeadStyle headStyle() const;
     bool facePainted() const;
     void setFaceState(int strokes, int points, int picking);
+    // Slice 185: the hair (or a hat) made a piece that goes on the brick head; how much is painted.
+    bool hairPiece() const;
+    void setHairStrokes(int strokes);
     // Centre on a Feature (slice 176): picking the point; the Head sideways by it sets.
     void setCentrePicking(bool picking);
     void setSide(double side);
@@ -55,6 +58,7 @@ signals:
     void centreRequested();      // Centre on a Feature (or Stop Picking), slice 176
     void paintFaceRequested();   // slice 183
     void pickFaceRequested();    // Click Eyes and Chin (or Stop Picking)
+    void paintHairRequested();   // slice 185
 
 private:
     QLabel* m_title = nullptr;
@@ -71,6 +75,12 @@ private:
     QDoubleSpinBox* m_faceIn = nullptr;
     QDoubleSpinBox* m_faceOut = nullptr;
     int m_faceStrokes = 0, m_facePoints = 0, m_facePicking = 0;
+    QGroupBox* m_hairBox = nullptr;  // slice 185
+    QCheckBox* m_hairPiece = nullptr;
+    QLabel* m_hairHint = nullptr;
+    QLabel* m_hairState = nullptr;
+    QPushButton* m_hairPaint = nullptr;
+    int m_hairStrokes = 0;
     void showHeadStyle();
     QWidget* m_cutPlace = nullptr;
     QWidget* m_maskPlace = nullptr;
