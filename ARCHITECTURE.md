@@ -2217,6 +2217,18 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Brick Figure: the face as it is (slice 184, Forge3D 0.191.0)
+
+- `faceMap`'s level is now a surface fitted (least squares) through the cells round the face's edge only:
+  a + bx + cy, plus dx² on a round head (the face's curve across follows the head's), so its edge lies on the
+  head and the rest stands up from there in proportion. The displacement is that times `faceDepth`, then (if
+  `faceStandOut` > 0) what's above pressed in by `most · tanh(r / most)`, less `faceInset`; eased in at the
+  edge. Across it's scaled up to a quarter more (`kx`) to reach the head's face width.
+- `brickHead`, flat: the flat takes the face's hollows; what stands out is a slab in front of it (past the round
+  if need be). The level set's box reaches as far as the face stands out.
+- Settings: `faceDepth` (1), `faceInset` (0), `faceStandOut` (0: no limit); the panel's keys are new
+  (faceDepth, faceSetIn, faceMostOut).
+
 ## Brick Figure: a standard brick head with the face (slice 183, Forge3D 0.190.0)
 
 - `Settings::headStyle` (Own, BrickRound, BrickFlat), `faceMask` / `facePoints` (eye, eye, chin; plate),

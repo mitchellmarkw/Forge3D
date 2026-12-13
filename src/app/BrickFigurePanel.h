@@ -67,6 +67,7 @@ private:
     QLabel* m_faceHint = nullptr;
     QLabel* m_faceState = nullptr;
     QPushButton* m_faceAction = nullptr;
+    QSpinBox* m_faceDepth = nullptr;  // slice 184
     QDoubleSpinBox* m_faceIn = nullptr;
     QDoubleSpinBox* m_faceOut = nullptr;
     int m_faceStrokes = 0, m_facePoints = 0, m_facePicking = 0;

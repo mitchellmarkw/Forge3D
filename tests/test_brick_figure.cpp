@@ -827,18 +827,30 @@ TEST_CASE("Brick figure: a standard brick head with the figure's face", "[brickf
     auto h = headOf(s);
     CHECK_THAT(h[1] - h[0], WithinAbs(2 * R, 0.15));                // as wide as the toys'
     CHECK_THAT(h[3], WithinAbs(R, 0.1));                            // round at the back
-    CHECK(h[2] < -R - 0.4);                                          // the nose standing out...
-    CHECK(h[2] > -R - 0.85);                                         // ...no more than 0.8 mm
     CHECK_THAT(h[5], WithinAbs(1.21 + 9.74 + 2.0, 0.15));            // collar, head and stud
-    // Standing out none: inside the round.
-    s.faceStandOut = 0.0;
-    CHECK(headOf(s)[2] > -R - 0.08);
-    // Flat in front: the flat 0.7 of the way out, the face on it.
+    // The face as it is (slice 184): its nose standing out in proportion (its 2.5 mm, and the face's
+    // own rise up and down it, at about half size), not pressed flat.
+    const double asIs = -h[2] - R;
+    CHECK(asIs > 1.5);
+    CHECK(asIs < 4.0);
+    // Half as deep: half as far out.
+    s.faceDepth = 0.5;
+    CHECK_THAT(-headOf(s)[2] - R, WithinAbs(asIs / 2, 0.25));
+    s.faceDepth = 1.0;
+    // Set in 0.5 mm: all of it 0.5 mm further in.
+    s.faceInset = 0.5;
+    CHECK_THAT(-headOf(s)[2] - R, WithinAbs(asIs - 0.5, 0.1));
+    s.faceInset = 0.0;
+    // A limit: no more than 0.8 out (pressed in, so still out near that).
     s.faceStandOut = 0.8;
+    h = headOf(s);
+    CHECK(h[2] > -R - 0.85);
+    CHECK(h[2] < -R - 0.5);
+    s.faceStandOut = 0.0;
+    // Flat in front: the flat 0.7 of the way out, the face on it as it is.
     s.headStyle = brickfig::HeadStyle::BrickFlat;
     h = headOf(s);
-    CHECK(h[2] > -0.7 * R - 0.85);
-    CHECK(h[2] < -0.7 * R - 0.3);
+    CHECK(h[2] < -0.7 * R - 1.5);
     CHECK_THAT(h[3], WithinAbs(R, 0.1));
     // The face painted instead.
     s.headStyle = brickfig::HeadStyle::BrickRound;
@@ -851,8 +863,7 @@ TEST_CASE("Brick figure: a standard brick head with the figure's face", "[brickf
             s.faceMask.push_back(dab);
         }
     h = headOf(s);
-    CHECK(h[2] < -R - 0.1);  // (painted wider than the clicked oval: the face smaller, its nose too)
-    CHECK(h[2] > -R - 0.85);
+    CHECK(h[2] < -R - 0.4);  // (painted wider than the face: it's made smaller)
     // Its stud hollow: nothing in the middle just under its top.
     {
         const auto made = brickfig::build(doc, figure, points, s);
@@ -866,6 +877,9 @@ TEST_CASE("Brick figure: a standard brick head with the figure's face", "[brickf
     // No face chosen.
     s.faceMask.clear();
     CHECK_THROWS_AS(brickfig::build(doc, figure, points, s), std::invalid_argument);
-    s.faceInset = 3.0;
+    s.faceInset = 3.5;
+    CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
+    s.faceInset = 0.0;
+    s.faceDepth = 0.1;
     CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
 }
