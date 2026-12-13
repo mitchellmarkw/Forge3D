@@ -9,6 +9,7 @@ class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
+class QGroupBox;
 class QPushButton;
 class QSpinBox;
 
@@ -26,6 +27,10 @@ public:
     brickfig::Settings settings() const;  // the head's mask isn't here (MainWindow has it)
     bool headByMask() const;  // the head chosen by a mask alone, cut flat through its edge
     bool longHair() const;    // the neck's cut, and long hair painted below it (slice 176)
+    // Slice 183: a standard brick head with the face transplanted, the face painted or clicked.
+    brickfig::HeadStyle headStyle() const;
+    bool facePainted() const;
+    void setFaceState(int strokes, int points, int picking);
     // Centre on a Feature (slice 176): picking the point; the Head sideways by it sets.
     void setCentrePicking(bool picking);
     void setSide(double side);
@@ -48,10 +53,24 @@ signals:
     void pickWidthRequested();   // Pick Two Points (or Stop Picking)
     void clearWidthRequested();  // back to sizing by the head's height
     void centreRequested();      // Centre on a Feature (or Stop Picking), slice 176
+    void paintFaceRequested();   // slice 183
+    void pickFaceRequested();    // Click Eyes and Chin (or Stop Picking)
 
 private:
     QLabel* m_title = nullptr;
     QComboBox* m_headCut = nullptr;
+    QComboBox* m_headStyle = nullptr;  // slice 183
+    QGroupBox* m_cutBox = nullptr;
+    QGroupBox* m_headBox = nullptr;
+    QGroupBox* m_faceBox = nullptr;
+    QComboBox* m_facePick = nullptr;
+    QLabel* m_faceHint = nullptr;
+    QLabel* m_faceState = nullptr;
+    QPushButton* m_faceAction = nullptr;
+    QDoubleSpinBox* m_faceIn = nullptr;
+    QDoubleSpinBox* m_faceOut = nullptr;
+    int m_faceStrokes = 0, m_facePoints = 0, m_facePicking = 0;
+    void showHeadStyle();
     QWidget* m_cutPlace = nullptr;
     QWidget* m_maskPlace = nullptr;
     QLabel* m_maskState = nullptr;

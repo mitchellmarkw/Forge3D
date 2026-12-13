@@ -2702,7 +2702,11 @@ void MainWindow::createDocks()
         if (!mode.active)
             return;
         mode.preview.reset();
-        if (m_brickPanel->showPreview() && !(m_brickPanel->headByMask() && mode.headMask.empty())) {
+        const bool brickHead = m_brickPanel->headStyle() != brickfig::HeadStyle::Own;
+        const bool faceChosen = m_brickPanel->facePainted() ? !mode.faceMask.empty() : mode.facePoints.size() == 3;
+        if (brickHead && !faceChosen)
+            m_brickPanel->setStatus(tr("Choose the face to show the brick figure."), false);
+        if (m_brickPanel->showPreview() && !(m_brickPanel->headByMask() && mode.headMask.empty()) && !(brickHead && !faceChosen)) {
             try {
                 QApplication::setOverrideCursor(Qt::WaitCursor);
                 struct RestoreCursor {
@@ -2718,7 +2722,26 @@ void MainWindow::createDocks()
         refreshScene();
     });
     connect(m_brickPanel, &BrickFigurePanel::changed, this, [this] { m_brickTimer->start(); });
-    connect(m_brickPanel, &BrickFigurePanel::paintHeadRequested, this, &MainWindow::paintBrickHead);
+    connect(m_brickPanel, &BrickFigurePanel::paintHeadRequested, this, [this] { paintBrickHead(false); });
+    connect(m_brickPanel, &BrickFigurePanel::paintFaceRequested, this, [this] { paintBrickHead(true); });
+    connect(m_brickPanel, &BrickFigurePanel::pickFaceRequested, this, [this] {
+        auto& mode = m_brickMode;
+        if (mode.facePicking) {
+            mode.facePicking = 0;  // (stopped: the points as they were, if all three)
+            if (mode.facePoints.size() != 3)
+                mode.facePoints.clear();
+        } else {
+            mode.facePicking = 1;
+            mode.facePoints.clear();
+            mode.widthPicking = 0;
+            mode.centrePicking = false;
+            m_viewport->turnTo(QVector3D(0.0f, -1.0f, 0.0f));  // the face straight on (the front)
+            statusBar()->showMessage(tr("Click one eye, the other eye, then the chin."), 8000);
+        }
+        m_brickPanel->setFaceState(int(mode.faceMask.size()), int(mode.facePoints.size()), mode.facePicking);
+        showBrickWidthPoints();
+        m_brickTimer->start();
+    });
     connect(m_brickPanel, &BrickFigurePanel::applyRequested, this, &MainWindow::applyBrickFigure);
     connect(m_brickPanel, &BrickFigurePanel::cancelRequested, this, &MainWindow::endBrickFigure);
     connect(m_brickPanel, &BrickFigurePanel::pickWidthRequested, this, [this] {
@@ -3604,7 +3627,7 @@ void MainWindow::onLeftPressed(const QVector3D& origin, const QVector3D& directi
         return;
     }
     if (m_brickMode.active) {
-        if (brickCentreClick(origin, direction) || brickWidthClick(origin, direction) ||
+        if (brickFaceClick(origin, direction) || brickCentreClick(origin, direction) || brickWidthClick(origin, direction) ||
             brickDiscGrab(origin, direction))  // (slices 176, 163, 159)
             m_pressOnHandle = true;
         return;
@@ -13136,13 +13159,20 @@ brickfig::Settings MainWindow::brickSettings() const
     s.plate = printerVolume();  // (put where there's room on it: slice 159)
     if (m_brickMode.widthPoints.size() == 2)
         s.headWidthPoints = std::array<Vec3, 2>{m_brickMode.widthPoints[0], m_brickMode.widthPoints[1]};
+    if (s.headStyle != brickfig::HeadStyle::Own) {  // the face, painted or clicked (slice 183)
+        if (m_brickPanel->facePainted())
+            s.faceMask = m_brickMode.faceMask;
+        else if (m_brickMode.facePoints.size() == 3)
+            s.facePoints = std::array<Vec3, 3>{m_brickMode.facePoints[0], m_brickMode.facePoints[1], m_brickMode.facePoints[2]};
+    }
     return s;
 }
 
-void MainWindow::paintBrickHead()
+void MainWindow::paintBrickHead(bool face)
 {
     if (!m_brickMode.active)
         return;
+    m_brickPaintingFace = face;
     m_brickTimer->stop();
     const ObjectId target = m_brickMode.target;
     m_brickPainting = m_brickMode;
@@ -13156,10 +13186,16 @@ void MainWindow::paintBrickHead()
     }
     m_maskMode.brickHead = true;
     // What was painted before, to change.
-    m_maskMode.dabs = m_brickPainting->headMask;
+    m_maskMode.dabs = face ? m_brickPainting->faceMask : m_brickPainting->headMask;
     if (!m_maskMode.dabs.empty())
         m_maskMode.strokeStarts.push_back(0);
     repaintMask();
+    if (face) {
+        m_maskPanel->startBrickHead(tr("Paint the face of '%1'").arg(QString::fromStdString(m_doc.find(target)->name)));
+        statusBar()->showMessage(tr("Brick Figure: paint over the face (eyes, nose, mouth and chin; not the hair or ears), then "
+                                    "Use This Mask. Esc goes back without changing it."));
+        return;
+    }
     const bool hair = m_brickPanel->longHair();  // (slice 176: the long hair below the cut)
     m_maskPanel->startBrickHead((hair ? tr("Paint the long hair of '%1'") : tr("Paint the head of '%1'"))
                                     .arg(QString::fromStdString(m_doc.find(target)->name)));
@@ -13178,10 +13214,12 @@ void MainWindow::resumeBrickFigure(const std::vector<MaskDab>* painted)
     if (!m_doc.find(mode.target))
         return;
     if (painted)
-        mode.headMask = *painted;
+        (m_brickPaintingFace ? mode.faceMask : mode.headMask) = *painted;
+    m_brickPaintingFace = false;
     mode.preview.reset();
     m_brickMode = std::move(mode);
     m_brickPanel->setMaskStrokes(m_brickMode.headMask.empty() ? 0 : int(m_brickMode.headMask.size()));
+    m_brickPanel->setFaceState(int(m_brickMode.faceMask.size()), int(m_brickMode.facePoints.size()), 0);
     m_propsDockWidth = m_propsDock->width();
     m_properties->hide();
     m_brickPanel->show();
@@ -13212,8 +13250,9 @@ void MainWindow::updateBrickPreview()
     if (!mode.active)
         return;
     const brickfig::Settings s = m_brickPanel->settings();
-    if (m_brickPanel->headByMask()) {
-        mode.disc.reset();  // the painted head instead
+    showBrickWidthPoints();  // (the face's points, or the width's)
+    if (m_brickPanel->headByMask() || s.headStyle != brickfig::HeadStyle::Own) {
+        mode.disc.reset();  // the painted head instead, or a brick head (slice 183)
         refreshScene();
         return;
     }
@@ -13285,11 +13324,34 @@ bool MainWindow::brickWidthClick(const QVector3D& origin, const QVector3D& direc
     return true;
 }
 
+bool MainWindow::brickFaceClick(const QVector3D& origin, const QVector3D& direction)
+{
+    auto& mode = m_brickMode;
+    if (!mode.facePicking)
+        return false;
+    const auto at = firstHit(*mode.surface, Ray{{origin.x(), origin.y(), origin.z()}, {direction.x(), direction.y(), direction.z()}});
+    if (!at) {
+        statusBar()->showMessage(tr("Click on the figure's face itself."), 5000);
+        return true;
+    }
+    mode.facePoints.push_back(Vec3{(*at)[0], (*at)[1], (*at)[2]});
+    mode.facePicking = mode.facePoints.size() >= 3 ? 0 : mode.facePicking + 1;
+    if (!mode.facePicking) {
+        m_brickTimer->start();
+        statusBar()->showMessage(tr("The face is chosen: it's on the brick head now."), 6000);
+    }
+    m_brickPanel->setFaceState(int(mode.faceMask.size()), int(mode.facePoints.size()), mode.facePicking);
+    showBrickWidthPoints();
+    return true;
+}
+
 void MainWindow::showBrickWidthPoints()
 {
     std::vector<app::Viewport::Label> labels;
-    for (std::size_t i = 0; i < m_brickMode.widthPoints.size(); ++i) {
-        const Vec3& p = m_brickMode.widthPoints[i];
+    const bool face = m_brickPanel->headStyle() != brickfig::HeadStyle::Own;
+    const std::vector<Vec3>& shown = face ? m_brickMode.facePoints : m_brickMode.widthPoints;
+    for (std::size_t i = 0; i < shown.size(); ++i) {
+        const Vec3& p = shown[i];
         const QVector3D at{float(p[0]), float(p[1]), float(p[2])};
         labels.push_back({at, at, QString::number(i + 1)});
     }

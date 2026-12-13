@@ -2217,6 +2217,26 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Brick Figure: a standard brick head with the face (slice 183, Forge3D 0.190.0)
+
+- `Settings::headStyle` (Own, BrickRound, BrickFlat), `faceMask` / `facePoints` (eye, eye, chin; plate),
+  `faceInset`, `faceStandOut`. `build` takes `brickHead` for a brick style, else `ownHead` (what it did), then
+  `assemble`s the body round it.
+- `faceMap`: the face's frame (out of it `f`: the painted triangles' mean normal, or the eyes-and-chin plane
+  turned to the surface's normal there; up; the figure's left), its region (the paint, or an oval from 0.6 over
+  the eyes to 1.12 under them as far as the chin, 1.05 eye-gaps either side), its scale (painted: the head's face
+  width; clicked: the eyes 36% of the head across). Its triangles that face out are drawn into a grid of heights
+  (0.05 mm cells on the head, the frontmost kept). The level they're measured from: a quadratic fitted through
+  them all plus a broad (σ 0.15 of the face's width) normalised blur of what's left, so only features count.
+  Up from it is pressed into `faceStandOut` (`most · tanh(r / most)`), down into `faceInset`; eased to 0 over
+  the outer tenth of the face.
+- `brickHead`: one level set (0.05 mm; preview 0.12): the round body (R5.055, 9.74 tall, R1.75 edges) its radius
+  plus the map at (angle × R, height); or flat 0.7 R out in front, the map added to that; the collar, the hollow
+  stud, and (Parts) the post's socket with the fit. Put on the torso's top, centred on the post.
+- Panel: Head list (its label on top), The face group (Choose the face by, Paint the Face... / Click Eyes and
+  Chin, Set into the head, Stands out at most); the own head's groups hidden for a brick one. MainWindow: the
+  mask flow paints the face (`m_brickPaintingFace`), `brickFaceClick` takes three points (labelled 1-3).
+
 ## Brick Figure: the toys' proportions; hips their own part (slice 182, Forge3D 0.189.0)
 
 - `kStandardHeight` 41.83 (the toys' drawing: legs 13.96, hips 2.15, torso 12.77, collar 1.21, head 9.74, stud

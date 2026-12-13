@@ -13,6 +13,7 @@
 #include "forge/core/MeshKernel.h"
 
 #include <algorithm>
+#include <deque>
 #include <cmath>
 #include <functional>
 #include <stdexcept>
@@ -394,6 +395,8 @@ double headWidthFor(const Settings& s)
 
 void check(const Settings& s)
 {
+    if (!(s.faceInset >= 0.0 && s.faceInset <= 2.0 && s.faceStandOut >= 0.0 && s.faceStandOut <= 3.0))
+        throw std::invalid_argument("The face is set into the head 0 to 2 mm, and stands out of it 0 to 3 mm.");
     if (!(s.headWidth >= 0.0 && s.headWidth <= 0.6 * s.height))
         throw std::invalid_argument("The head's width between the points must be at most 60% of the height.");
     if (!(s.height >= kLeastHeight && s.height <= kMostHeight))
@@ -686,18 +689,410 @@ std::pair<Transform, double> placing(const Cut& cut, const Settings& s, const Me
 
 }  // namespace
 
+namespace {
+
+// Slice 183: a face lifted off the figure as heights over the brick head's surface (mm; 0 outside
+// it), across (u: along the head's surface from the middle of its front, +X its left) and up (v: from
+// the bottom of the head's body).
+struct FaceMap {
+    double u0 = 0, v0 = 0, cell = 1;
+    int nu = 0, nv = 0;
+    std::vector<float> o;
+    double at(double u, double v) const
+    {
+        if (nu < 2 || nv < 2)
+            return 0.0;
+        const double x = (u - u0) / cell - 0.5, y = (v - v0) / cell - 0.5;
+        const int i = int(std::floor(x)), j = int(std::floor(y));
+        if (i < -1 || j < -1 || i >= nu || j >= nv)
+            return 0.0;
+        const double fx = x - i, fy = y - j;
+        const auto g = [&](int a, int b) { return a < 0 || b < 0 || a >= nu || b >= nv ? 0.0 : double(o[std::size_t(b) * std::size_t(nu) + std::size_t(a)]); };
+        return (g(i, j) * (1 - fx) + g(i + 1, j) * fx) * (1 - fy) + (g(i, j + 1) * (1 - fx) + g(i + 1, j + 1) * fx) * fy;
+    }
+};
+
+Vec3 sub3(const Vec3& a, const Vec3& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+double dot3(const Vec3& a, const Vec3& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+Vec3 cross3(const Vec3& a, const Vec3& b) { return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}; }
+Vec3 unit3(const Vec3& a)
+{
+    const double l = std::sqrt(dot3(a, a));
+    return l > 1e-12 ? Vec3{a[0] / l, a[1] / l, a[2] / l} : Vec3{0, 0, 0};
+}
+Vec3 scaled3(const Vec3& a, double k) { return {a[0] * k, a[1] * k, a[2] * k}; }
+
+// The face off the figure's surface (plate coordinates), for a head `width` mm across its face
+// (round: along its front; flat: across the flat) and `height` tall.
+FaceMap faceMap(const Mesh& surface, const Settings& s, double width, double height, double sc)
+{
+    // Its frame: out of the face (f), up it, and to the figure's left (l); where it's anchored on
+    // the head; how big it's made.
+    Vec3 origin{0, 0, 0}, f{0, -1, 0}, up{0, 0, 1};
+    double k = 1.0, anchorV = 0.5 * height;
+    const bool painted = !s.faceMask.empty();
+    std::function<bool(const Vec3&)> inFace;
+    mask::Field paint(s.faceMask);
+    const auto normalNear = [&](const Vec3& c, double r, const std::function<bool(const Vec3&)>& keep) {
+        Vec3 n{0, 0, 0}, centre{0, 0, 0};
+        double area = 0;
+        for (std::size_t t = 0; t + 2 < surface.indices.size(); t += 3) {
+            const auto P = [&](int q) {
+                const std::size_t i = surface.indices[t + std::size_t(q)];
+                return Vec3{surface.positions[3 * i], surface.positions[3 * i + 1], surface.positions[3 * i + 2]};
+            };
+            const Vec3 a = P(0), b = P(1), cc = P(2);
+            const Vec3 m{(a[0] + b[0] + cc[0]) / 3, (a[1] + b[1] + cc[1]) / 3, (a[2] + b[2] + cc[2]) / 3};
+            if (r > 0 ? dot3(sub3(m, c), sub3(m, c)) > r * r : !keep(m))
+                continue;
+            const Vec3 nn = cross3(sub3(b, a), sub3(cc, a));
+            const double ar = std::sqrt(dot3(nn, nn)) / 2;
+            n = {n[0] + nn[0], n[1] + nn[1], n[2] + nn[2]};
+            centre = {centre[0] + m[0] * ar, centre[1] + m[1] * ar, centre[2] + m[2] * ar};
+            area += ar;
+        }
+        return std::pair<Vec3, Vec3>{unit3(n), area > 0 ? scaled3(centre, 1.0 / area) : c};
+    };
+    // Region in the frame's own (unscaled) coordinates: x to the left, y up.
+    double ex = 0, ey0 = 0, ea = 1, eb = 1;
+    if (painted) {
+        const auto [n, c] = normalNear({0, 0, 0}, 0.0, [&](const Vec3& m) { return paint.masked(m); });
+        if (dot3(n, n) < 0.5)
+            throw std::invalid_argument("Nothing's painted on the face: paint over it (eyes, nose, mouth, chin).");
+        f = n;
+        origin = c;
+        up = unit3(sub3({0, 0, 1}, scaled3(f, f[2])));
+        if (dot3(up, up) < 0.5)
+            throw std::invalid_argument("The painted face is looking straight up or down: paint it from the front.");
+        inFace = [&](const Vec3& m) { return paint.masked(m); };
+    } else if (s.facePoints) {
+        const Vec3 e1 = (*s.facePoints)[0], e2 = (*s.facePoints)[1], chin = (*s.facePoints)[2];
+        const Vec3 mid = scaled3({e1[0] + e2[0], e1[1] + e2[1], e1[2] + e2[2]}, 0.5);
+        up = unit3(sub3(mid, chin));
+        const double eyes = std::sqrt(dot3(sub3(e2, e1), sub3(e2, e1)));
+        const double dChin = dot3(sub3(mid, chin), up);
+        if (!(eyes > 1e-6) || !(dChin > 0.3 * eyes))
+            throw std::invalid_argument("Click the two eyes, then the chin under them.");
+        Vec3 l = unit3(sub3(sub3(e2, e1), scaled3(up, dot3(sub3(e2, e1), up))));
+        f = cross3(l, up);
+        const auto [n, c] = normalNear(mid, 0.8 * eyes, {});
+        (void)c;
+        if (dot3(f, n) < 0)
+            f = scaled3(f, -1.0);
+        origin = mid;
+        // The oval: from over the brows to under the chin, as wide as the cheeks.
+        const double top = 0.6 * dChin, bottom = -1.12 * dChin;
+        ey0 = (top + bottom) / 2;
+        eb = (top - bottom) / 2;
+        ea = 1.05 * eyes;
+        ex = 0;
+        k = 0.36 * width / 0.78 / eyes;  // (the eyes the toys' apart: 36% of the head across)
+        anchorV = 0.57 * height;
+    } else {
+        throw std::invalid_argument("Paint the face, or click its eyes and chin.");
+    }
+    const Vec3 l = cross3(up, f);
+    const auto local = [&](const Vec3& p) {
+        const Vec3 d = sub3(p, origin);
+        return Vec3{dot3(d, l), dot3(d, up), dot3(d, f)};
+    };
+    if (!painted)
+        inFace = [&](const Vec3& m) {
+            const Vec3 q = local(m);
+            const double a = (q[0] - ex) / ea, b = (q[1] - ey0) / eb;
+            return a * a + b * b <= 1.0;
+        };
+    // The face's triangles that look out of it, in the frame.
+    std::vector<std::array<Vec3, 3>> tris;
+    double x0 = 1e300, x1 = -1e300, y0 = 1e300, y1 = -1e300;
+    for (std::size_t t = 0; t + 2 < surface.indices.size(); t += 3) {
+        std::array<Vec3, 3> q;
+        Vec3 m{0, 0, 0};
+        for (int c = 0; c < 3; ++c) {
+            const std::size_t i = surface.indices[t + std::size_t(c)];
+            const Vec3 p{surface.positions[3 * i], surface.positions[3 * i + 1], surface.positions[3 * i + 2]};
+            m = {m[0] + p[0] / 3, m[1] + p[1] / 3, m[2] + p[2] / 3};
+            q[std::size_t(c)] = local(p);
+        }
+        if (!inFace(m))
+            continue;
+        const Vec3 nn = cross3(sub3(q[1], q[0]), sub3(q[2], q[0]));
+        if (nn[2] <= 0)
+            continue;  // (facing away: the back of the face)
+        tris.push_back(q);
+        for (const Vec3& v : q) {
+            x0 = std::min(x0, v[0]);
+            x1 = std::max(x1, v[0]);
+            y0 = std::min(y0, v[1]);
+            y1 = std::max(y1, v[1]);
+        }
+    }
+    if (tris.size() < 20)
+        throw std::invalid_argument("Too little of the face was found: paint more of it, or click the eyes and chin again.");
+    if (painted) {
+        k = 0.95 * width / (x1 - x0);  // (the painted face as wide as the head's face)
+        if (k * (y1 - y0) > 0.95 * height)
+            k = 0.95 * height / (y1 - y0);
+    }
+    // Its heights on a grid (mm on the head), the frontmost where triangles overlap.
+    FaceMap map;
+    map.cell = 0.05 * sc;
+    map.nu = std::max(2, int(std::ceil((x1 - x0) * k / map.cell)) + 1);
+    map.nv = std::max(2, int(std::ceil((y1 - y0) * k / map.cell)) + 1);
+    if (std::size_t(map.nu) * std::size_t(map.nv) > 4'000'000u)
+        throw std::invalid_argument("The face is too big to work with.");
+    const double ax = painted ? (x0 + x1) / 2 : 0.0, ay = painted ? (y0 + y1) / 2 : 0.0;
+    map.u0 = (x0 - ax) * k;
+    map.v0 = (y0 - ay) * k + anchorV;
+    const std::size_t n = std::size_t(map.nu) * std::size_t(map.nv);
+    std::vector<double> w(n, -1e300);
+    for (const auto& q : tris) {
+        double px[3], py[3], pw[3];
+        for (int c = 0; c < 3; ++c) {
+            px[c] = ((q[std::size_t(c)][0] - ax) * k - map.u0) / map.cell - 0.5;
+            py[c] = ((q[std::size_t(c)][1] - ay) * k + anchorV - map.v0) / map.cell - 0.5;
+            pw[c] = q[std::size_t(c)][2] * k;
+        }
+        const int i0 = std::max(0, int(std::floor(std::min({px[0], px[1], px[2]})))), i1 = std::min(map.nu - 1, int(std::ceil(std::max({px[0], px[1], px[2]}))));
+        const int j0 = std::max(0, int(std::floor(std::min({py[0], py[1], py[2]})))), j1 = std::min(map.nv - 1, int(std::ceil(std::max({py[0], py[1], py[2]}))));
+        const double den = (py[1] - py[2]) * (px[0] - px[2]) + (px[2] - px[1]) * (py[0] - py[2]);
+        if (std::abs(den) < 1e-12)
+            continue;
+        for (int j = j0; j <= j1; ++j)
+            for (int i = i0; i <= i1; ++i) {
+                const double a = ((py[1] - py[2]) * (i - px[2]) + (px[2] - px[1]) * (j - py[2])) / den;
+                const double b = ((py[2] - py[0]) * (i - px[2]) + (px[0] - px[2]) * (j - py[2])) / den;
+                const double c = 1 - a - b;
+                if (a < -1e-6 || b < -1e-6 || c < -1e-6)
+                    continue;
+                double& cellW = w[std::size_t(j) * std::size_t(map.nu) + std::size_t(i)];
+                cellW = std::max(cellW, a * pw[0] + b * pw[1] + c * pw[2]);
+            }
+    }
+    // Its level: the face itself smoothed broadly (normalised: only its own cells), so what's left
+    // is its features (nose, brows, lips up; eye sockets, the mouth's corners down), not its curve
+    // round the head, which the head's own roundness gives.
+    const auto valid = [&](int i, int j) { return i >= 0 && j >= 0 && i < map.nu && j < map.nv && w[std::size_t(j) * std::size_t(map.nu) + std::size_t(i)] > -1e299; };
+    std::vector<double> level(n, 0.0);
+    {
+        const double sigma = 0.15 * width / map.cell;
+        const int reach = int(std::ceil(3 * sigma));
+        std::vector<double> kern(std::size_t(2 * reach + 1));
+        for (int t = -reach; t <= reach; ++t)
+            kern[std::size_t(t + reach)] = std::exp(-0.5 * t * t / (sigma * sigma));
+        // First its overall curve, a quadratic through it all (least squares)...
+        double A[6][7] = {};
+        for (int j = 0; j < map.nv; ++j)
+            for (int i = 0; i < map.nu; ++i) {
+                const std::size_t c = std::size_t(j) * std::size_t(map.nu) + std::size_t(i);
+                if (!(w[c] > -1e299))
+                    continue;
+                const double x = double(i) / map.nu - 0.5, y = double(j) / map.nv - 0.5;
+                const double r[6] = {1, x, y, x * x, x * y, y * y};
+                for (int a2 = 0; a2 < 6; ++a2) {
+                    for (int b2 = 0; b2 < 6; ++b2)
+                        A[a2][b2] += r[a2] * r[b2];
+                    A[a2][6] += r[a2] * w[c];
+                }
+            }
+        double q[6] = {0, 0, 0, 0, 0, 0};
+        {
+            bool ok = true;
+            for (int col = 0; col < 6 && ok; ++col) {  // (Gaussian elimination, partial pivoting)
+                int best = col;
+                for (int r2 = col + 1; r2 < 6; ++r2)
+                    if (std::abs(A[r2][col]) > std::abs(A[best][col]))
+                        best = r2;
+                if (std::abs(A[best][col]) < 1e-12) {
+                    ok = false;
+                    break;
+                }
+                for (int c2 = 0; c2 < 7; ++c2)
+                    std::swap(A[col][c2], A[best][c2]);
+                for (int r2 = 0; r2 < 6; ++r2)
+                    if (r2 != col) {
+                        const double f2 = A[r2][col] / A[col][col];
+                        for (int c2 = col; c2 < 7; ++c2)
+                            A[r2][c2] -= f2 * A[col][c2];
+                    }
+            }
+            if (ok)
+                for (int r2 = 0; r2 < 6; ++r2)
+                    q[r2] = A[r2][6] / A[r2][r2];
+        }
+        const auto curve = [&](int i, int j) {
+            const double x = double(i) / map.nu - 0.5, y = double(j) / map.nv - 0.5;
+            return q[0] + q[1] * x + q[2] * y + q[3] * x * x + q[4] * x * y + q[5] * y * y;
+        };
+        // ...then what's left of it smoothed broadly on top.
+        std::vector<double> sw(n, 0.0), sv(n, 0.0), tw(n, 0.0), tv(n, 0.0);
+        for (int j = 0; j < map.nv; ++j)
+            for (int i = 0; i < map.nu; ++i) {
+                const std::size_t c = std::size_t(j) * std::size_t(map.nu) + std::size_t(i);
+                if (w[c] > -1e299) {
+                    sw[c] = w[c] - curve(i, j);
+                    sv[c] = 1.0;
+                }
+            }
+        for (int j = 0; j < map.nv; ++j)  // along u
+            for (int i = 0; i < map.nu; ++i) {
+                double a = 0, b = 0;
+                for (int t = std::max(-reach, -i); t <= std::min(reach, map.nu - 1 - i); ++t) {
+                    const std::size_t q = std::size_t(j) * std::size_t(map.nu) + std::size_t(i + t);
+                    a += kern[std::size_t(t + reach)] * sw[q];
+                    b += kern[std::size_t(t + reach)] * sv[q];
+                }
+                tw[std::size_t(j) * std::size_t(map.nu) + std::size_t(i)] = a;
+                tv[std::size_t(j) * std::size_t(map.nu) + std::size_t(i)] = b;
+            }
+        for (int j = 0; j < map.nv; ++j)  // then along v
+            for (int i = 0; i < map.nu; ++i) {
+                double a = 0, b = 0;
+                for (int t = std::max(-reach, -j); t <= std::min(reach, map.nv - 1 - j); ++t) {
+                    const std::size_t q = std::size_t(j + t) * std::size_t(map.nu) + std::size_t(i);
+                    a += kern[std::size_t(t + reach)] * tw[q];
+                    b += kern[std::size_t(t + reach)] * tv[q];
+                }
+                level[std::size_t(j) * std::size_t(map.nu) + std::size_t(i)] = curve(i, j) + (b > 1e-9 ? a / b : 0.0);
+            }
+    }
+    // How far each cell is in from the face's edge (cells, roughly: in steps).
+    std::vector<int> in(n, 0);
+    std::deque<std::size_t> front;
+    for (int j = 0; j < map.nv; ++j)
+        for (int i = 0; i < map.nu; ++i)
+            if (!valid(i, j)) {
+                in[std::size_t(j) * std::size_t(map.nu) + std::size_t(i)] = 0;
+                front.push_back(std::size_t(j) * std::size_t(map.nu) + std::size_t(i));
+            } else {
+                in[std::size_t(j) * std::size_t(map.nu) + std::size_t(i)] = -1;
+                if (i == 0 || j == 0 || i == map.nu - 1 || j == map.nv - 1) {
+                    in[std::size_t(j) * std::size_t(map.nu) + std::size_t(i)] = 1;
+                    front.push_back(std::size_t(j) * std::size_t(map.nu) + std::size_t(i));
+                }
+            }
+    while (!front.empty()) {
+        const std::size_t c = front.front();
+        front.pop_front();
+        const int i = int(c % std::size_t(map.nu)), j = int(c / std::size_t(map.nu));
+        for (int dj = -1; dj <= 1; ++dj)
+            for (int di = -1; di <= 1; ++di) {
+                const int a = i + di, b = j + dj;
+                if (a < 0 || b < 0 || a >= map.nu || b >= map.nv)
+                    continue;
+                const std::size_t q = std::size_t(b) * std::size_t(map.nu) + std::size_t(a);
+                if (in[q] == -1) {
+                    in[q] = in[c] + 1;
+                    front.push_back(q);
+                }
+            }
+    }
+    // Pressed into the depth allowed (the most pressed most): up out of the head to faceStandOut at
+    // most, down into it to faceInset; eased in at the edge.
+    const double feather = std::max(0.4 * sc, 0.1 * width);
+    const auto press = [](double r, double most) { return most > 1e-6 ? most * std::tanh(r / most) : 0.0; };
+    map.o.assign(n, 0.0f);
+    for (int j = 0; j < map.nv; ++j)
+        for (int i = 0; i < map.nu; ++i) {
+            const std::size_t c = std::size_t(j) * std::size_t(map.nu) + std::size_t(i);
+            if (!valid(i, j))
+                continue;
+            const double r = w[c] - level[c];
+            const double pressed = r > 0 ? press(r, s.faceStandOut) : press(r, s.faceInset);
+            const double t = std::clamp(in[c] * map.cell / feather, 0.0, 1.0);
+            map.o[c] = float(t * t * (3 - 2 * t) * pressed);
+        }
+    return map;
+}
+
+}  // namespace
+
+namespace {
+MeshSolid brickHead(const Document& doc, ObjectId figure, const Settings& s, bool preview, bool socket)
+{
+    const Sizes z = sizesFor(s);
+    const double sc = s.height / kStandardHeight;
+    const double R = 10.11 / 2 * sc, H = 9.74 * sc, rr = 1.75 * sc;
+    const double zb = z.collarH, zt = zb + H;
+    const double studO = (3.08 / 2 + 0.90) * sc, studI = 3.08 / 2 * sc, studH = 2.0 * sc;
+    const bool flat = s.headStyle == HeadStyle::BrickFlat;
+    const double yFlat = 0.7 * R;  // (the flat front's in from the round)
+    const double faceWidth = flat ? 2 * std::sqrt(R * R - yFlat * yFlat) : 0.78 * 2 * R;
+    // The figure's surface, on the plate.
+    const auto shown = doc.mesh(figure);
+    if (!shown)
+        throw std::invalid_argument("Choose a figure on the plate.");
+    Mesh surface = *shown;
+    const Transform toPlate = doc.worldTransform(figure);
+    for (std::size_t i = 0; i + 2 < surface.positions.size(); i += 3) {
+        const Vec3 p = toPlate.apply(Vec3{surface.positions[i], surface.positions[i + 1], surface.positions[i + 2]});
+        for (std::size_t k = 0; k < 3; ++k)
+            surface.positions[i + k] = float(p[k]);
+    }
+    const FaceMap face = faceMap(surface, s, faceWidth, H, sc);
+    const double fit = s.fit;
+    const Field field = [&](const Vec3& p) {
+        const double v = p[2] - zb;
+        // The body: round (its front pushed out or in by the face), or flat in front with the face on it.
+        double radius = R;
+        if (!flat && p[1] < 0.3 * R) {
+            const double u = std::atan2(p[0], -p[1]) * R;
+            radius += face.at(u, v);
+        }
+        const double rho = std::hypot(p[0], p[1]);
+        const double dr = rho - (radius - rr), dz = std::abs(p[2] - (zb + zt) / 2) - (H / 2 - rr);
+        double d = std::hypot(std::max(dr, 0.0), std::max(dz, 0.0)) + std::min(std::max(dr, dz), 0.0) - rr;
+        if (flat)
+            d = std::max(d, -p[1] - (yFlat + face.at(p[0], v)));
+        // The collar under it, the hollow stud on top.
+        d = std::min(d, cylinderZ(p, 0, 0, z.collarR, 0.0, zb + 0.2 * sc));
+        d = std::min(d, std::max(cylinderZ(p, 0, 0, studO, zt - 0.3 * sc, zt + studH), -cylinderZ(p, 0, 0, studI, zt + 0.2 * sc, zt + studH + 1.0)));
+        if (socket)  // the post's socket, the fit all round and above it
+            d = std::max(d, -cylinderZ(p, 0, 0, z.postR + fit, -1.0, z.postH + fit));
+        return d;
+    };
+    const double edge = (preview ? 0.12 : 0.05) * sc;
+    const double m = R + s.faceStandOut + 0.3 * sc;
+    const Mesh made = meshOf(field, {-m, -m, -0.1}, {m, m, zt + studH + 0.1}, edge);
+    MeshSolid head = meshkernel::fromTriangles(made.positions, made.indices);
+    // On the torso's top, centred on the post.
+    Transform up;
+    up.m[2][3] = z.torsoTop;
+    return meshkernel::transformed(head, up);
+}
+}  // namespace
+
+namespace {
+MeshSolid ownHead(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s, const Sizes& z, bool preview);
+std::vector<Part> assemble(const Document& doc, ObjectId figure, const Settings& s, const Sizes& z, MeshSolid head, bool preview);
+}  // namespace
+
 std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s,
                         bool preview)
 {
     check(s);
     if (!doc.find(figure) || !doc.isTopLevel(figure))
         throw std::invalid_argument("Choose a figure on the plate.");
+    const Sizes z = sizesFor(s);
+    MeshSolid head;
+    if (s.headStyle != HeadStyle::Own) {
+        // A standard brick head with the figure's face on it (slice 183), its collar and socket its own.
+        head = brickHead(doc, figure, s, preview, s.build == Build::Parts && !preview);
+    } else {
+        head = ownHead(doc, figure, points, s, z, preview);
+    }
+    return assemble(doc, figure, s, z, std::move(head), preview);
+}
+
+namespace {
+
+MeshSolid ownHead(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s, const Sizes& z, bool preview)
+{
     Cut cut = headOf(doc, figure, points, s);
     MeshSolid head = cut.head;
 
     // Sized and set on the body: its cut face down on the torso's top, upright, facing the
     // front as it did.
-    const Sizes z = sizesFor(s);
     const auto [turn, scale] = placing(cut, s, head);
     head = meshkernel::transformed(head, turn);
     Transform grow;
@@ -735,6 +1130,11 @@ std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points&
         const Mesh sm = meshOf(socket, {-r, -r, z.torsoTop - 1.0}, {r, r, top}, std::max(0.05, r / 12.0));
         head = meshkernel::subtracted(head, {meshkernel::fromTriangles(sm.positions, sm.indices)});
     }
+    return head;
+}
+
+std::vector<Part> assemble(const Document& doc, ObjectId figure, const Settings& s, const Sizes& z, MeshSolid head, bool preview)
+{
     Mesh headMesh;
     meshkernel::triangles(head, headMesh.positions, headMesh.indices);
 
@@ -758,6 +1158,8 @@ std::vector<Part> build(const Document& doc, ObjectId figure, const rig::Points&
         findRoom(doc, parts, s.plate);
     return parts;
 }
+
+}  // namespace
 
 double sideToCentre(const Document& doc, ObjectId figure, const rig::Points& points, const Settings& s, const Vec3& at)
 {

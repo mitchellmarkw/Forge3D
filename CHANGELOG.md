@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.190.0 Beta — Slice 183: Brick Figure: a standard brick head with the figure's face (2026-12-12)
+
+- **Head:** the figure's own head (as before), or **a standard brick head with the face transplanted**: the toys'
+  head (10.11 across, 9.74 tall, its edges R1.75, a hollow stud on top, 2.00 tall, its wall 0.90, for the toys'
+  hair and hats; the collar 6.52 × 1.21 under it, its socket on the neck's post), with the figure's face either
+  **wrapped round its front** or **on a flat front**. Pick per figure.
+- **The face**, chosen by **painting over it** (eyes, nose, mouth, chin: made as wide as the head's face) or by
+  **clicking its eyes and chin** (an oval from over the brows to under the chin, the eyes set the toys' apart).
+- Its features are kept, its curve round the head left to the head's own roundness: what rises (nose, brows,
+  lips) **stands out of the head at most** so far (0.8 mm at first: the toys' hair and hats fit over that), what
+  sinks (eye sockets, the mouth's corners) goes **into the head** so far (0.6 mm); the deepest are pressed most,
+  so they're kept, not cut flat. It's eased into the head at its edge. Both are set per figure.
+
 ## 0.189.0 Beta — Slice 182: Brick Figure: the toys' own proportions, hips their own part (2026-12-12)
 
 - **The hips are their own part**, as the toys': a band under the torso (14.60 wide, 7.85 deep, 2.15 tall) with

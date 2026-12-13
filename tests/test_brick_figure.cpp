@@ -788,3 +788,84 @@ TEST_CASE("Brick figure: the arms clip into the torso", "[brickfig][clip]")
     CHECK(in(arm, {tip + 0.1, -0.08, sz - 0.5}, {tip + 2.5, 0.08, sz + 0.5}) < 1e-6);
     CHECK(in(arm, {tip + 0.1, 0.15, sz - 0.5}, {tip + 2.5, 0.4, sz + 0.5}) > 0.1);
 }
+
+TEST_CASE("Brick figure: a standard brick head with the figure's face", "[brickfig][brickhead]")
+{
+    // The figure with a nose on its face (facing -Y).
+    std::vector<Capsule> parts{
+        {{0, 0, 62}, {0, 0, 112}, 12}, {{0, 0, 112}, {0, 0, 128}, 5}, {{0, 0, 136}, {0, 0, 138}, 10},
+        {{0, -9.0, 135.5}, {0, -11.5, 134.0}, 2.2},  // the nose
+        {{12, 0, 118}, {50, 0, 90}, 4.5}, {{-12, 0, 118}, {-50, 0, 90}, 4.5},
+        {{9, 0, 62}, {12, 0, 7}, 6}, {{-9, 0, 62}, {-12, 0, 7}, 6},
+        {{12, 2, 4}, {12, -14, 3.5}, 3.5}, {{-12, 2, 4}, {-12, -14, 3.5}, 3.5},
+    };
+    Bounds box;
+    box.expand(-60, -30, -5);
+    box.expand(60, 30, 155);
+    const MeshSolid shape = capsules(parts, box, 1.0);
+    Document doc;
+    CommandStack stack(doc);
+    const ObjectId figure = addFigure(stack, doc, trianglesOf(shape));
+    const rig::Points points = rig::fit(onPlate(doc, figure)).points;
+    const Bounds at = doc.worldBounds(figure), own = meshkernel::bounds(shape);
+    const auto plate = [&](double x, double y, double z) {
+        return Vec3{x + at.min[0] - own.min[0], y + at.min[1] - own.min[1], z + at.min[2] - own.min[2]};
+    };
+    brickfig::Settings s;  // the toys' size
+    s.headStyle = brickfig::HeadStyle::BrickRound;
+    s.facePoints = std::array<Vec3, 3>{plate(3.5, -9.2, 140.0), plate(-3.5, -9.2, 140.0), plate(0, -8.4, 129.5)};
+    const auto headOf = [&](const brickfig::Settings& t) {
+        const auto made = brickfig::build(doc, figure, points, t);
+        const Bounds torso = made[1].mesh.bounds();
+        const Bounds h = made[0].mesh.bounds();
+        // (about the torso's middle: the head's on its post)
+        const double cx = (torso.min[0] + torso.max[0]) / 2, cy = (torso.min[1] + torso.max[1]) / 2;
+        return std::array<double, 6>{h.min[0] - cx, h.max[0] - cx, h.min[1] - cy, h.max[1] - cy, h.min[2] - torso.max[2] + 4.9 / 2,
+                                     h.max[2] - h.min[2]};
+    };
+    const double R = 10.11 / 2;
+    auto h = headOf(s);
+    CHECK_THAT(h[1] - h[0], WithinAbs(2 * R, 0.15));                // as wide as the toys'
+    CHECK_THAT(h[3], WithinAbs(R, 0.1));                            // round at the back
+    CHECK(h[2] < -R - 0.4);                                          // the nose standing out...
+    CHECK(h[2] > -R - 0.85);                                         // ...no more than 0.8 mm
+    CHECK_THAT(h[5], WithinAbs(1.21 + 9.74 + 2.0, 0.15));            // collar, head and stud
+    // Standing out none: inside the round.
+    s.faceStandOut = 0.0;
+    CHECK(headOf(s)[2] > -R - 0.08);
+    // Flat in front: the flat 0.7 of the way out, the face on it.
+    s.faceStandOut = 0.8;
+    s.headStyle = brickfig::HeadStyle::BrickFlat;
+    h = headOf(s);
+    CHECK(h[2] > -0.7 * R - 0.85);
+    CHECK(h[2] < -0.7 * R - 0.3);
+    CHECK_THAT(h[3], WithinAbs(R, 0.1));
+    // The face painted instead.
+    s.headStyle = brickfig::HeadStyle::BrickRound;
+    s.facePoints.reset();
+    for (const double x : {-5.0, 0.0, 5.0})
+        for (const double z : {130.0, 135.0, 140.0}) {
+            MaskDab dab;
+            dab.centre = plate(x, -9.5, z);
+            dab.radius = 3.5;
+            s.faceMask.push_back(dab);
+        }
+    h = headOf(s);
+    CHECK(h[2] < -R - 0.1);  // (painted wider than the clicked oval: the face smaller, its nose too)
+    CHECK(h[2] > -R - 0.85);
+    // Its stud hollow: nothing in the middle just under its top.
+    {
+        const auto made = brickfig::build(doc, figure, points, s);
+        const MeshSolid head = meshkernel::fromTriangles(made[0].mesh.positions, made[0].mesh.indices);
+        const Bounds hb = meshkernel::bounds(head);
+        const double cx = (made[1].mesh.bounds().min[0] + made[1].mesh.bounds().max[0]) / 2,
+                     cy = (made[1].mesh.bounds().min[1] + made[1].mesh.bounds().max[1]) / 2;
+        CHECK(meshkernel::volume(meshkernel::intersected({head, boxOf({cx - 1, cy - 1, hb.max[2] - 1.2}, {cx + 1, cy + 1, hb.max[2] - 0.1})})) < 0.01);
+        CHECK(meshkernel::volume(meshkernel::intersected({head, boxOf({cx + 1.7, cy - 0.3, hb.max[2] - 1.2}, {cx + 2.3, cy + 0.3, hb.max[2] - 0.1})})) > 0.1);
+    }
+    // No face chosen.
+    s.faceMask.clear();
+    CHECK_THROWS_AS(brickfig::build(doc, figure, points, s), std::invalid_argument);
+    s.faceInset = 3.0;
+    CHECK_THROWS_AS(brickfig::check(s), std::invalid_argument);
+}
