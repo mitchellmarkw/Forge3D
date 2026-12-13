@@ -211,6 +211,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 180 | Brick Figure: 5 mm stud holes under the feet and two in the back of each leg, 8 mm apart | Done (unreleased) |
 | 181 | Brick Figure: the arms' pegs clip in (a rim and a 0.2 mm slit; the holes wider inside) | Done (unreleased) |
 | 182 | Brick Figure: hips their own part (posts into the torso); the toys' proportions at their 41.83 mm | Done (unreleased) |
+| 183 | Brick Figure: a standard brick head with the figure's face (round or flat front; painted or eyes-and-chin; how far in and out) | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

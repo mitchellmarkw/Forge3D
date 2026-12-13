@@ -61,7 +61,56 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     layout->addWidget(wrapped(tr("Puts the figure's own head on a new toy body in the build of the brick-compatible "
                                  "figures. The figure stays as it is; the brick figure is made beside it.")));
 
+    // The head: the figure's own, or a standard brick head with its face on it (slice 183).
+    auto* styleBox = new QGroupBox(tr("The head"));
+    auto* styleColumn = new QVBoxLayout(styleBox);
+    m_headStyle = new QComboBox;
+    m_headStyle->addItem(tr("The figure's own head"));
+    m_headStyle->addItem(tr("A standard brick head, the face wrapped round its front"));
+    m_headStyle->addItem(tr("A standard brick head, the face on a flat front"));
+    m_headStyle->setToolTip(tr("The figure's own head, cut off and sized; or the toys' standard head (10.11 mm across, a hollow "
+                               "stud on top for their hair and hats) with the figure's face transplanted onto it: wrapped "
+                               "round its front (it looks like a toy head; hats and hair fit), or on a flat front"));
+    auto* styleList = new QVBoxLayout;
+    styleList->setSpacing(0);
+    styleList->addWidget(new QLabel(tr("Head:")));
+    styleList->addWidget(m_headStyle);
+    styleColumn->addLayout(styleList);
+    layout->addWidget(styleBox);
+
+    m_faceBox = new QGroupBox(tr("The face"));
+    auto* faceColumn = new QVBoxLayout(m_faceBox);
+    m_facePick = new QComboBox;
+    m_facePick->addItem(tr("Painting over it"));
+    m_facePick->addItem(tr("Clicking its eyes and chin"));
+    m_facePick->setToolTip(tr("Paint over the face (eyes, nose, mouth and chin; it's made as wide as the head's face), or click "
+                              "the two eyes and the chin (an oval from the brows to under the chin; the eyes set the toys' "
+                              "apart)"));
+    auto* pickList = new QVBoxLayout;
+    pickList->setSpacing(0);
+    pickList->addWidget(new QLabel(tr("Choose the face by:")));
+    pickList->addWidget(m_facePick);
+    faceColumn->addLayout(pickList);
+    m_faceHint = wrapped({});
+    faceColumn->addWidget(m_faceHint);
+    m_faceState = wrapped({});
+    faceColumn->addWidget(m_faceState);
+    m_faceAction = new QPushButton;
+    faceColumn->addWidget(m_faceAction);
+    auto* faceForm = new QFormLayout;
+    m_faceIn = spin(0.0, 2.0, 2, 0.1, tr(" mm"),
+                    tr("How far the face's hollows (eye sockets, the corners of the mouth) may go into the head. The face's "
+                       "depth is pressed into this and Stands out, the deepest most"));
+    faceForm->addRow(tr("Set into the head (hollows):"), m_faceIn);
+    m_faceOut = spin(0.0, 3.0, 2, 0.1, tr(" mm"),
+                     tr("How far the face's features (the nose, brows, lips) may stand out of the head. The toys' hair and "
+                        "hats fit over up to about 0.8 mm; more keeps more of the likeness"));
+    faceForm->addRow(tr("Stands out at most (nose):"), m_faceOut);
+    faceColumn->addLayout(faceForm);
+    layout->addWidget(m_faceBox);
+
     auto* cutBox = new QGroupBox(tr("Where the head comes off"));
+    m_cutBox = cutBox;
     auto* cut = new QVBoxLayout(cutBox);
     // The way it's chosen, its label resting on its list.
     m_headCut = new QComboBox;
@@ -108,6 +157,7 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     layout->addWidget(cutBox);
 
     auto* headBox = new QGroupBox(tr("The head on the body"));
+    m_headBox = headBox;
     auto* headForm = new QFormLayout(headBox);
     m_headSize = new QSpinBox;
     m_headSize->setRange(int(brickfig::kLeastHeadSize * 100), int(brickfig::kMostHeadSize * 100));
@@ -220,7 +270,8 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
 
     for (QDoubleSpinBox* box : {m_raise, m_tilt})
         connect(box, &QDoubleSpinBox::valueChanged, this, &BrickFigurePanel::cutChanged);
-    for (QDoubleSpinBox* box : {m_raise, m_tilt, m_forward, m_side, m_post, m_postWidth, m_studHoles, m_height, m_fit, m_grip, m_headWidth})
+    for (QDoubleSpinBox* box : {m_raise, m_tilt, m_forward, m_side, m_post, m_postWidth, m_studHoles, m_height, m_fit, m_grip, m_headWidth,
+                                m_faceIn, m_faceOut})
         connect(box, &QDoubleSpinBox::valueChanged, this, &BrickFigurePanel::changed);
     connect(m_headSize, &QSpinBox::valueChanged, this, &BrickFigurePanel::changed);
     connect(m_build, &QComboBox::currentIndexChanged, this, &BrickFigurePanel::changed);
@@ -235,6 +286,22 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     });
     connect(paint, &QPushButton::clicked, this, &BrickFigurePanel::paintHeadRequested);
     showHeadCut();
+    connect(m_headStyle, &QComboBox::currentIndexChanged, this, [this] {
+        showHeadStyle();
+        emit cutChanged();
+        emit changed();
+    });
+    connect(m_facePick, &QComboBox::currentIndexChanged, this, [this] {
+        setFaceState(m_faceStrokes, m_facePoints, 0);
+        emit changed();
+    });
+    connect(m_faceAction, &QPushButton::clicked, this, [this] {
+        if (facePainted())
+            emit paintFaceRequested();
+        else
+            emit pickFaceRequested();
+    });
+    showHeadStyle();
     connect(apply, &QPushButton::clicked, this, [this] {
         remember();
         emit applyRequested();
@@ -271,17 +338,70 @@ void BrickFigurePanel::start(const QString& title, double figureHeight)
     m_post->setValue(s.value(QStringLiteral("brickFigure/postHeight"), 5.8).toDouble());
     m_postWidth->setValue(s.value(QStringLiteral("brickFigure/postDiameter"), 4.9).toDouble());
     m_studHoles->setValue(s.value(QStringLiteral("brickFigure/studHole"), 5.0).toDouble());
+    {
+        const QSignalBlocker j(m_headStyle), k(m_facePick), l(m_faceIn), m(m_faceOut);
+        m_headStyle->setCurrentIndex(std::clamp(s.value(QStringLiteral("brickFigure/headStyle"), 0).toInt(), 0, 2));
+        m_facePick->setCurrentIndex(std::clamp(s.value(QStringLiteral("brickFigure/facePick"), 0).toInt(), 0, 1));
+        m_faceIn->setValue(s.value(QStringLiteral("brickFigure/faceInset"), 0.6).toDouble());
+        m_faceOut->setValue(s.value(QStringLiteral("brickFigure/faceStandOut"), 0.8).toDouble());
+    }
+    setFaceState(0, 0, 0);
+    showHeadStyle();
     setStatus({}, false);
 }
 
 bool BrickFigurePanel::headByMask() const
 {
-    return m_headCut->currentIndex() == 1;
+    return headStyle() == brickfig::HeadStyle::Own && m_headCut->currentIndex() == 1;
 }
 
 bool BrickFigurePanel::longHair() const
 {
-    return m_headCut->currentIndex() == 2;
+    return headStyle() == brickfig::HeadStyle::Own && m_headCut->currentIndex() == 2;
+}
+
+brickfig::HeadStyle BrickFigurePanel::headStyle() const
+{
+    switch (m_headStyle->currentIndex()) {
+    case 1: return brickfig::HeadStyle::BrickRound;
+    case 2: return brickfig::HeadStyle::BrickFlat;
+    default: return brickfig::HeadStyle::Own;
+    }
+}
+
+bool BrickFigurePanel::facePainted() const
+{
+    return m_facePick->currentIndex() == 0;
+}
+
+void BrickFigurePanel::showHeadStyle()
+{
+    const bool own = headStyle() == brickfig::HeadStyle::Own;
+    m_cutBox->setVisible(own);
+    m_headBox->setVisible(own);
+    m_faceBox->setVisible(!own);
+}
+
+void BrickFigurePanel::setFaceState(int strokes, int points, int picking)
+{
+    m_faceStrokes = strokes;
+    m_facePoints = points;
+    m_facePicking = picking;
+    if (facePainted()) {
+        m_faceHint->setText(tr("Paint over the figure's face: its eyes, nose, mouth and chin, not its hair or ears."));
+        m_faceAction->setText(tr("Paint the Face..."));
+        m_faceAction->setToolTip(tr("Paint the mask over the face, then come back here"));
+        m_faceState->setText(strokes > 0 ? tr("Painted (%n stroke(s)).", nullptr, strokes) : tr("Nothing painted yet: click Paint the Face."));
+    } else {
+        m_faceHint->setText(tr("Looking at the face straight on, click one eye, the other eye, then the chin."));
+        m_faceAction->setText(picking ? tr("Stop Picking") : tr("Click Eyes and Chin"));
+        m_faceAction->setToolTip(tr("Turns the view to the front; then click an eye, the other eye and the chin"));
+        m_faceState->setText(picking == 1   ? tr("Click one eye.")
+                             : picking == 2 ? tr("Now the other eye.")
+                             : picking == 3 ? tr("Now the chin.")
+                             : points == 3  ? tr("The face is chosen (1, 2 and 3 in the view).")
+                                            : tr("Not chosen yet: click Click Eyes and Chin."));
+    }
 }
 
 void BrickFigurePanel::setCentrePicking(bool picking)
@@ -334,6 +454,10 @@ void BrickFigurePanel::remember() const
     p.setValue(QStringLiteral("brickFigure/postHeight"), m_post->value());
     p.setValue(QStringLiteral("brickFigure/postDiameter"), m_postWidth->value());
     p.setValue(QStringLiteral("brickFigure/studHole"), m_studHoles->value());
+    p.setValue(QStringLiteral("brickFigure/headStyle"), m_headStyle->currentIndex());
+    p.setValue(QStringLiteral("brickFigure/facePick"), m_facePick->currentIndex());
+    p.setValue(QStringLiteral("brickFigure/faceInset"), m_faceIn->value());
+    p.setValue(QStringLiteral("brickFigure/faceStandOut"), m_faceOut->value());
 }
 
 void BrickFigurePanel::setWidthPicking(int stage, int points)
@@ -370,6 +494,9 @@ brickfig::Settings BrickFigurePanel::settings() const
     s.postHeight = m_post->value();
     s.postDiameter = m_postWidth->value();
     s.studHole = m_studHoles->value();
+    s.headStyle = headStyle();
+    s.faceInset = m_faceIn->value();
+    s.faceStandOut = m_faceOut->value();
     return s;
 }
 

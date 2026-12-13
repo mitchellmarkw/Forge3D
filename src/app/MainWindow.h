@@ -1029,11 +1029,15 @@ private:
         int widthPicking = 0;                       // the head's width point wanted next (slice 163)
         std::vector<Vec3> widthPoints;              // plate coordinates; two: the head's sized by them
         bool centrePicking = false;                 // Centre on a Feature (slice 176)
+        std::vector<MaskDab> faceMask;              // the face painted, for a brick head (slice 183)
+        std::vector<Vec3> facePoints;               // its eyes and chin clicked (plate coordinates)
+        int facePicking = 0;                        // the point wanted next (1-3; 0: not picking)
     };
     BrickMode m_brickMode;
     std::optional<BrickMode> m_brickPainting;  // Brick Figure set aside while the head's painted
+    bool m_brickPaintingFace = false;          // ...or the face, for a brick head (slice 183)
     QTimer* m_brickTimer = nullptr;
-    void paintBrickHead();
+    void paintBrickHead(bool face = false);
     void resumeBrickFigure(const std::vector<MaskDab>* painted);
     brickfig::Settings brickSettings() const;
     void startBrickFigure();
@@ -1043,6 +1047,7 @@ private:
     bool brickDiscGrab(const QVector3D& origin, const QVector3D& direction);
     bool brickWidthClick(const QVector3D& origin, const QVector3D& direction);
     bool brickCentreClick(const QVector3D& origin, const QVector3D& direction);  // slice 176
+    bool brickFaceClick(const QVector3D& origin, const QVector3D& direction);    // slice 183
     void showBrickWidthPoints();
     void brickDiscDrag(const QVector3D& origin, const QVector3D& direction);
     AccessoryPanel* m_accessoryPanel = nullptr;

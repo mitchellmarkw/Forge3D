@@ -25,6 +25,12 @@ namespace brickfig {
 
 enum class Build { Parts, OnePiece };
 
+// Slice 183: the head the brick figure gets. Its own (cut from the figure, as before), or a
+// standard brick head (the toys': 10.11 across, 9.74 tall, its edges R1.75, a hollow stud on top, the
+// collar under it) with the figure's face transplanted onto it: wrapped round its front, or on a
+// flat front.
+enum class HeadStyle { Own, BrickRound, BrickFlat };
+
 struct Settings {
     double height = 41.83;   // mm, the whole figure printed, head included (the toys' own, to the top of their head's stud: slice 182)
     double headSize = 1.0;   // the head's size against the usual (the top 27% of the height, as the toys)
@@ -50,6 +56,15 @@ struct Settings {
     // each foot from underneath, and one into the back of each leg, a stud's pitch (8 mm) apart
     // where the legs are wide enough, so the figure stands on bricks and against them.
     double studHole = 5.0;
+    // Slice 183: a standard brick head with the face transplanted (HeadStyle). The face is what's
+    // painted (`faceMask`), else the oval round the eyes and chin clicked (`facePoints`: an eye, the
+    // other eye, the chin; plate coordinates). Its depth is pressed into `faceInset` mm set into the
+    // head and `faceStandOut` mm standing out of it at most (hats and hair fit over up to that).
+    HeadStyle headStyle = HeadStyle::Own;
+    std::vector<MaskDab> faceMask;
+    std::optional<std::array<Vec3, 3>> facePoints;
+    double faceInset = 0.6;
+    double faceStandOut = 0.8;
     // Or the head is what's masked (slice 109; plate coordinates): cut flat through the
     // mask's edge. Empty: the neck's cut above.
     std::vector<MaskDab> headMask;
