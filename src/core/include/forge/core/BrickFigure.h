@@ -58,13 +58,15 @@ struct Settings {
     double studHole = 5.0;
     // Slice 183: a standard brick head with the face transplanted (HeadStyle). The face is what's
     // painted (`faceMask`), else the oval round the eyes and chin clicked (`facePoints`: an eye, the
-    // other eye, the chin; plate coordinates). Its depth is pressed into `faceInset` mm set into the
-    // head and `faceStandOut` mm standing out of it at most (hats and hair fit over up to that).
+    // other eye, the chin; plate coordinates). Slice 184: the face as it is, its depth in proportion
+    // (`faceDepth` 1) and its edge on the head's surface; `faceInset` mm sets it all further in;
+    // `faceStandOut` mm, if more than 0, is as far as anything may stand out (pressed in, not cut).
     HeadStyle headStyle = HeadStyle::Own;
     std::vector<MaskDab> faceMask;
     std::optional<std::array<Vec3, 3>> facePoints;
-    double faceInset = 0.6;
-    double faceStandOut = 0.8;
+    double faceDepth = 1.0;
+    double faceInset = 0.0;
+    double faceStandOut = 0.0;
     // Or the head is what's masked (slice 109; plate coordinates): cut flat through the
     // mask's edge. Empty: the neck's cut above.
     std::vector<MaskDab> headMask;

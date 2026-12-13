@@ -395,8 +395,10 @@ double headWidthFor(const Settings& s)
 
 void check(const Settings& s)
 {
-    if (!(s.faceInset >= 0.0 && s.faceInset <= 2.0 && s.faceStandOut >= 0.0 && s.faceStandOut <= 3.0))
-        throw std::invalid_argument("The face is set into the head 0 to 2 mm, and stands out of it 0 to 3 mm.");
+    if (!(s.faceDepth >= 0.2 && s.faceDepth <= 3.0 && s.faceInset >= 0.0 && s.faceInset <= 3.0 && s.faceStandOut >= 0.0 &&
+          s.faceStandOut <= 5.0))
+        throw std::invalid_argument("The face's depth is 20% to 300%, it's set into the head 0 to 3 mm, and stands out of it "
+                                    "at most 0 (no limit) to 5 mm.");
     if (!(s.headWidth >= 0.0 && s.headWidth <= 0.6 * s.height))
         throw std::invalid_argument("The head's width between the points must be at most 60% of the height.");
     if (!(s.height >= kLeastHeight && s.height <= kMostHeight))
@@ -724,7 +726,7 @@ Vec3 scaled3(const Vec3& a, double k) { return {a[0] * k, a[1] * k, a[2] * k}; }
 
 // The face off the figure's surface (plate coordinates), for a head `width` mm across its face
 // (round: along its front; flat: across the flat) and `height` tall.
-FaceMap faceMap(const Mesh& surface, const Settings& s, double width, double height, double sc)
+FaceMap faceMap(const Mesh& surface, const Settings& s, double width, double height, double sc, bool round)
 {
     // Its frame: out of the face (f), up it, and to the figure's left (l); where it's anchored on
     // the head; how big it's made.
@@ -834,22 +836,24 @@ FaceMap faceMap(const Mesh& surface, const Settings& s, double width, double hei
         if (k * (y1 - y0) > 0.95 * height)
             k = 0.95 * height / (y1 - y0);
     }
+    // A little wider, if need be, to reach the edges of the head's face (slice 184: at most a quarter).
+    const double kx = std::max(k, std::min(1.25 * k, 0.95 * width / (x1 - x0)));
     // Its heights on a grid (mm on the head), the frontmost where triangles overlap.
     FaceMap map;
     map.cell = 0.05 * sc;
-    map.nu = std::max(2, int(std::ceil((x1 - x0) * k / map.cell)) + 1);
+    map.nu = std::max(2, int(std::ceil((x1 - x0) * kx / map.cell)) + 1);
     map.nv = std::max(2, int(std::ceil((y1 - y0) * k / map.cell)) + 1);
     if (std::size_t(map.nu) * std::size_t(map.nv) > 4'000'000u)
         throw std::invalid_argument("The face is too big to work with.");
     const double ax = painted ? (x0 + x1) / 2 : 0.0, ay = painted ? (y0 + y1) / 2 : 0.0;
-    map.u0 = (x0 - ax) * k;
+    map.u0 = (x0 - ax) * kx;
     map.v0 = (y0 - ay) * k + anchorV;
     const std::size_t n = std::size_t(map.nu) * std::size_t(map.nv);
     std::vector<double> w(n, -1e300);
     for (const auto& q : tris) {
         double px[3], py[3], pw[3];
         for (int c = 0; c < 3; ++c) {
-            px[c] = ((q[std::size_t(c)][0] - ax) * k - map.u0) / map.cell - 0.5;
+            px[c] = ((q[std::size_t(c)][0] - ax) * kx - map.u0) / map.cell - 0.5;
             py[c] = ((q[std::size_t(c)][1] - ay) * k + anchorV - map.v0) / map.cell - 0.5;
             pw[c] = q[std::size_t(c)][2] * k;
         }
@@ -869,93 +873,66 @@ FaceMap faceMap(const Mesh& surface, const Settings& s, double width, double hei
                 cellW = std::max(cellW, a * pw[0] + b * pw[1] + c * pw[2]);
             }
     }
-    // Its level: the face itself smoothed broadly (normalised: only its own cells), so what's left
-    // is its features (nose, brows, lips up; eye sockets, the mouth's corners down), not its curve
-    // round the head, which the head's own roundness gives.
+    // Its level (slice 184: it was its features only, the rest pressed flat): what its edge lies on,
+    // fitted through the cells round its edge; round across too on a round head (so the face's own
+    // curve goes round the head's), flat on a flat one. The face stands up from that as it is.
     const auto valid = [&](int i, int j) { return i >= 0 && j >= 0 && i < map.nu && j < map.nv && w[std::size_t(j) * std::size_t(map.nu) + std::size_t(i)] > -1e299; };
-    std::vector<double> level(n, 0.0);
-    {
-        const double sigma = 0.15 * width / map.cell;
-        const int reach = int(std::ceil(3 * sigma));
-        std::vector<double> kern(std::size_t(2 * reach + 1));
-        for (int t = -reach; t <= reach; ++t)
-            kern[std::size_t(t + reach)] = std::exp(-0.5 * t * t / (sigma * sigma));
-        // First its overall curve, a quadratic through it all (least squares)...
-        double A[6][7] = {};
-        for (int j = 0; j < map.nv; ++j)
-            for (int i = 0; i < map.nu; ++i) {
-                const std::size_t c = std::size_t(j) * std::size_t(map.nu) + std::size_t(i);
-                if (!(w[c] > -1e299))
-                    continue;
-                const double x = double(i) / map.nu - 0.5, y = double(j) / map.nv - 0.5;
-                const double r[6] = {1, x, y, x * x, x * y, y * y};
-                for (int a2 = 0; a2 < 6; ++a2) {
-                    for (int b2 = 0; b2 < 6; ++b2)
-                        A[a2][b2] += r[a2] * r[b2];
-                    A[a2][6] += r[a2] * w[c];
-                }
-            }
-        double q[6] = {0, 0, 0, 0, 0, 0};
-        {
-            bool ok = true;
-            for (int col = 0; col < 6 && ok; ++col) {  // (Gaussian elimination, partial pivoting)
-                int best = col;
-                for (int r2 = col + 1; r2 < 6; ++r2)
-                    if (std::abs(A[r2][col]) > std::abs(A[best][col]))
-                        best = r2;
-                if (std::abs(A[best][col]) < 1e-12) {
-                    ok = false;
-                    break;
-                }
-                for (int c2 = 0; c2 < 7; ++c2)
-                    std::swap(A[col][c2], A[best][c2]);
-                for (int r2 = 0; r2 < 6; ++r2)
-                    if (r2 != col) {
-                        const double f2 = A[r2][col] / A[col][col];
-                        for (int c2 = col; c2 < 7; ++c2)
-                            A[r2][c2] -= f2 * A[col][c2];
-                    }
-            }
-            if (ok)
-                for (int r2 = 0; r2 < 6; ++r2)
-                    q[r2] = A[r2][6] / A[r2][r2];
-        }
-        const auto curve = [&](int i, int j) {
+    const int terms = round ? 4 : 3;
+    double A[4][5] = {};
+    std::size_t edges = 0;
+    double lowest = 1e300;
+    for (int j = 0; j < map.nv; ++j)
+        for (int i = 0; i < map.nu; ++i) {
+            if (!valid(i, j))
+                continue;
+            const double val = w[std::size_t(j) * std::size_t(map.nu) + std::size_t(i)];
+            lowest = std::min(lowest, val);
+            bool rim = false;
+            for (int dj = -1; dj <= 1 && !rim; ++dj)
+                for (int di = -1; di <= 1 && !rim; ++di)
+                    rim = !valid(i + di, j + dj);
+            if (!rim)
+                continue;
             const double x = double(i) / map.nu - 0.5, y = double(j) / map.nv - 0.5;
-            return q[0] + q[1] * x + q[2] * y + q[3] * x * x + q[4] * x * y + q[5] * y * y;
-        };
-        // ...then what's left of it smoothed broadly on top.
-        std::vector<double> sw(n, 0.0), sv(n, 0.0), tw(n, 0.0), tv(n, 0.0);
-        for (int j = 0; j < map.nv; ++j)
-            for (int i = 0; i < map.nu; ++i) {
-                const std::size_t c = std::size_t(j) * std::size_t(map.nu) + std::size_t(i);
-                if (w[c] > -1e299) {
-                    sw[c] = w[c] - curve(i, j);
-                    sv[c] = 1.0;
-                }
+            const double r[4] = {1, x, y, x * x};
+            for (int a = 0; a < terms; ++a) {
+                for (int b = 0; b < terms; ++b)
+                    A[a][b] += r[a] * r[b];
+                A[a][4] += r[a] * val;
             }
-        for (int j = 0; j < map.nv; ++j)  // along u
-            for (int i = 0; i < map.nu; ++i) {
-                double a = 0, b = 0;
-                for (int t = std::max(-reach, -i); t <= std::min(reach, map.nu - 1 - i); ++t) {
-                    const std::size_t q = std::size_t(j) * std::size_t(map.nu) + std::size_t(i + t);
-                    a += kern[std::size_t(t + reach)] * sw[q];
-                    b += kern[std::size_t(t + reach)] * sv[q];
-                }
-                tw[std::size_t(j) * std::size_t(map.nu) + std::size_t(i)] = a;
-                tv[std::size_t(j) * std::size_t(map.nu) + std::size_t(i)] = b;
+            ++edges;
+        }
+    double q[4] = {lowest, 0, 0, 0};
+    if (edges >= 8) {
+        bool ok = true;
+        for (int col = 0; col < terms && ok; ++col) {  // (Gaussian elimination, partial pivoting)
+            int best = col;
+            for (int r2 = col + 1; r2 < terms; ++r2)
+                if (std::abs(A[r2][col]) > std::abs(A[best][col]))
+                    best = r2;
+            if (std::abs(A[best][col]) < 1e-12) {
+                ok = false;
+                break;
             }
-        for (int j = 0; j < map.nv; ++j)  // then along v
-            for (int i = 0; i < map.nu; ++i) {
-                double a = 0, b = 0;
-                for (int t = std::max(-reach, -j); t <= std::min(reach, map.nv - 1 - j); ++t) {
-                    const std::size_t q = std::size_t(j + t) * std::size_t(map.nu) + std::size_t(i);
-                    a += kern[std::size_t(t + reach)] * tw[q];
-                    b += kern[std::size_t(t + reach)] * tv[q];
+            for (int c2 = 0; c2 < 5; ++c2)
+                std::swap(A[col][c2], A[best][c2]);
+            for (int r2 = 0; r2 < terms; ++r2)
+                if (r2 != col) {
+                    const double f2 = A[r2][col] / A[col][col];
+                    for (int c2 = col; c2 < 5; ++c2)
+                        A[r2][c2] -= f2 * A[col][c2];
                 }
-                level[std::size_t(j) * std::size_t(map.nu) + std::size_t(i)] = curve(i, j) + (b > 1e-9 ? a / b : 0.0);
-            }
+        }
+        if (ok)
+            for (int r2 = 0; r2 < terms; ++r2)
+                q[r2] = A[r2][4] / A[r2][r2];
     }
+    std::vector<double> level(n, 0.0);
+    for (int j = 0; j < map.nv; ++j)
+        for (int i = 0; i < map.nu; ++i) {
+            const double x = double(i) / map.nu - 0.5, y = double(j) / map.nv - 0.5;
+            level[std::size_t(j) * std::size_t(map.nu) + std::size_t(i)] = q[0] + q[1] * x + q[2] * y + (round ? q[3] * x * x : 0.0);
+        }
     // How far each cell is in from the face's edge (cells, roughly: in steps).
     std::vector<int> in(n, 0);
     std::deque<std::size_t> front;
@@ -987,20 +964,20 @@ FaceMap faceMap(const Mesh& surface, const Settings& s, double width, double hei
                 }
             }
     }
-    // Pressed into the depth allowed (the most pressed most): up out of the head to faceStandOut at
-    // most, down into it to faceInset; eased in at the edge.
+    // As it is (its depth in proportion, times faceDepth); what stands out more than faceStandOut (if
+    // set) pressed in; all set in by faceInset; eased in at the edge.
     const double feather = std::max(0.4 * sc, 0.1 * width);
-    const auto press = [](double r, double most) { return most > 1e-6 ? most * std::tanh(r / most) : 0.0; };
     map.o.assign(n, 0.0f);
     for (int j = 0; j < map.nv; ++j)
         for (int i = 0; i < map.nu; ++i) {
             const std::size_t c = std::size_t(j) * std::size_t(map.nu) + std::size_t(i);
             if (!valid(i, j))
                 continue;
-            const double r = w[c] - level[c];
-            const double pressed = r > 0 ? press(r, s.faceStandOut) : press(r, s.faceInset);
+            double r = (w[c] - level[c]) * s.faceDepth;
+            if (s.faceStandOut > 1e-6 && r > 0)
+                r = s.faceStandOut * std::tanh(r / s.faceStandOut);
             const double t = std::clamp(in[c] * map.cell / feather, 0.0, 1.0);
-            map.o[c] = float(t * t * (3 - 2 * t) * pressed);
+            map.o[c] = float(t * t * (3 - 2 * t) * (r - s.faceInset));
         }
     return map;
 }
@@ -1029,7 +1006,7 @@ MeshSolid brickHead(const Document& doc, ObjectId figure, const Settings& s, boo
         for (std::size_t k = 0; k < 3; ++k)
             surface.positions[i + k] = float(p[k]);
     }
-    const FaceMap face = faceMap(surface, s, faceWidth, H, sc);
+    const FaceMap face = faceMap(surface, s, faceWidth, H, sc, !flat);
     const double fit = s.fit;
     const Field field = [&](const Vec3& p) {
         const double v = p[2] - zb;
@@ -1042,8 +1019,14 @@ MeshSolid brickHead(const Document& doc, ObjectId figure, const Settings& s, boo
         const double rho = std::hypot(p[0], p[1]);
         const double dr = rho - (radius - rr), dz = std::abs(p[2] - (zb + zt) / 2) - (H / 2 - rr);
         double d = std::hypot(std::max(dr, 0.0), std::max(dz, 0.0)) + std::min(std::max(dr, dz), 0.0) - rr;
-        if (flat)
-            d = std::max(d, -p[1] - (yFlat + face.at(p[0], v)));
+        if (flat) {
+            // The flat front, the face's hollows into it; what stands out of it put on in front, past
+            // the round if it's that proud (slice 184: it was cut off at the round, flat).
+            const double o = face.at(p[0], v);
+            d = std::max(d, -p[1] - (yFlat + std::min(o, 0.0)));
+            if (o > 0)
+                d = std::min(d, std::max(-p[1] - (yFlat + o), p[1] + yFlat - 0.3 * sc));
+        }
         // The collar under it, the hollow stud on top.
         d = std::min(d, cylinderZ(p, 0, 0, z.collarR, 0.0, zb + 0.2 * sc));
         d = std::min(d, std::max(cylinderZ(p, 0, 0, studO, zt - 0.3 * sc, zt + studH), -cylinderZ(p, 0, 0, studI, zt + 0.2 * sc, zt + studH + 1.0)));
@@ -1052,7 +1035,10 @@ MeshSolid brickHead(const Document& doc, ObjectId figure, const Settings& s, boo
         return d;
     };
     const double edge = (preview ? 0.12 : 0.05) * sc;
-    const double m = R + s.faceStandOut + 0.3 * sc;
+    double most = 0.0;  // (as far as the face stands out)
+    for (const float o : face.o)
+        most = std::max(most, double(o));
+    const double m = R + most + 0.3 * sc;
     const Mesh made = meshOf(field, {-m, -m, -0.1}, {m, m, zt + studH + 0.1}, edge);
     MeshSolid head = meshkernel::fromTriangles(made.positions, made.indices);
     // On the torso's top, centred on the post.

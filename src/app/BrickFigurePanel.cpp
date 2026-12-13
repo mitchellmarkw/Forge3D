@@ -98,14 +98,23 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
     m_faceAction = new QPushButton;
     faceColumn->addWidget(m_faceAction);
     auto* faceForm = new QFormLayout;
-    m_faceIn = spin(0.0, 2.0, 2, 0.1, tr(" mm"),
-                    tr("How far the face's hollows (eye sockets, the corners of the mouth) may go into the head. The face's "
-                       "depth is pressed into this and Stands out, the deepest most"));
-    faceForm->addRow(tr("Set into the head (hollows):"), m_faceIn);
-    m_faceOut = spin(0.0, 3.0, 2, 0.1, tr(" mm"),
-                     tr("How far the face's features (the nose, brows, lips) may stand out of the head. The toys' hair and "
-                        "hats fit over up to about 0.8 mm; more keeps more of the likeness"));
-    faceForm->addRow(tr("Stands out at most (nose):"), m_faceOut);
+    m_faceDepth = new QSpinBox;
+    m_faceDepth->setRange(20, 300);
+    m_faceDepth->setSingleStep(10);
+    m_faceDepth->setSuffix(tr(" %"));
+    m_faceDepth->setKeyboardTracking(false);
+    m_faceDepth->setToolTip(tr("How deep the face is: 100% is the face as it is, its depth in proportion to its size on the head; "
+                               "less makes it shallower, more deeper"));
+    faceForm->addRow(tr("Face depth:"), m_faceDepth);
+    m_faceIn = spin(0.0, 3.0, 2, 0.1, tr(" mm"),
+                    tr("Sinks the whole face into the head by this much (0: its edges on the head's surface)"));
+    faceForm->addRow(tr("Set into the head by:"), m_faceIn);
+    m_faceOut = spin(0.0, 5.0, 2, 0.1, tr(" mm"),
+                     tr("If set, nothing stands out of the head further than this: what would is pressed in, not cut off. "
+                        "About 0.8 mm lets the toys' hats sit low over the face; the face is from the brows down, so "
+                        "their hair and hats usually fit without a limit"));
+    m_faceOut->setSpecialValueText(tr("No limit"));
+    faceForm->addRow(tr("Stands out at most:"), m_faceOut);
     faceColumn->addLayout(faceForm);
     layout->addWidget(m_faceBox);
 
@@ -274,6 +283,7 @@ BrickFigurePanel::BrickFigurePanel(QWidget* parent) : QWidget(parent)
                                 m_faceIn, m_faceOut})
         connect(box, &QDoubleSpinBox::valueChanged, this, &BrickFigurePanel::changed);
     connect(m_headSize, &QSpinBox::valueChanged, this, &BrickFigurePanel::changed);
+    connect(m_faceDepth, &QSpinBox::valueChanged, this, &BrickFigurePanel::changed);
     connect(m_build, &QComboBox::currentIndexChanged, this, &BrickFigurePanel::changed);
     connect(m_headCut, &QComboBox::currentIndexChanged, this, [this] {
         showHeadCut();
@@ -339,11 +349,13 @@ void BrickFigurePanel::start(const QString& title, double figureHeight)
     m_postWidth->setValue(s.value(QStringLiteral("brickFigure/postDiameter"), 4.9).toDouble());
     m_studHoles->setValue(s.value(QStringLiteral("brickFigure/studHole"), 5.0).toDouble());
     {
-        const QSignalBlocker j(m_headStyle), k(m_facePick), l(m_faceIn), m(m_faceOut);
+        const QSignalBlocker j(m_headStyle), k(m_facePick), l(m_faceIn), m(m_faceOut), n(m_faceDepth);
         m_headStyle->setCurrentIndex(std::clamp(s.value(QStringLiteral("brickFigure/headStyle"), 0).toInt(), 0, 2));
         m_facePick->setCurrentIndex(std::clamp(s.value(QStringLiteral("brickFigure/facePick"), 0).toInt(), 0, 1));
-        m_faceIn->setValue(s.value(QStringLiteral("brickFigure/faceInset"), 0.6).toDouble());
-        m_faceOut->setValue(s.value(QStringLiteral("brickFigure/faceStandOut"), 0.8).toDouble());
+        // (slice 184: the face as it is, new keys: the old ones pressed it flat)
+        m_faceDepth->setValue(s.value(QStringLiteral("brickFigure/faceDepth"), 100).toInt());
+        m_faceIn->setValue(s.value(QStringLiteral("brickFigure/faceSetIn"), 0.0).toDouble());
+        m_faceOut->setValue(s.value(QStringLiteral("brickFigure/faceMostOut"), 0.0).toDouble());
     }
     setFaceState(0, 0, 0);
     showHeadStyle();
@@ -456,8 +468,9 @@ void BrickFigurePanel::remember() const
     p.setValue(QStringLiteral("brickFigure/studHole"), m_studHoles->value());
     p.setValue(QStringLiteral("brickFigure/headStyle"), m_headStyle->currentIndex());
     p.setValue(QStringLiteral("brickFigure/facePick"), m_facePick->currentIndex());
-    p.setValue(QStringLiteral("brickFigure/faceInset"), m_faceIn->value());
-    p.setValue(QStringLiteral("brickFigure/faceStandOut"), m_faceOut->value());
+    p.setValue(QStringLiteral("brickFigure/faceDepth"), m_faceDepth->value());
+    p.setValue(QStringLiteral("brickFigure/faceSetIn"), m_faceIn->value());
+    p.setValue(QStringLiteral("brickFigure/faceMostOut"), m_faceOut->value());
 }
 
 void BrickFigurePanel::setWidthPicking(int stage, int points)
@@ -495,6 +508,7 @@ brickfig::Settings BrickFigurePanel::settings() const
     s.postDiameter = m_postWidth->value();
     s.studHole = m_studHoles->value();
     s.headStyle = headStyle();
+    s.faceDepth = m_faceDepth->value() / 100.0;
     s.faceInset = m_faceIn->value();
     s.faceStandOut = m_faceOut->value();
     return s;

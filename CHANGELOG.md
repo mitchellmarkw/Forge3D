@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.191.0 Beta — Slice 184: Brick Figure: the face as it is (2026-12-12)
+
+- **The face goes on the brick head as it is**: its depth in proportion to its size (the nose as proud as it
+  really is), not pressed flat to its features, which changed who it was. On the round head the face's own
+  curve across goes round the head's, so the head stays a cylinder and the face stands out of it; on the flat
+  front it's on the flat as it is, standing out past the round if it's that proud (it was cut off flat there),
+  and made up to a quarter wider to reach the flat's edges.
+- Its edge meets the head's surface by itself; then: **Face depth** (100%: as it is; less or more), **Set into the
+  head by** (0: the whole face sunk in that much) and **Stands out at most** (No limit at first; set it and what
+  would stand out further is pressed in, not cut off).
+
 ## 0.190.0 Beta — Slice 183: Brick Figure: a standard brick head with the figure's face (2026-12-12)
 
 - **Head:** the figure's own head (as before), or **a standard brick head with the face transplanted**: the toys'
