@@ -13166,7 +13166,7 @@ brickfig::Settings MainWindow::brickSettings() const
         else if (m_brickMode.facePoints.size() == 3)
             s.facePoints = std::array<Vec3, 3>{m_brickMode.facePoints[0], m_brickMode.facePoints[1], m_brickMode.facePoints[2]};
         if (m_brickPanel->hairPiece())  // (slice 185)
-            s.hairMask = m_brickMode.hairMask;
+            s.hairMask = m_brickMode.hairMask, s.hairBelow = m_brickPanel->hairBelow();
     }
     return s;
 }

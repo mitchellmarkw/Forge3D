@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.193.0 Beta — Slice 186: Brick Figure: long hair on the brick head (2026-12-13)
+
+- **Let it hang below the head (long hair)**, in Hair or headgear: the hair piece keeps the hair painted below the
+  head, past the shoulders, as on the figure (as the own head's long hair does). It's clear of the torso and the
+  tops of the arms by the fit, and never goes through the plate. Off, the hair stops at the head as before.
+- The hair piece is meshed only as big as it is (long hair made it a much bigger box), as fine as the head's
+  unless it's very long.
+
 ## 0.192.0 Beta — Slice 185: Brick Figure: the hair as a piece for the brick head (2026-12-13)
 
 - **Hair or headgear** (with a standard brick head): tick **Make the hair (or hat) a piece that fits on the head**,

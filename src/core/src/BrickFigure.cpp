@@ -1263,23 +1263,46 @@ BrickHeadMade brickHead(const Document& doc, ObjectId figure, const Settings& s,
         // doesn't, it's made a wall thick over it), the same every way so it keeps its shape.
         std::sort(ratios.begin(), ratios.end());
         const double scale = std::max(k, ratios.empty() ? k : ratios[std::size_t(0.85 * double(ratios.size() - 1))]);
-        double far = 0;
-        for (std::size_t q = 0; q < hair.reach.size(); ++q) {
-            hair.reach[q] = std::max(scale * hair.reach[q], least[q]);
-            if (hair.there[q] > 0)
-                far = std::max(far, hair.reach[q]);
-        }
+        Vec3 lo{-R, -R, 0.0}, hi{R, R, C[2]};  // (how far it goes each way, from the middle)
+        for (int i = 0; i < HairShape::nTh; ++i)
+            for (int j = 0; j < HairShape::nPh; ++j) {
+                const std::size_t q = idx(i, j);
+                hair.reach[q] = std::max(scale * hair.reach[q], least[q]);
+                if (hair.there[q] <= 0)
+                    continue;
+                const Vec3 d = HairShape::direction(i, j);
+                for (int a = 0; a < 3; ++a) {
+                    lo[a] = std::min(lo[a], C[a] + d[a] * hair.reach[q]);
+                    hi[a] = std::max(hi[a], C[a] + d[a] * hair.reach[q]);
+                }
+            }
         // Hollow to the head (the fit all round), its stud gripped (no fit); none under the collar's middle.
         const Field hairField = [&](const Vec3& p) {
             const Vec3 d = sub3(p, C);
             const double r = std::sqrt(dot3(d, d));
             const double outside = r - HairShape::at(hair.reach, d);
             const double edge = (0.5 - HairShape::at(hair.there, d)) * r * step * 3;  // (the edge, across the directions)
-            const double room = std::min({body(p) - fit, collar(p) - fit, studSolid(p)});
-            return std::max({outside, edge, -room, 0.2 * sc - p[2]});
+            double room = std::min({body(p) - fit, collar(p) - fit, studSolid(p)});
+            if (!s.hairBelow)
+                return std::max({outside, edge, -room, 0.2 * sc - p[2]});
+            // Hanging past the shoulders (slice 186): none where the torso goes or round the arms' tops,
+            // with the fit (as the own head's long hair).
+            const double Z = p[2] + z.torsoTop;
+            const double at = std::clamp(Z, z.hipTop, z.torsoTop);
+            const double torso = std::max({std::abs(p[0]) - torsoHalfW(z, at) - fit, std::abs(p[1]) - torsoHalfD(z, at) - fit,
+                                           Z - z.torsoTop - fit});
+            const double hw = torsoHalfW(z, z.shoulderZ), sx = hw + fit + 2 * z.armR + fit;
+            const double shoulders = cylinderX({std::abs(p[0]), p[1], Z}, 0, z.shoulderZ, z.armR + 2 * fit, hw, sx);
+            room = std::min({room, torso, shoulders});
+            return std::max({outside, edge, -room, -Z});  // (not through the plate)
         };
-        const double hm = far + 0.2 * sc;
-        const Mesh hairMesh = meshOf(hairField, {C[0] - hm, C[1] - hm, 0.0}, {C[0] + hm, C[1] + hm, C[2] + hm}, edge);
+        const double m2 = 0.2 * sc;
+        if (!s.hairBelow)
+            lo[2] = 0.0;
+        // (finer than the head's only as far as keeps it to about 25 million points)
+        const double V = (hi[0] - lo[0] + 2 * m2) * (hi[1] - lo[1] + 2 * m2) * (hi[2] - lo[2] + 2 * m2);
+        const double hairEdge = std::max(edge, std::cbrt(V / 2.5e7));
+        const Mesh hairMesh = meshOf(hairField, {lo[0] - m2, lo[1] - m2, lo[2] - m2}, {hi[0] + m2, hi[1] + m2, hi[2] + m2}, hairEdge);
         out.hair = meshkernel::fromTriangles(hairMesh.positions, hairMesh.indices);
         if (meshkernel::isEmpty(*out.hair))
             throw std::invalid_argument("No hair could be made from what's painted: paint over the hair on top of the head.");
