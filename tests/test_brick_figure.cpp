@@ -892,6 +892,7 @@ TEST_CASE("Brick figure: the hair as a piece that goes on the brick head", "[bri
         {{0, -9.0, 135.5}, {0, -11.5, 134.0}, 2.2},  // the nose
         {{0, 2.5, 140}, {0, 3.5, 143}, 10.8},        // the hair
         {{0, 10, 138}, {0, 16, 108}, 4.0},           // and down its back (slice 186)
+        {{9, 2, 134}, {15, 3, 104}, 2.5},            // and a lock over its left shoulder (slice 187)
         {{12, 0, 118}, {50, 0, 90}, 4.5}, {{-12, 0, 118}, {-50, 0, 90}, 4.5},
         {{9, 0, 62}, {12, 0, 7}, 6}, {{-9, 0, 62}, {-12, 0, 7}, 6},
         {{12, 2, 4}, {12, -14, 3.5}, 3.5}, {{-12, 2, 4}, {-12, -14, 3.5}, 3.5},
@@ -913,7 +914,8 @@ TEST_CASE("Brick figure: the hair as a piece that goes on the brick head", "[bri
     s.facePoints = std::array<Vec3, 3>{plate(3.5, -9.2, 140.0), plate(-3.5, -9.2, 140.0), plate(0, -8.4, 129.5)};
     for (const Vec3& c : {Vec3{0, 0, 154}, Vec3{0, 8, 148}, Vec3{0, 12, 140}, Vec3{8, 4, 147}, Vec3{-8, 4, 147},
                           Vec3{10, 8, 140}, Vec3{-10, 8, 140}, Vec3{5, -5, 151}, Vec3{-5, -5, 151},
-                          Vec3{0, 14, 128}, Vec3{0, 17, 118}, Vec3{0, 19, 108}}) {
+                          Vec3{0, 14, 128}, Vec3{0, 17, 118}, Vec3{0, 19, 108},
+                          Vec3{11, 2, 125}, Vec3{13, 3, 115}, Vec3{15, 3, 106}}) {
         MaskDab dab;
         dab.centre = plate(c[0], c[1], c[2]);
         dab.radius = 6.0;
@@ -952,6 +954,17 @@ TEST_CASE("Brick figure: the hair as a piece that goes on the brick head", "[bri
         INFO(hanging[i].name);
         const MeshSolid part = meshkernel::fromTriangles(hanging[i].mesh.positions, hanging[i].mesh.indices);
         CHECK(meshkernel::volume(meshkernel::intersected({part, longHair})) < 0.05);
+    }
+    // Clear of where the arms go as they turn (slice 187): round the arm, below its top.
+    for (const auto& part : hanging) {
+        if (part.name != "Left arm" && part.name != "Right arm")
+            continue;
+        INFO(part.name);
+        const Bounds ab = part.mesh.bounds();
+        const double ym = (double(ab.min[1]) + double(ab.max[1])) / 2;
+        const double x0 = part.name == "Left arm" ? double(ab.max[0]) - 3.0 : double(ab.min[0]);
+        CHECK(meshkernel::volume(meshkernel::intersected(
+                  {longHair, boxOf({x0, ym - 4, double(ab.min[2]) + 3}, {x0 + 3.0, ym + 4, double(ab.max[2])})})) < 0.05);
     }
     // An own head can't have one.
     s.headStyle = brickfig::HeadStyle::Own;

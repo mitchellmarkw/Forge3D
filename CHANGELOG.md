@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.194.0 Beta — Slice 187: Brick Figure: long hair clear of the arms (2026-12-13)
+
+- **Long brick hair keeps clear of the arms all the way round**: with Let it hang below the head, there's no hair
+  anywhere an arm goes as it turns (with the fit), so the arms swing freely past hair hanging over the
+  shoulders. It only kept clear of the arms' tops before, so hair hanging beside an arm could stop it, or even
+  go into it.
+
 ## 0.193.0 Beta — Slice 186: Brick Figure: long hair on the brick head (2026-12-13)
 
 - **Let it hang below the head (long hair)**, in Hair or headgear: the hair piece keeps the hair painted below the

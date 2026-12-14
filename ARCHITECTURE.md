@@ -2217,6 +2217,13 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Brick Figure: long hair clear of the arms (slice 187, Forge3D 0.194.0)
+
+- With `hairBelow`, the arm's shape (`armField`, the left one) is sampled on a grid (T/100) for how far it reaches
+  from the shoulder's line (y 0, `shoulderZ`) and how far out it goes; the room left in the hair round the arms is
+  the cylinder along X it sweeps as it turns (`reach + 2·fit`, from the torso's side at the shoulder to
+  `out + 2·fit`), mirrored for the right arm. (Slice 186's was `armR + 2·fit`, round the shoulder only.)
+
 ## Brick Figure: long hair on the brick head (slice 186, Forge3D 0.193.0)
 
 - `Settings::hairBelow`: the hair field loses its cut at the head's foot; instead the room it leaves is also the

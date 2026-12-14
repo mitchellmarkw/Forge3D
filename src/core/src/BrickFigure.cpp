@@ -1276,6 +1276,20 @@ BrickHeadMade brickHead(const Document& doc, ObjectId figure, const Settings& s,
                     hi[a] = std::max(hi[a], C[a] + d[a] * hair.reach[q]);
                 }
             }
+        // Long hair keeps clear of everywhere the arms go as they turn (slice 187): how far an arm reaches
+        // from the shoulder's line, and how far out it goes (sampled from its shape).
+        double armReach = 0, armOut = 0;
+        if (s.hairBelow) {
+            const Field arm = armField(z, 1, 0, s.grip);
+            const double T = z.T, st = T / 100;
+            for (double x = 0; x <= 0.6 * T; x += st)
+                for (double y = -0.3 * T; y <= 0.3 * T; y += st)
+                    for (double zz = 0.2 * T; zz <= z.torsoTop + 0.05 * T; zz += st)
+                        if (arm({x, y, zz}) < 0) {
+                            armReach = std::max(armReach, std::hypot(y, zz - z.shoulderZ) + st);
+                            armOut = std::max(armOut, x + st);
+                        }
+        }
         // Hollow to the head (the fit all round), its stud gripped (no fit); none under the collar's middle.
         const Field hairField = [&](const Vec3& p) {
             const Vec3 d = sub3(p, C);
@@ -1285,14 +1299,14 @@ BrickHeadMade brickHead(const Document& doc, ObjectId figure, const Settings& s,
             double room = std::min({body(p) - fit, collar(p) - fit, studSolid(p)});
             if (!s.hairBelow)
                 return std::max({outside, edge, -room, 0.2 * sc - p[2]});
-            // Hanging past the shoulders (slice 186): none where the torso goes or round the arms' tops,
-            // with the fit (as the own head's long hair).
+            // Hanging past the shoulders (slice 186): none where the torso goes or where the arms turn
+            // (slice 187: all the way round, not just their tops), with the fit.
             const double Z = p[2] + z.torsoTop;
             const double at = std::clamp(Z, z.hipTop, z.torsoTop);
             const double torso = std::max({std::abs(p[0]) - torsoHalfW(z, at) - fit, std::abs(p[1]) - torsoHalfD(z, at) - fit,
                                            Z - z.torsoTop - fit});
-            const double hw = torsoHalfW(z, z.shoulderZ), sx = hw + fit + 2 * z.armR + fit;
-            const double shoulders = cylinderX({std::abs(p[0]), p[1], Z}, 0, z.shoulderZ, z.armR + 2 * fit, hw, sx);
+            const double hw = torsoHalfW(z, z.shoulderZ);
+            const double shoulders = cylinderX({std::abs(p[0]), p[1], Z}, 0, z.shoulderZ, armReach + 2 * fit, hw, armOut + 2 * fit);
             room = std::min({room, torso, shoulders});
             return std::max({outside, edge, -room, -Z});  // (not through the plate)
         };
