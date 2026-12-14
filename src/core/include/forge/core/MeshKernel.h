@@ -56,6 +56,14 @@ std::vector<std::array<int, 3>> triangulated(const std::vector<std::array<double
 MeshSolid together(const std::vector<MeshSolid>& solids);
 
 bool isEmpty(const MeshSolid& solid);
+// Slice 188: the same solid kept as just its triangles (about a tenth of the memory); its bounds, triangles,
+// volume and drawing come straight from them, and the engine's solid is made again from them (once, then
+// kept) only when something needs it (a boolean, moving it, ...).
+MeshSolid compacted(const MeshSolid& solid);
+// Kept as triangles only, its solid not made again (yet).
+bool isCompact(const MeshSolid& solid);
+// Made by compacted (whether or not its solid has been made again since).
+bool keptAsTriangles(const MeshSolid& solid);
 // The closed surface where `field` equals `level` (field higher inside), sampled every
 // `edge` mm within `box`. Empty if the field never gets above the level.
 MeshSolid levelSet(const std::function<double(const Vec3&)>& field, const Bounds& box, double edge, double level);

@@ -2217,6 +2217,22 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Less memory for big shapes (slice 188, Forge3D 0.195.0)
+
+- `MeshSolidImpl` is either a Manifold, or (`meshkernel::compacted`) just shared-point triangles and their
+  bounds, the Manifold made from them under a mutex the first time `unwrap` is needed (then kept with them).
+  `triangles`, `bounds` (also moved: from the points), `triangleCount`, `volume` (signed tetrahedra),
+  `displayMesh` and `isEmpty` answer from the triangles without making it. A Manifold is about 190 bytes a
+  triangle (halfedges, double-precision points and normals, the collider); the triangles about 18.
+- `Document::keptSmall(id, solid)`: a boolean body's solid, not already compact, with more than 250,000 triangles.
+  Compacted when it's cached with no parent (`meshSolid`, `seedSolid`), and when it loses its parent
+  (`removeBody` of the step above it, `rebuildParents`); a compact one that's had its Manifold made again is
+  compacted afresh then, dropping it. Parts (with a parent) keep their Manifolds, so rebuilding the step above
+  costs what it did.
+- Measured (core, 2.76M-triangle mesh merged with a box): steady 1.77 GB → 1.34–1.44 GB; the app with it open on
+  Xvfb (software GL) 2.21 → 1.88 GB. Left: the part's Manifold (~520 MB, needed to remake the step quickly) and the
+  flat-shaded display mesh (~230 MB).
+
 ## Brick Figure: long hair clear of the arms (slice 187, Forge3D 0.194.0)
 
 - With `hairBelow`, the arm's shape (`armField`, the left one) is sampled on a grid (T/100) for how far it reaches

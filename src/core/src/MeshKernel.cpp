@@ -5,12 +5,41 @@
 #include <manifold/polygon.h>
 
 #include <cmath>
+#include <mutex>
+#include <optional>
 #include <string>
 
 namespace forge {
 
+// The engine's solid; or (slice 188) just its triangles, kept small, the solid worked out again from them
+// the first time something needs it (and kept from then on). The engine's solid takes about ten times the
+// memory of its triangles (a 2.7 million triangle scan: about 520 MB against 50).
 struct MeshSolidImpl {
-    manifold::Manifold m;
+    explicit MeshSolidImpl(manifold::Manifold m) : full(std::move(m)) {}
+    MeshSolidImpl(std::vector<float> p, std::vector<std::uint32_t> i, Bounds b)
+        : compact(true), positions(std::move(p)), indices(std::move(i)), box(b)
+    {
+    }
+    const manifold::Manifold& get() const
+    {
+        if (!compact)
+            return *full;
+        const std::lock_guard<std::mutex> hold(lock);
+        if (!full) {
+            manifold::MeshGL gl;
+            gl.numProp = 3;
+            gl.vertProperties = positions;
+            gl.triVerts = indices;
+            full = manifold::Manifold(gl);
+        }
+        return *full;
+    }
+    const bool compact = false;
+    const std::vector<float> positions;          // (compact only)
+    const std::vector<std::uint32_t> indices;
+    const Bounds box;
+    mutable std::mutex lock;
+    mutable std::optional<manifold::Manifold> full;
 };
 
 namespace meshkernel {
@@ -19,14 +48,14 @@ namespace {
 
 MeshSolid wrap(manifold::Manifold m)
 {
-    return std::make_shared<const MeshSolidImpl>(MeshSolidImpl{std::move(m)});
+    return std::make_shared<const MeshSolidImpl>(std::move(m));
 }
 
 const manifold::Manifold& unwrap(const MeshSolid& s)
 {
     if (!s)
         throw MeshEngineError("missing mesh solid");
-    return s->m;
+    return s->get();
 }
 
 std::string describe(manifold::Manifold::Error e)
@@ -211,26 +240,83 @@ MeshSolid levelSet(const std::function<double(const Vec3&)>& field, const Bounds
 
 bool isEmpty(const MeshSolid& solid)
 {
+    if (solid && solid->compact)
+        return solid->indices.empty();
     return unwrap(solid).IsEmpty();
 }
 
 double volume(const MeshSolid& solid)
 {
+    if (solid && solid->compact) {
+        double v = 0;
+        const auto& p = solid->positions;
+        const auto& t = solid->indices;
+        for (std::size_t i = 0; i + 2 < t.size(); i += 3) {
+            const float* a = &p[3 * std::size_t(t[i])];
+            const float* b = &p[3 * std::size_t(t[i + 1])];
+            const float* c = &p[3 * std::size_t(t[i + 2])];
+            v += double(a[0]) * (double(b[1]) * c[2] - double(b[2]) * c[1]) -
+                 double(a[1]) * (double(b[0]) * c[2] - double(b[2]) * c[0]) +
+                 double(a[2]) * (double(b[0]) * c[1] - double(b[1]) * c[0]);
+        }
+        return v / 6.0;
+    }
     return unwrap(solid).Volume();
 }
 
 std::size_t triangleCount(const MeshSolid& solid)
 {
+    if (solid && solid->compact)
+        return solid->indices.size() / 3;
     return unwrap(solid).NumTri();
+}
+
+MeshSolid compacted(const MeshSolid& solid)
+{
+    if (!solid)
+        return solid;
+    if (solid->compact) {
+        if (!isCompact(solid))  // (its solid made again since: a fresh one without it)
+            return std::make_shared<const MeshSolidImpl>(solid->positions, solid->indices, solid->box);
+        return solid;
+    }
+    std::vector<float> positions;
+    std::vector<std::uint32_t> indices;
+    triangles(solid, positions, indices);
+    const Bounds box = bounds(solid);
+    return std::make_shared<const MeshSolidImpl>(std::move(positions), std::move(indices), box);
+}
+
+bool keptAsTriangles(const MeshSolid& solid)
+{
+    return solid && solid->compact;
+}
+
+bool isCompact(const MeshSolid& solid)
+{
+    if (!solid || !solid->compact)
+        return false;
+    const std::lock_guard<std::mutex> hold(solid->lock);
+    return !solid->full;
 }
 
 Bounds bounds(const MeshSolid& solid, const Transform& t)
 {
     Bounds out;
+    const bool identity = t.m == Transform::identity().m;
+    if (solid && solid->compact) {
+        if (identity)
+            return solid->box;
+        const auto& p = solid->positions;
+        for (std::size_t i = 0; i + 2 < p.size(); i += 3) {
+            const Vec3 q = t.apply({p[i], p[i + 1], p[i + 2]});
+            out.expand(float(q[0]), float(q[1]), float(q[2]));
+        }
+        return out;
+    }
     const manifold::Manifold& m = unwrap(solid);
     if (m.IsEmpty())
         return out;
-    const bool identity = t.m == Transform::identity().m;
     if (identity) {
         const manifold::Box box = m.BoundingBox();
         out.expand(float(box.min.x), float(box.min.y), float(box.min.z));
@@ -248,7 +334,14 @@ Bounds bounds(const MeshSolid& solid, const Transform& t)
 
 Mesh displayMesh(const MeshSolid& solid)
 {
-    const manifold::MeshGL gl = unwrap(solid).GetMeshGL();
+    manifold::MeshGL gl;
+    if (solid && solid->compact) {
+        gl.numProp = 3;
+        gl.vertProperties = solid->positions;
+        gl.triVerts = solid->indices;
+    } else {
+        gl = unwrap(solid).GetMeshGL();
+    }
     Mesh mesh;
     mesh.positions.reserve(gl.triVerts.size() * 3);
     mesh.normals.reserve(gl.triVerts.size() * 3);
@@ -276,6 +369,11 @@ Mesh displayMesh(const MeshSolid& solid)
 
 void triangles(const MeshSolid& solid, std::vector<float>& positions, std::vector<std::uint32_t>& indices)
 {
+    if (solid && solid->compact) {
+        positions = solid->positions;
+        indices = solid->indices;
+        return;
+    }
     const manifold::MeshGL gl = unwrap(solid).GetMeshGL();
     positions.clear();
     positions.reserve(gl.vertProperties.size() / gl.numProp * 3);

@@ -257,6 +257,7 @@ private:
     void invalidate(ObjectId id, bool includeSelf);
     TopoDS_Shape combine(const BooleanSpec& spec) const;
     MeshSolid combineMeshes(const BooleanSpec& spec) const;
+    bool keptSmall(ObjectId id, const MeshSolid& solid) const;  // slice 188
     bool specUsesMesh(const BooleanSpec& spec) const;
     void notify(ChangeKind kind, ObjectId id);
     // Linked mirrors: the step a link follows, its shape, and keeping them up to date.

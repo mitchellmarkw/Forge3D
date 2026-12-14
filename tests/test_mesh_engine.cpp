@@ -196,3 +196,69 @@ TEST_CASE("Open meshes are refused by the mesh engine", "[mesh-engine]")
     data->closed = false;
     CHECK_THROWS_AS(meshkernel::fromMeshData(*data, {1, 1, 1}), MeshEngineError);
 }
+
+TEST_CASE("A big result on its own is kept as just its triangles", "[mesh-engine][compact]")
+{
+    // Slice 188: a mesh of about 300,000 triangles merged with a box.
+    RawMesh raw;
+    raw.name = "Scan";
+    const int nu = 400, nv = 380;
+    for (int j = 0; j <= nv; ++j)
+        for (int i = 0; i < nu; ++i) {
+            const double th = pi * j / nv, ph = 2 * pi * i / nu;
+            raw.positions.insert(raw.positions.end(), {float(20 * std::sin(th) * std::cos(ph)),
+                                                       float(20 * std::sin(th) * std::sin(ph)), float(20 * std::cos(th))});
+        }
+    const auto at = [&](int i, int j) { return std::uint32_t(j * nu + (i % nu)); };
+    for (int j = 0; j < nv; ++j)
+        for (int i = 0; i < nu; ++i) {
+            raw.indices.insert(raw.indices.end(), {at(i, j), at(i, j + 1), at(i + 1, j + 1)});
+            raw.indices.insert(raw.indices.end(), {at(i, j), at(i + 1, j + 1), at(i + 1, j)});
+        }
+    RepairReport report;
+    Vec3 offset;
+    const auto data = repairMesh(raw, report, offset);
+    REQUIRE(data->closed);
+    Document doc;
+    CommandStack stack(doc);
+    MeshSpec spec;
+    spec.data = data;
+    spec.width = data->size[0], spec.depth = data->size[1], spec.height = data->size[2];
+    const ObjectId scan = add(stack, doc, spec);
+    const ObjectId box = add(stack, doc, BoxSpec{10, 10, 10}, 0, 0, 36);
+    Body merge = combineBody(doc, BooleanOp::Merge, {scan, box});
+    stack.execute(std::make_unique<CombineCommand>(merge));
+    const MeshSolid result = doc.meshSolid(merge.id);
+    CHECK(meshkernel::isCompact(result));
+    CHECK(meshkernel::triangleCount(result) > 250000);
+    // Measured, drawn and exported from its triangles, without making its solid again.
+    const Bounds b = doc.worldBounds(merge.id);
+    CHECK(b.max[2] - b.min[2] > 40);
+    const double v = meshkernel::volume(result);
+    CHECK(doc.mesh(merge.id)->indices.size() == 3 * meshkernel::triangleCount(result));
+    std::vector<float> pos;
+    std::vector<std::uint32_t> idx;
+    meshkernel::triangles(result, pos, idx);
+    CHECK(idx.size() == 3 * meshkernel::triangleCount(result));
+    CHECK(meshkernel::isCompact(doc.meshSolid(merge.id)));
+    // Its parts stay whole (they're needed to make it again quickly).
+    CHECK_FALSE(meshkernel::isCompact(doc.meshSolid(scan)));
+    // Used in a boolean, its solid's made again: the same shape.
+    const MeshSolid full = meshkernel::merged({result});
+    CHECK_THAT(meshkernel::volume(full), WithinRel(v, 1e-4));
+    // Moving the box remakes it, kept small again.
+    Body before = *doc.find(box), after = before;
+    after.placement.x += 3;
+    stack.execute(std::make_unique<EditBodyCommand>(before, after, "Move"));
+    CHECK(meshkernel::isCompact(doc.meshSolid(merge.id)));
+    // Combined with something else, it's a part: whole again, and the new result's small.
+    const ObjectId cap = add(stack, doc, BoxSpec{6, 6, 6}, 0, 0, -24);
+    Body both = combineBody(doc, BooleanOp::Merge, {merge.id, cap});
+    stack.execute(std::make_unique<CombineCommand>(both));
+    CHECK(meshkernel::isCompact(doc.meshSolid(both.id)));
+    CHECK_FALSE(meshkernel::isCompact(doc.meshSolid(merge.id)));
+    // Undone: on its own again, small again.
+    stack.undo();
+    CHECK(meshkernel::isCompact(doc.meshSolid(merge.id)));
+    CHECK_THAT(meshkernel::volume(doc.meshSolid(merge.id)), WithinRel(meshkernel::volume(full), 2e-2));
+}
