@@ -846,10 +846,26 @@ std::shared_ptr<const MeshData> repairMesh(const RawMesh& raw, RepairReport& rep
     return out;
 }
 
+namespace {
+ImportResult addMeshes(CommandStack& stack, Document& doc, const std::vector<RawMesh>& raws, const std::string& ext,
+                       const std::string& step, const std::function<double(double largestSide)>& askScale);
+}
+
 ImportResult importFile(CommandStack& stack, Document& doc, const std::filesystem::path& path,
                         const std::function<double(double largestSide)>& askScale)
 {
-    const std::vector<RawMesh> raws = readMeshFile(path);
+    return addMeshes(stack, doc, readMeshFile(path), lower(path.extension().string()), "Import " + path.filename().string(), askScale);
+}
+
+ImportResult importMeshes(CommandStack& stack, Document& doc, const std::vector<RawMesh>& raws, const std::string& step)
+{
+    return addMeshes(stack, doc, raws, ".3mf", step, {});
+}
+
+namespace {
+ImportResult addMeshes(CommandStack& stack, Document& doc, const std::vector<RawMesh>& raws, const std::string& ext,
+                       const std::string& step, const std::function<double(double largestSide)>& askScale)
+{
     ImportResult result;
     std::vector<Body> bodies;
     Bounds all;  // of the whole file, in its own coordinates
@@ -885,7 +901,6 @@ ImportResult importFile(CommandStack& stack, Document& doc, const std::filesyste
         result.names.push_back(raw.name);
     }
     // No units in STL / OBJ: a tiny result was probably saved in metres or inches.
-    const std::string ext = lower(path.extension().string());
     const double largest = std::max({all.size()[0], all.size()[1], all.size()[2]});
     // (3MF and glTF say their units, and are already in millimetres.)
     if (askScale && ext != ".3mf" && ext != ".glb" && ext != ".gltf" && largest < kTinyImport) {
@@ -916,7 +931,7 @@ ImportResult importFile(CommandStack& stack, Document& doc, const std::filesyste
     Vec3 shift{-(all.min[0] + all.max[0]) / 2.0, -(all.min[1] + all.max[1]) / 2.0, -double(all.min[2])};
     if (!doc.empty())
         shift[0] = clearOfPlate(doc, all.min[0])[0];
-    stack.beginMacro("Import " + path.filename().string());
+    stack.beginMacro(step);
     try {
         for (Body& b : bodies) {
             b.id = doc.allocateId();
@@ -933,5 +948,6 @@ ImportResult importFile(CommandStack& stack, Document& doc, const std::filesyste
     stack.endMacro();
     return result;
 }
+}  // namespace
 
 }  // namespace forge

@@ -2217,6 +2217,22 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Import from LDraw (slice 190, Forge3D 0.197.0)
+
+- `core/LDraw` (`ldraw::read`): the model's text (an MPD split at `0 FILE` into its files, the first the model) and
+  the parts library, indexed by key (lower case, `/`): a folder walked once, or a zip read with miniz (complete.zip,
+  LeoCAD's library.bin; a leading `ldraw/` dropped). `parts/` keys are parts (but `parts/s/`, subparts), `p/` keys
+  primitives, `models/` and `LDConfig.ldr` too; official files win over `Unofficial/`. A file is looked up in the
+  MPD, the library, then the model's folder; each is parsed once (types 1, 3, 4 and BFC metas; lines 2 and 5 are
+  edges, skipped).
+- The model is walked; a reference to a part (in `parts/`, or saying `!LDRAW_ORG Part`) starts a new mesh named by its
+  title, coloured by its colour code (16: its parent's; LDConfig.ldr's `!COLOUR`s, else a built-in table; direct
+  `0x2RRGGBB`); submodels are walked through. Transforms compose (`x y z a..i`); a face is reversed when its file's
+  winding is CW xor the inversions so far (mirroring matrices, `INVERTNEXT`); each mesh is then made outward-facing by
+  its signed volume. Points: LDU × 0.4 to mm, (x, y, z) → (x, z, −y) (LDraw's −Y up to +Z, its −Z front to −Y).
+- `importMeshes` (Import): `importFile`'s adding, for meshes already read, as one step; the app's `LDrawImportDialog`
+  (the library, found by `findLibrary` or chosen; Make; a LeoCAD OBJ's units and up, `fromLeoCadObj`).
+
 ## Mega-Style Figure (slice 189, Forge3D 0.196.0)
 
 - `core/MegaFigure` (`megafig::build`, `make`): the body's shapes are distance fields (ellipsoids, rounded boxes and

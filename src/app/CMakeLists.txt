@@ -86,6 +86,8 @@ add_executable(Forge3D WIN32
     DisplayBaseDialog.cpp
     MegaFigureDialog.h
     MegaFigureDialog.cpp
+    LDrawImportDialog.h
+    LDrawImportDialog.cpp
     VariablesDialog.h
     VariablesDialog.cpp
     FormulaFields.h
