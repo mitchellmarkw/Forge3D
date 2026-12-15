@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.195.0 Beta — Slice 188: less memory for big shapes (2026-12-13)
+
+- **A big combined shape on its own takes much less memory**: a shape made with a large scan (more than 250,000
+  triangles) that isn't part of anything else is now kept as just its triangles, about a tenth of the memory of
+  the mesh engine's working copy. It's drawn, measured, saved and exported straight from them. With a
+  2.7 million triangle scan merged with a box, that's about 400–450 MB less (Forge3D used about 2.2 GB with it
+  open, now about 1.9 GB on the test machine).
+- Moving or changing its parts is no slower: the parts keep their working copies, so it's made again as quickly
+  as before.
+- Combining it with something else, posing it, or similar makes its working copy again the first time (a few
+  seconds for a very big scan), and keeps it while it's needed.
+
 ## 0.194.0 Beta — Slice 187: Brick Figure: long hair clear of the arms (2026-12-13)
 
 - **Long brick hair keeps clear of the arms all the way round**: with Let it hang below the head, there's no hair

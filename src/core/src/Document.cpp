@@ -468,6 +468,9 @@ Body Document::removeBody(ObjectId id)
         for (ObjectId part : removed.boolean->operands) {
             m_parentOf.erase(part);
             freed.push_back(part);
+            // On its own again: kept small if it's big (slice 188).
+            if (const auto cached = m_solidCache.find(part); cached != m_solidCache.end() && keptSmall(part, cached->second))
+                cached->second = meshkernel::compacted(cached->second);
         }
     }
     notify(ChangeKind::Removed, id);
@@ -483,6 +486,20 @@ void Document::rebuildParents()
         if (b.isBoolean())
             for (ObjectId part : b.boolean->operands)
                 m_parentOf[part] = b.id;
+    // A big result no longer part of anything (a step taken off, an undone combine) kept small (slice 188).
+    for (auto& [id, solid] : m_solidCache)
+        if (!m_parentOf.count(id) && keptSmall(id, solid))
+            solid = meshkernel::compacted(solid);
+}
+
+// Slice 188: a mesh-engine result that's on its own (not a part of another step) and big is kept as just
+// its triangles: it's drawn, measured, saved and exported from them; the engine's solid (about ten times
+// the memory) is made again from them only if it's combined with something again (or posed, ...).
+bool Document::keptSmall(ObjectId id, const MeshSolid& solid) const
+{
+    constexpr std::size_t kSmallAbove = 250000;  // triangles
+    const Body* body = find(id);
+    return body && body->isBoolean() && !meshkernel::isCompact(solid) && meshkernel::triangleCount(solid) > kSmallAbove;
 }
 
 void Document::replaceAll(std::vector<Body> bodies)
@@ -1257,6 +1274,8 @@ void Document::seedSolid(ObjectId id, MeshSolid solid) const
 {
     if (!find(id))
         throw std::out_of_range("No body with id " + std::to_string(id));
+    if (!m_parentOf.count(id) && keptSmall(id, solid))
+        solid = meshkernel::compacted(solid);
     m_solidCache[id] = std::move(solid);
     m_meshCache.erase(id);
 }
@@ -1314,6 +1333,8 @@ MeshSolid Document::meshSolid(ObjectId id) const
         }
         built = meshkernel::fromTriangles(local, tri.indices);
     }
+    if (!m_parentOf.count(id) && keptSmall(id, built))
+        built = meshkernel::compacted(built);
     m_solidCache[id] = built;
     return built;
 }
