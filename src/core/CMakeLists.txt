@@ -101,6 +101,7 @@ add_library(forge_core STATIC
     src/SketchShape.cpp
     src/Text.cpp
     src/Picture.cpp
+    src/ColourPicture.cpp
     src/Updates.cpp
     src/Sculpt.cpp
     src/Remesh.cpp

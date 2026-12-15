@@ -52,6 +52,8 @@ struct Welder {
     }
 };
 
+}  // namespace
+
 std::size_t countOpenEdges(const std::vector<std::uint32_t>& indices)
 {
     // Sorting is far quicker than a map for the million-triangle meshes people import.
@@ -76,6 +78,8 @@ std::size_t countOpenEdges(const std::vector<std::uint32_t>& indices)
     }
     return open;
 }
+
+namespace {
 
 std::string number(float v)
 {
@@ -243,6 +247,27 @@ std::string threeMfModel(const std::vector<ExportMesh>& meshes)
     return out.str();
 }
 
+std::string zipBytes(const std::vector<std::pair<std::string, std::string>>& files)
+{
+    mz_zip_archive zip{};
+    if (!mz_zip_writer_init_heap(&zip, 0, 64 * 1024))
+        throw ExportError("Could not prepare the 3MF file (out of memory?).");
+    bool ok = true;
+    for (const auto& [name, text] : files)
+        ok = ok && mz_zip_writer_add_mem(&zip, name.c_str(), text.data(), text.size(),
+                                         static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION));
+    void* buffer = nullptr;
+    size_t size = 0;
+    ok = ok && mz_zip_writer_finalize_heap_archive(&zip, &buffer, &size);
+    std::string bytes;
+    if (ok)
+        bytes.assign(static_cast<const char*>(buffer), size);
+    mz_zip_writer_end(&zip);
+    if (!ok)
+        throw ExportError("Could not prepare the 3MF file.");
+    return bytes;
+}
+
 std::string threeMfBytes(const std::vector<ExportMesh>& meshes)
 {
     const std::string types =
@@ -256,26 +281,7 @@ std::string threeMfBytes(const std::vector<ExportMesh>& meshes)
         R"(<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">)"
         R"(<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>)"
         R"(</Relationships>)";
-    const std::string model = threeMfModel(meshes);
-
-    mz_zip_archive zip{};
-    if (!mz_zip_writer_init_heap(&zip, 0, 64 * 1024))
-        throw ExportError("Could not prepare the 3MF file (out of memory?).");
-    const auto add = [&zip](const char* name, const std::string& text) {
-        return mz_zip_writer_add_mem(&zip, name, text.data(), text.size(),
-                                     static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION));
-    };
-    void* buffer = nullptr;
-    size_t size = 0;
-    const bool ok = add("[Content_Types].xml", types) && add("_rels/.rels", rels) && add("3D/3dmodel.model", model) &&
-                    mz_zip_writer_finalize_heap_archive(&zip, &buffer, &size);
-    std::string bytes;
-    if (ok)
-        bytes.assign(static_cast<const char*>(buffer), size);
-    mz_zip_writer_end(&zip);
-    if (!ok)
-        throw ExportError("Could not prepare the 3MF file.");
-    return bytes;
+    return zipBytes({{"[Content_Types].xml", types}, {"_rels/.rels", rels}, {"3D/3dmodel.model", threeMfModel(meshes)}});
 }
 
 void writeFileSafely(const std::filesystem::path& path, const std::string& bytes)
@@ -303,6 +309,11 @@ void writeFileSafely(const std::filesystem::path& path, const std::string& bytes
 }
 
 }  // namespace
+
+void writeZipSafely(const std::filesystem::path& path, const std::vector<std::pair<std::string, std::string>>& files)
+{
+    writeFileSafely(path, zipBytes(files));
+}
 
 double ExportMesh::volume() const
 {

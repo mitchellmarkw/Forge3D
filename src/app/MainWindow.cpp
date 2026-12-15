@@ -28,6 +28,7 @@
 #include "forge/core/Socket.h"
 #include "forge/core/PrintOrient.h"
 #include "forge/core/PrintSplit.h"
+#include "Slicer.h"
 #include "Theme.h"
 #include "JoinPanel.h"
 #include "HingePanel.h"
@@ -141,7 +142,6 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QThreadPool>
-#include <QProcess>
 #include <QKeySequence>
 #include <QLabel>
 #include <QTreeWidget>
@@ -8159,117 +8159,23 @@ void MainWindow::exportShapes()
     }
 }
 
-namespace {
-
-struct SlicerChoice {
-    QString label;
-    QString path;  // empty: the default app for .3mf files
-};
-
-// Slicers installed in their usual places on Windows.
-std::vector<SlicerChoice> findSlicers()
-{
-    std::vector<SlicerChoice> found;
-    const QStringList roots{qEnvironmentVariable("ProgramFiles", QStringLiteral("C:/Program Files")),
-                            qEnvironmentVariable("ProgramFiles(x86)"),
-                            QDir(qEnvironmentVariable("LOCALAPPDATA")).filePath(QStringLiteral("Programs"))};
-    struct Known {
-        const char* name;
-        const char* folderPattern;  // a folder under Program Files (may contain *)
-        const char* exe;
-    };
-    const Known known[] = {
-        {"PrusaSlicer", "Prusa3D/PrusaSlicer", "prusa-slicer.exe"},
-        {"Bambu Studio", "Bambu Studio", "bambu-studio.exe"},
-        {"OrcaSlicer", "OrcaSlicer", "orca-slicer.exe"},
-        {"UltiMaker Cura", "UltiMaker Cura*", "UltiMaker-Cura.exe"},
-        {"Ultimaker Cura", "Ultimaker Cura*", "Ultimaker-Cura.exe"},
-        {"Creality Print", "Creality Print*", "CrealityPrint.exe"},
-        {"SuperSlicer", "SuperSlicer", "superslicer.exe"},
-    };
-    for (const QString& root : roots) {
-        if (root.isEmpty() || !QDir(root).exists())
-            continue;
-        for (const Known& k : known) {
-            const QString pattern = QString::fromLatin1(k.folderPattern);
-            const int slash = pattern.lastIndexOf(QLatin1Char('/'));
-            const QDir parent(QDir(root).filePath(slash < 0 ? QString() : pattern.left(slash)));
-            const QString leaf = slash < 0 ? pattern : pattern.mid(slash + 1);
-            for (const QString& folder : parent.entryList({leaf}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
-                const QString exe = QDir(parent.filePath(folder)).filePath(QString::fromLatin1(k.exe));
-                if (QFileInfo::exists(exe))
-                    found.push_back({QString::fromLatin1(k.name) + QStringLiteral(" (") + folder + QLatin1Char(')'),
-                                     QDir::cleanPath(exe)});
-            }
-        }
-    }
-    return found;
-}
-
-}  // namespace
-
 bool MainWindow::chooseSlicer()
 {
-    std::vector<SlicerChoice> choices = findSlicers();
-    choices.push_back({tr("The program Windows opens .3mf files with"), QString()});
-    const QString browse = tr("Browse for a slicer program...");
-    QStringList labels;
-    for (const auto& c : choices)
-        labels << c.label;
-    labels << browse;
-
-    Preferences settings;
-    const QString current = settings.value(QStringLiteral("slicer/path")).toString();
-    int start = 0;
-    for (int i = 0; i < static_cast<int>(choices.size()); ++i)
-        if (choices[static_cast<std::size_t>(i)].path == current && settings.contains(QStringLiteral("slicer/path")))
-            start = i;
-    bool ok = false;
-    const QString picked = QInputDialog::getItem(this, tr("Choose Slicer"),
-                                                 tr("Send to Slicer opens your shapes in:"), labels, start, false, &ok);
-    if (!ok)
+    const QString picked = slicer::choose(this);
+    if (picked.isEmpty())
         return false;
-    QString path;
-    if (picked == browse) {
-        path = QFileDialog::getOpenFileName(this, tr("Choose your slicer program"),
-                                            qEnvironmentVariable("ProgramFiles", QStringLiteral("C:/Program Files")),
-                                            tr("Programs (*.exe);;All files (*)"));
-        if (path.isEmpty())
-            return false;
-    } else {
-        path = choices[static_cast<std::size_t>(labels.indexOf(picked))].path;
-    }
-    settings.setValue(QStringLiteral("slicer/path"), path);
-    qInfo().noquote() << "Slicer:" << (path.isEmpty() ? QStringLiteral("default app for .3mf") : path);
-    statusBar()->showMessage(tr("Send to Slicer will use: %1").arg(path.isEmpty() ? picked : QDir::toNativeSeparators(path)),
-                             6000);
+    statusBar()->showMessage(tr("Send to Slicer will use: %1").arg(picked), 6000);
     return true;
 }
 
 void MainWindow::sendToSlicer()
 {
     const std::vector<ObjectId> ids = exportTargets();
-    if (ids.empty())
+    if (ids.empty() || !slicer::ready(this))
         return;
-    Preferences settings;
-    if (!settings.contains(QStringLiteral("slicer/path")) && !chooseSlicer())
-        return;
-    QString slicer = settings.value(QStringLiteral("slicer/path")).toString();
-    if (!slicer.isEmpty() && !QFileInfo::exists(slicer)) {
-        QMessageBox::information(this, tr("Forge3D"),
-                                 tr("The slicer chosen before can't be found:\n%1\nPlease choose it again.")
-                                     .arg(QDir::toNativeSeparators(slicer)));
-        if (!chooseSlicer())
-            return;
-        slicer = settings.value(QStringLiteral("slicer/path")).toString();
-    }
-
     // A 3MF in a temporary folder (slicers read 3MF best: names, millimetres).
-    const QString folder = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation)).filePath(
-        QStringLiteral("Forge3D"));
-    QDir().mkpath(folder);
-    QString base = m_filePath.isEmpty() ? tr("Forge3D model") : QFileInfo(m_filePath).completeBaseName();
-    const QString path = QDir(folder).filePath(base + QStringLiteral(".3mf"));
+    const QString path = slicer::temporaryFile(m_filePath.isEmpty() ? tr("Forge3D model")
+                                                                    : QFileInfo(m_filePath).completeBaseName());
     try {
         const auto meshes = buildExportMeshes(m_doc, ids);
         writeMeshes(meshes, toPath(path), ExportFormat::ThreeMf);
@@ -8280,16 +8186,7 @@ void MainWindow::sendToSlicer()
                                                       .arg(QString::fromUtf8(e.what())));
         return;
     }
-
-    const bool started = slicer.isEmpty() ? QDesktopServices::openUrl(QUrl::fromLocalFile(path))
-                                          : QProcess::startDetached(slicer, {QDir::toNativeSeparators(path)});
-    qInfo().noquote() << "Send to slicer:" << path << (started ? "opened" : "FAILED to open");
-    if (!started)
-        QMessageBox::warning(this, tr("Forge3D"),
-                             tr("Could not start the slicer. The file is ready at:\n%1\n\nUse File > Choose Slicer to "
-                                "pick another program.")
-                                 .arg(QDir::toNativeSeparators(path)));
-    else
+    if (slicer::open(this, path))
         statusBar()->showMessage(tr("Sent %1 to the slicer").arg(ids.size() == 1 ? tr("1 shape")
                                                                                  : tr("%1 shapes").arg(ids.size())),
                                  6000);

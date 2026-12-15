@@ -3190,3 +3190,24 @@ and sharp across edges.
   the preview alike.
 - Scenery: `BoundaryPanel` and a boundary mode: with Adding Points down, clicks on the plate (`onPlate`) put
   points; otherwise a click picks a point's post (`pickedPoint`), a drag moves it, Delete removes it.
+
+## Forge3D Lumen (Lumen 0.1.0)
+
+- Core `ColourPicture.h` / `.cpp` (namespace `colourpicture`): `plan` turns a picture into a stack for every cell
+  (`Settings::cell` mm square): layers of cyan, magenta and yellow, white filling the rest of each colour's layers,
+  and a thickness of white relief on top. `lit` is how it looks lit, `parts` the closed meshes, `write3mf` the file.
+- **Colour**: each filament passes a share of red, green and blue light per `kSample` mm; thickness is an exponent,
+  and stacked filaments multiply (Beer-Lambert). Every mix of colour layers and white is worked out in Lab and the
+  nearest taken. Light spreading sideways isn't modelled. The filament values are typical guesses, with a strength
+  for each; calibrating them is on the roadmap.
+- **Relief** (`Settings::shape`): at 0 the white is set so each cell's brightness is right; above 0 it's blended with
+  the shape first, then the colours matched at that thickness, with the lamp brightness that fits best.
+- **Meshes** (`blocks`): the grid's boxes, skinned. Where boxes touch only along an edge or at a corner the points are
+  split, so every edge has two triangles; flat areas are then simplified. The top follows the average at each corner.
+- **3MF**: slicers differ. Orca's family reads an object of components and `Metadata/model_settings.config`;
+  PrusaSlicer takes components for separate objects, so it gets one mesh and triangle ranges in
+  `Metadata/Slic3r_PE_model.config`. Filament numbers are fixed (1 white, 2-4 the colours) even if one isn't used.
+  Colours only line up if the slicer's layer and first-layer heights match; the first layer's can't be put in the file.
+- App `src/lumen`: `LumenWindow` (the plan worked out on a background thread, 250 ms after the last change) and
+  `SettingsPanel`. Choosing and opening a slicer moved from MainWindow to `src/shell/Slicer`, shared.
+- `LUMEN_VERSION`, tags `lumen-vX.Y.Z`, `installer/Lumen.iss` (its own AppId), as for Scenery.

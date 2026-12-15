@@ -5,8 +5,8 @@
 #include <string>
 
 // Is there a newer Forge3D (or Forge3D Scenery)? Worked out from GitHub's list of
-// releases. The two apps share the repository; each one's releases are told apart by
-// their tags: Forge3D's "v0.118.0", Scenery's "scenery-v0.1.0".
+// releases. The apps share the repository; each one's releases are told apart by
+// their tags: Forge3D's "v0.118.0", Scenery's "scenery-v0.1.0", Lumen's "lumen-v0.1.0".
 namespace forge::updates {
 
 // Where the list comes from (GitHub's API) and where people download from.
@@ -14,6 +14,7 @@ inline constexpr const char* kReleasesApi = "https://api.github.com/repos/mitche
 inline constexpr const char* kReleasesPage = "https://github.com/mitchellmarkw/Forge3D/releases";
 inline constexpr const char* kForgeTags = "v";
 inline constexpr const char* kSceneryTags = "scenery-v";
+inline constexpr const char* kLumenTags = "lumen-v";
 
 struct Release {
     std::string version;  // "0.26.0" (the tag without its "v")

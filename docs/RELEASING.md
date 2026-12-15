@@ -40,3 +40,10 @@ workflow, but is released on its own:
   "Latest" (Forge3D's releases stay at the top).
 - Each app's Check for Updates looks only at its own tags (`v…` for Forge3D,
   `scenery-v…` for Scenery), so neither offers the other's releases.
+
+## Forge3D Lumen
+
+The same as Scenery, with its own names: `LUMEN_VERSION` and `LUMEN_RELEASE_LABEL` in
+`CMakeLists.txt`, the changelog `docs/lumen/CHANGELOG.md`, release notes in
+`docs/lumen/release-notes/lumen-vX.Y.Z.md`, and **Publish a Forge3D Lumen release** (or a
+tag `lumen-vX.Y.Z`). Not marked "Latest"; its Check for Updates looks only at `lumen-v…`.

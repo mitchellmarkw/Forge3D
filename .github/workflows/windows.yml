@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Builds Forge3D and Forge3D Scenery on Windows, runs the unit tests, and uploads, for
+# Builds Forge3D, Forge3D Scenery and Forge3D Lumen on Windows, runs the unit tests, and uploads, for
 # each app, a ready-to-run folder (for testing) and the installer. Download them from the
 # run's "Artifacts" section.
 # Publishing a release: Actions -> Windows build -> Run workflow on main with "Publish"
-# (Forge3D: tag vX.Y.Z) or "Publish Scenery" (tag scenery-vX.Y.Z) ticked, or push such a
-# tag. It makes the tag and a GitHub release with that app's installer and portable zip;
-# see docs/RELEASING.md. The two apps' releases are separate (Forge3D's stays "Latest").
+# (Forge3D: tag vX.Y.Z), "Publish Scenery" (tag scenery-vX.Y.Z) or "Publish Lumen" (tag
+# lumen-vX.Y.Z) ticked, or push such a tag. It makes the tag and a GitHub release with that app's installer and portable zip;
+# see docs/RELEASING.md. The apps' releases are separate (Forge3D's stays "Latest").
 
 name: Windows build
 
@@ -21,6 +21,10 @@ on:
         default: false
       publish_scenery:
         description: "Publish a Forge3D Scenery release (tag scenery-vX.Y.Z, SCENERY_VERSION in CMakeLists.txt)"
+        type: boolean
+        default: false
+      publish_lumen:
+        description: "Publish a Forge3D Lumen release (tag lumen-vX.Y.Z, LUMEN_VERSION in CMakeLists.txt)"
         type: boolean
         default: false
 
@@ -166,6 +170,17 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$scenery\test-sheets" | Out-Null
           if (Test-Path docs\scenery\test-sheets) { Copy-Item docs\scenery\test-sheets\*.md "$scenery\test-sheets" }
 
+          # Forge3D Lumen: the same again.
+          $lumen = 'dist\Lumen'
+          New-Item -ItemType Directory -Force -Path $lumen | Out-Null
+          Copy-Item -Recurse "$dist\*" $lumen -Exclude 'Forge3D.exe', 'Forge3D.pdb', 'test-sheets'
+          Copy-Item "$build\bin\Forge3D Lumen.exe" $lumen
+          Copy-Item "$build\bin\Forge3D Lumen.pdb" $lumen -ErrorAction SilentlyContinue
+          if (-not (Test-Path "$lumen\Forge3D Lumen.exe")) { throw 'Forge3D Lumen.exe missing from its package' }
+          if (-not (Test-Path "$lumen\platforms\qwindows.dll")) { throw 'qwindows.dll missing from the Lumen package' }
+          New-Item -ItemType Directory -Force -Path "$lumen\test-sheets" | Out-Null
+          Copy-Item docs\lumen\test-sheets\*.md "$lumen\test-sheets"
+
       - name: Version
         id: version
         shell: pwsh
@@ -183,6 +198,12 @@ jobs:
           "scenery_version=$sversion" >> $env:GITHUB_OUTPUT
           "scenery_label=$slabel" >> $env:GITHUB_OUTPUT
           Write-Host "Forge3D Scenery $sversion $slabel"
+          $lversion = [regex]::Match($cmake, 'set\(LUMEN_VERSION\s+"([0-9.]+)"\)').Groups[1].Value
+          $llabel = [regex]::Match($cmake, 'set\(LUMEN_RELEASE_LABEL\s+"([^"]*)"\)').Groups[1].Value
+          if (-not $lversion) { throw 'LUMEN_VERSION not found in CMakeLists.txt' }
+          "lumen_version=$lversion" >> $env:GITHUB_OUTPUT
+          "lumen_label=$llabel" >> $env:GITHUB_OUTPUT
+          Write-Host "Forge3D Lumen $lversion $llabel"
 
       - name: Installer and portable zip
         shell: pwsh
@@ -218,6 +239,19 @@ jobs:
           Compress-Archive -Path $sportable -DestinationPath "$sout\Forge3D-Scenery-$sversion-portable.zip" -CompressionLevel Optimal
           Get-ChildItem $sout | Format-Table Name, Length
 
+          # And Forge3D Lumen's.
+          $lversion = '${{ steps.version.outputs.lumen_version }}'
+          $llabel = '${{ steps.version.outputs.lumen_label }}'
+          $lout = (New-Item -ItemType Directory -Force -Path release-lumen).FullName
+          & $iscc "/DAppVersion=$lversion" "/DAppLabel=$llabel" "/DSourceDir=$((Resolve-Path dist\Lumen).Path)" "/DOutputDir=$lout" installer\Lumen.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed for Lumen ($LASTEXITCODE)" }
+          $lportable = 'portable-lumen\Forge3D Lumen'
+          New-Item -ItemType Directory -Force -Path $lportable | Out-Null
+          Copy-Item -Recurse dist\Lumen\* $lportable -Exclude 'test-sheets'
+          Get-ChildItem -Recurse $lportable -Filter *.pdb | Remove-Item
+          Compress-Archive -Path $lportable -DestinationPath "$lout\Forge3D-Lumen-$lversion-portable.zip" -CompressionLevel Optimal
+          Get-ChildItem $lout | Format-Table Name, Length
+
       - name: Upload Forge3D for testing
         uses: actions/upload-artifact@v4
         with:
@@ -244,6 +278,20 @@ jobs:
         with:
           name: Forge3D-Scenery-Setup-${{ steps.version.outputs.scenery_version }}-${{ github.sha }}
           path: release-scenery
+          retention-days: 30
+
+      - name: Upload Forge3D Lumen for testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: Forge3D-Lumen-windows-x64-${{ github.sha }}
+          path: dist/Lumen
+          retention-days: 30
+
+      - name: Upload the Lumen installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Forge3D-Lumen-Setup-${{ steps.version.outputs.lumen_version }}-${{ github.sha }}
+          path: release-lumen
           retention-days: 30
 
       # For a version tag (v0.25.0) pushed by hand, or Run workflow with "Publish" ticked
@@ -288,4 +336,26 @@ jobs:
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) { throw "There's already a release $tag. Bump SCENERY_VERSION first." }
           gh release create $tag (Get-ChildItem release-scenery\*).FullName --title $title --notes-file $notes --target '${{ github.sha }}' --latest=false
+          if ($LASTEXITCODE -ne 0) { throw "Publishing failed ($LASTEXITCODE)" }
+
+      # Forge3D Lumen: a lumen-vX.Y.Z tag, or Run workflow with "Publish Lumen" ticked.
+      # Not marked "Latest", so Forge3D's releases stay at the top of the releases page.
+      - name: Publish the Lumen release
+        if: startsWith(github.ref, 'refs/tags/lumen-v') || (github.event_name == 'workflow_dispatch' && inputs.publish_lumen)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = '${{ steps.version.outputs.lumen_version }}'
+          $label = '${{ steps.version.outputs.lumen_label }}'
+          $tag = "lumen-v$version"
+          if ('${{ github.ref_type }}' -eq 'tag' -and '${{ github.ref_name }}' -ne $tag) {
+            throw "Tag ${{ github.ref_name }} doesn't match LUMEN_VERSION in CMakeLists.txt ($tag)"
+          }
+          $title = "Forge3D Lumen $version $label".Trim()
+          $notes = "docs\lumen\release-notes\$tag.md"
+          if (-not (Test-Path $notes)) { throw "Release notes $notes are missing" }
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) { throw "There's already a release $tag. Bump LUMEN_VERSION first." }
+          gh release create $tag (Get-ChildItem release-lumen\*).FullName --title $title --notes-file $notes --target '${{ github.sha }}' --latest=false
           if ($LASTEXITCODE -ne 0) { throw "Publishing failed ($LASTEXITCODE)" }
