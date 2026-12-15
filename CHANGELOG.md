@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.197.0 Beta — Slice 190: Import from LDraw (2026-12-15)
+
+- **Import from LDraw** (Build → File, the File menu, or drop the file on the window): brick models from LeoCAD,
+  BrickLink Studio, LDCad, MLCad and the like, **at real brick size**. LDraw measures in LDraw units, studs 20
+  units apart; they come in as millimetres (1 unit = 0.4 mm: a stud 8 mm from the next, a brick 9.6 mm tall),
+  standing up the right way and facing front.
+  - **.ldr** and **.dat** models, and **.mpd** files with their submodels (each placed and turned as in the model).
+  - An LDraw model names its parts rather than holding their shapes: they're taken from the **LDraw parts library**,
+    a folder (ldraw.org's complete.zip, unzipped), the zip itself, or **LeoCAD's library.bin**. Forge3D looks for it
+    (LDRAWDIR, the usual folders, LeoCAD's), and remembers the one you choose.
+  - **Make:** each part its own shape, named and coloured as in the model (LDraw's colours), or the whole model as
+    one shape.
+  - Parts the library doesn't have are listed and left out.
+  - An **OBJ exported from LeoCAD**: its units (LDraw units, or millimetres) and which way is up.
+- LDraw parts are made to be drawn, not printed: before printing a model of several parts, Merge them, and Make
+  Solid if it has gaps.
+
 ## 0.196.0 Beta — Slice 189: Mega-Style Figure (2026-12-15)
 
 - **Mega-Style Figure** (Figure Design → Figure): a new blank figure (a buck) to sculpt on, in the build of Mega

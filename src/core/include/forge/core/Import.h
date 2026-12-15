@@ -92,4 +92,8 @@ inline constexpr double kTinyImport = 2.0;
 ImportResult importFile(CommandStack& stack, Document& doc, const std::filesystem::path& path,
                         const std::function<double(double largestSide)>& askScale = {});
 
+// The same with meshes already read (millimetres), as one undo step named `step`; nothing's
+// asked about units. (Import from LDraw, slice 190.)
+ImportResult importMeshes(CommandStack& stack, Document& doc, const std::vector<RawMesh>& raws, const std::string& step);
+
 }  // namespace forge

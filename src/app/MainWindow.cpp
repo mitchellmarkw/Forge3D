@@ -22,6 +22,7 @@
 #include "forge/core/Lasso.h"
 #include "forge/core/Accessory.h"
 #include "forge/core/BrickFigure.h"
+#include "forge/core/LDraw.h"
 #include "forge/core/FigureStyle.h"
 #include "forge/core/Reshape.h"
 #include "forge/core/Hinge.h"
@@ -44,6 +45,7 @@
 #include "CutPartsPanel.h"
 #include "DisplayBaseDialog.h"
 #include "MegaFigureDialog.h"
+#include "LDrawImportDialog.h"
 #include "VariablesDialog.h"
 #include "FormulaFields.h"
 #include "Standards.h"
@@ -521,6 +523,24 @@ void MainWindow::createActions()
             return;
         settings.setValue(QStringLiteral("import/folder"), QFileInfo(paths.front()).absolutePath());
         importFiles(paths);
+    });
+
+    m_importLDraw = new QAction(tr("Import from LDraw..."), this);
+    m_importLDraw->setToolTip(tr("Import from LDraw: brick models from LeoCAD, BrickLink Studio, LDCad and the like "
+                                 "(.ldr, .mpd, or an OBJ exported from LeoCAD), at real brick size, each part its own "
+                                 "shape in its colour"));
+    m_importLDraw->setStatusTip(m_importLDraw->toolTip());
+    connect(m_importLDraw, &QAction::triggered, this, [this] {
+        Preferences settings;
+        const QString folder = settings.value(QStringLiteral("import/folder"), startFolder()).toString();
+        const QStringList paths = QFileDialog::getOpenFileNames(
+            this, tr("Import from LDraw"), folder,
+            tr("LDraw models (*.ldr *.mpd *.dat *.obj);;LDraw (*.ldr *.dat);;Multi-part LDraw (*.mpd);;"
+               "OBJ exported from LeoCAD (*.obj)"));
+        if (paths.isEmpty())
+            return;
+        settings.setValue(QStringLiteral("import/folder"), QFileInfo(paths.front()).absolutePath());
+        importLDraw(paths);
     });
 
     m_export = new QAction(tr("&Export..."), this);
@@ -1483,6 +1503,7 @@ void MainWindow::createMenus()
     file->addAction(m_saveCustomShape);
     file->addSeparator();
     file->addAction(m_import);
+    file->addAction(m_importLDraw);
     file->addAction(m_export);
     file->addAction(m_sendToSlicer);
     file->addAction(m_chooseSlicer);
@@ -1672,6 +1693,7 @@ void MainWindow::createToolBar()
         {m_open, "open"},
         {m_save, "save"},
         {m_import, "import"},
+        {m_importLDraw, "import-ldraw"},
         {m_undo, "undo"},
         {m_redo, "redo"},
         {m_addMenu->menuAction(), "add-shape"},
@@ -1854,7 +1876,7 @@ void MainWindow::createToolBar()
     };
 
     Page build = page(tr("Build"), tr("Shapes: open, add, move, turn and resize them"));
-    group(build, tr("File"), {button(m_open), button(m_save), button(m_import)});
+    group(build, tr("File"), {button(m_open), button(m_save), button(m_import), button(m_importLDraw)});
     {
         QWidget* add = menuButton(m_addMenu);
         add->setObjectName(QStringLiteral("AddShapeButton"));
@@ -7897,12 +7919,91 @@ QString MainWindow::openMeshIn(const std::vector<ObjectId>& ids) const
     return {};
 }
 
+void MainWindow::importLDraw(const QStringList& paths)
+{
+    Preferences prefs;
+    QString library = prefs.value(QStringLiteral("ldraw/library")).toString();
+    if (library.isEmpty() || !ldraw::isLibrary(toPath(library)))
+        if (const auto found = ldraw::findLibrary())
+            library = QString::fromStdWString(found->wstring());
+    LDrawImportDialog dialog(paths, library, prefs.value(QStringLiteral("ldraw/perPart"), true).toBool(),
+                             prefs.value(QStringLiteral("ldraw/objLdu"), true).toBool(),
+                             prefs.value(QStringLiteral("ldraw/objYUp"), false).toBool(), this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    if (!dialog.library().isEmpty())
+        prefs.setValue(QStringLiteral("ldraw/library"), dialog.library());
+    prefs.setValue(QStringLiteral("ldraw/perPart"), dialog.perPart());
+    prefs.setValue(QStringLiteral("ldraw/objLdu"), dialog.objInLdu());
+    prefs.setValue(QStringLiteral("ldraw/objYUp"), dialog.objYUp());
+    ldraw::Options options;
+    options.shapePerPart = dialog.perPart();
+    std::vector<ObjectId> made;
+    QStringList missing;
+    for (const QString& path : paths) {
+        const QString file = QFileInfo(path).fileName();
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        try {
+            std::vector<RawMesh> meshes;
+            if (QFileInfo(path).suffix().toLower() == QLatin1String("obj")) {
+                meshes = readMeshFile(toPath(path));
+                ldraw::fromLeoCadObj(meshes, dialog.objInLdu() ? ldraw::kMmPerLdu : 1.0, dialog.objYUp());
+            } else {
+                QFile in(path);
+                if (!in.open(QIODevice::ReadOnly))
+                    throw ImportError("The file couldn't be opened.");
+                const QByteArray bytes = in.readAll();
+                const auto result = ldraw::read(std::string(bytes.constData(), std::size_t(bytes.size())), toPath(path),
+                                                toPath(dialog.library()), options);
+                meshes = result.meshes;
+                for (const std::string& m : result.missing)
+                    missing << QStringLiteral("%1: %2").arg(file, QString::fromStdString(m));
+                qInfo().noquote() << "LDraw:" << path << "-" << result.parts << "part(s)," << result.missing.size() << "missing";
+            }
+            const ImportResult result = importMeshes(m_stack, m_doc, meshes, "Import from LDraw " + file.toStdString());
+            made.insert(made.end(), result.bodies.begin(), result.bodies.end());
+            QApplication::restoreOverrideCursor();
+        } catch (const std::exception& e) {
+            QApplication::restoreOverrideCursor();
+            qWarning() << "LDraw import failed:" << path << e.what();
+            QMessageBox::warning(this, tr("Forge3D"), tr("Could not import %1:\n%2").arg(file, QString::fromUtf8(e.what())));
+        }
+    }
+    if (made.empty())
+        return;
+    setSelection(made);
+    m_viewport->fitView();
+    statusBar()->showMessage(tr("Imported from LDraw: %n shape(s), at real brick size (a stud 8 mm). Before printing a "
+                                "model made of several parts, Merge them, and Make Solid if it has gaps.",
+                                nullptr, int(made.size())),
+                             12000);
+    if (!missing.isEmpty()) {
+        const int shown = std::min<int>(int(missing.size()), 20);
+        QMessageBox::information(this, tr("Forge3D"),
+                                 tr("Some parts weren't found in the LDraw library and were left out:\n\n%1%2")
+                                     .arg(QStringList(missing.mid(0, shown)).join(QStringLiteral("\n")),
+                                          missing.size() > shown ? tr("\n...and %1 more").arg(missing.size() - shown) : QString()));
+    }
+}
+
 void MainWindow::importFiles(const QStringList& paths)
 {
+    // LDraw models (dropped on the window) go to Import from LDraw.
+    QStringList ldrawFiles, others;
+    for (const QString& p : paths) {
+        const QString ext = QFileInfo(p).suffix().toLower();
+        (ext == QLatin1String("ldr") || ext == QLatin1String("mpd") || ext == QLatin1String("dat") ? ldrawFiles : others) << p;
+    }
+    if (!ldrawFiles.isEmpty()) {
+        importLDraw(ldrawFiles);
+        if (others.isEmpty())
+            return;
+    }
+    const QStringList& paths2 = others;
     std::vector<ObjectId> made;
     QStringList notes;
     std::size_t biggest = 0;
-    for (const QString& path : paths) {
+    for (const QString& path : paths2) {
         const QString file = QFileInfo(path).fileName();
         QApplication::setOverrideCursor(Qt::WaitCursor);
         try {
@@ -7969,7 +8070,7 @@ bool droppable(const QString& path)
     return s.endsWith(QLatin1String(".stl")) || s.endsWith(QLatin1String(".3mf")) ||
            s.endsWith(QLatin1String(".obj")) || s.endsWith(QLatin1String(".ply")) ||
            s.endsWith(QLatin1String(".glb")) || s.endsWith(QLatin1String(".gltf")) ||
-           s.endsWith(QLatin1String(".f3d"));
+           s.endsWith(QLatin1String(".f3d")) || s.endsWith(QLatin1String(".ldr")) || s.endsWith(QLatin1String(".mpd"));
 }
 }  // namespace
 
