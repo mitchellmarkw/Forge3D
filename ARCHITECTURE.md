@@ -2238,6 +2238,9 @@ and sharp across edges.
   the thighs (which are kept clear of it), an axle across its foot with a ball at each end (2.8 mm out). The thighs'
   sockets open to the inside; their tops are round about the balls' line (R 3), and the waist is cut round that, so
   they swing under it. The neck: the same ball on a stalk up from the torso's shoulders, the socket in the head.
+- The hand: a C (the grip's radius + 1.1) about the grip across it, open underneath (0.8 of the grip, rounded), the
+  back of the hand up to the wrist's peg, and three soft grooves round the curl on the outside fading over the back
+  (meshed finer: 0.6 of the cell).
 - The app: `MegaFigureDialog` (build, height, joints; Mega's Sizes), its values kept in the preferences
   (`megaFigure/...`); the pieces made together where there's room on the plate (`roomOnPlate`), one undo step.
 

@@ -498,17 +498,32 @@ std::vector<Part> build(const Settings& s)
                             rodAlong(Axis::Z, {ex, 0, 0}, s.pinRib / 2 + 0.2, elbowZ, elbowZ + 6),
                             rodAlong(Axis::Z, {xf, 0, 0}, pinHoleR, wristZ - 1, wristZ + kHoleDepth)});
 
-        const double fz = wristZ - fist - 0.1;  // the fist's middle
+        // The hand (as Mega's): fingers curled round into a C about a grip across it (front to back), open
+        // underneath a little narrower than the grip so a weapon snaps in; the back of the hand up to the
+        // wrist's peg; the fingers' grooves round the curl.
+        const double gripR = (s.grip > 0 ? s.grip : 3.18) / 2;
+        const double ro = gripR + 1.1;                 // the curl's outside
+        const double gz = wristZ - ro - 0.4;           // the grip's middle
+        const double hw = std::max(1.7, fist - 0.4);   // half the hand's width (front to back)
         const Field hf = [&](const Vec3& p) {
-            double d = box(p, {xf, X(-0.2), fz}, {fist, fist, fist + 0.1}, X(1.2));
-            for (int i = 0; i < 4; ++i)  // the knuckles
-                d = blend(d, ellipsoid(p, {xf + fist - X(0.2), X(-1.5 + i * 1.0), fz - X(0.3)}, {X(0.5), X(0.5), X(0.6)}), X(0.25));
-            d = blend(d, ellipsoid(p, {xf - fist + X(0.5), -fist + X(0.1), fz + X(0.6)}, {X(1.0), X(0.9), X(1.4)}), X(0.4));  // the thumb
+            const double r = std::hypot(p[0] - xf, p[2] - gz);
+            double d = std::max(r - ro, std::abs(p[1]) - hw);
+            d = blend(d, box(p, {xf + 0.15, 0, (gz + wristZ) / 2 + 0.2}, {1.95, hw, (wristZ - gz) / 2 + 0.2}, 0.8), 0.6);  // the back of the hand
+            // The fingers' grooves, round the curl on the outside (soft-edged).
+            const auto cut = [](double a, double b, double k) { return -blend(-a, b, k); };  // (a less b, rounded)
+            // (on the fingers: the outside and underneath, fading out over the back of the hand)
+            const double depth = 0.3 * std::clamp((p[0] - xf + 0.3) / 1.2, 0.0, 1.0) * std::clamp((gz + 1.6 - p[2]) / 1.2, 0.0, 1.0);
+            if (depth > 0.02)
+                for (const double g : {-hw / 2, 0.0, hw / 2})
+                    d = cut(d, std::max({std::abs(p[1] - g) - 0.15, ro - depth - r, r - ro - 0.6}), 0.1);
+            // Open underneath, a little narrower than the grip, its edges (the finger tips, the thumb) rounded.
+            if (s.grip > 0)
+                d = cut(d, std::max(std::abs(p[0] - xf) - 0.8 * (s.grip + f) / 2, p[2] - gz), 0.5);
             return std::max(d, p[2] - wristZ);
         };
-        hand = solidOf(hf, {xf - fist - 1, -fist - 1.5, fz - fist - 1}, {xf + fist + 1, fist + 1, wristZ}, edge);
+        hand = solidOf(hf, {xf - ro - 1, -hw - 1, gz - ro - 1}, {xf + ro + 1, hw + 1, wristZ}, 0.6 * edge);  // (finer: small)
         if (s.grip > 0)
-            hand = minus(hand, {rodAlong(Axis::Y, {xf, 0, fz}, (s.grip + f) / 2, -fist - 3, fist + 3)});
+            hand = minus(hand, {rodAlong(Axis::Y, {xf, 0, gz}, (s.grip + f) / 2, -hw - 3, hw + 3)});
         hand = unionOf({hand, peg(Axis::Z, {xf, 0, wristZ}, kPegLength, s.pin, s.pinRib)});
     }
     // The connectors, turned to their places (the base one: face peg -X, edge peg -Z, dome +X).

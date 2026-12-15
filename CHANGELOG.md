@@ -15,7 +15,8 @@
   - **Thighs**, that snap onto the hips' balls from the inside, round on top so they swing under the waist, and
     peg into the lower legs at the knee (a hinge).
   - **Lower legs**, each with a hole under the foot for a brick stud.
-  - **Arms** of five pieces each: an upper arm, a lower arm, a hand (a fist that holds brick-figure weapons), and
+  - **Arms** of five pieces each: an upper arm, a lower arm, a hand (like Mega's: the fingers curled round into a
+    C, grooved between them, open underneath a little narrower than the grip so a brick weapon snaps in), and
     a shoulder and an elbow connector like Mega's (a domed button with a ribbed peg on its face and one from its
     edge). At the shoulder the connector's edge peg goes into the torso's cup and its face peg forward into the
     upper arm's round top, its dome at the back of the arm: the arm swings forward and back and out to the side.
