@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace forge {
@@ -51,6 +52,13 @@ public:
 // first and swaps it in, so a failed export never leaves half a file. Throws
 // ExportError with a message for the user.
 void writeMeshes(const std::vector<ExportMesh>& meshes, const std::filesystem::path& path, ExportFormat format);
+
+// A zip of these files (name, contents), written to a temporary file first as writeMeshes
+// does: for 3MF files with more in them than writeMeshes gives. Throws ExportError.
+void writeZipSafely(const std::filesystem::path& path, const std::vector<std::pair<std::string, std::string>>& files);
+
+// Edges not shared by exactly two triangles (0 = watertight).
+std::size_t countOpenEdges(const std::vector<std::uint32_t>& indices);
 
 // The format implied by a file name's extension (.stl / .3mf / .obj, any case).
 // Throws ExportError for anything else.

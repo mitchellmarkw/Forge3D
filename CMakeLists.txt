@@ -14,6 +14,11 @@ set(FORGE_RELEASE_LABEL "Beta")
 set(SCENERY_VERSION "0.59.0")
 set(SCENERY_RELEASE_LABEL "Beta")
 
+# The companion app for colour pictures, Forge3D Lumen (src/lumen): its own version and
+# releases (tagged lumen-vX.Y.Z), the same engine.
+set(LUMEN_VERSION "0.1.0")
+set(LUMEN_RELEASE_LABEL "Beta")
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -56,6 +61,7 @@ if(FORGE3D_BUILD_APP)
     add_subdirectory(src/shell)
     add_subdirectory(src/app)
     add_subdirectory(src/scenery)
+    add_subdirectory(src/lumen)
 endif()
 
 if(FORGE3D_BUILD_TESTS)

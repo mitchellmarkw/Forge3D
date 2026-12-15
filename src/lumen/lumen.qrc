@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/lumen">
+    <file alias="lumen.png">appicon/lumen.png</file>
+  </qresource>
+</RCC>

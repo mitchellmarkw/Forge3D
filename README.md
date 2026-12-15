@@ -23,6 +23,9 @@ New to Forge3D? See the **[Quick Start](docs/QUICK_START.md)**: your first print
 is on its way. It shares Forge3D's engine and .f3d files, so a model opens in either, and has its own download
 (`Forge3D-Scenery-x.y.z-Setup.exe`) on the same Releases page. See [its roadmap](docs/scenery/ROADMAP.md).
 
+**Forge3D Lumen**, the companion app for colour pictures, turns a photo into layers of cyan, magenta, yellow and
+white filament with a raised front, to hold up to the light. See [its roadmap](docs/lumen/ROADMAP.md).
+
 ## What it can do so far
 
 - **Shapes:** box, cylinder, sphere, cone, torus, tube, wedge, pyramid (oval versions
@@ -97,6 +100,7 @@ Attach both when reporting a problem.
 | `src/shell` | Window pieces both apps share: the OpenGL viewport, view cube, themes, log, crash handler |
 | `src/app` | Forge3D: the main window, its tools and panels |
 | `src/scenery` | Forge3D Scenery, the companion app for scenery |
+| `src/lumen` | Forge3D Lumen, the companion app for colour pictures to hold up to the light |
 | `tests` | Catch2 unit tests |
 | `docs/test-sheets` | Manual test steps for each delivered slice |
 
