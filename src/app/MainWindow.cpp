@@ -43,6 +43,7 @@
 #include "JointStandardsDialog.h"
 #include "CutPartsPanel.h"
 #include "DisplayBaseDialog.h"
+#include "MegaFigureDialog.h"
 #include "VariablesDialog.h"
 #include "FormulaFields.h"
 #include "Standards.h"
@@ -1313,6 +1314,11 @@ void MainWindow::createActions()
                                      "figure's scale, its handle fitting the hands' grip holes; or add one of your "
                                      "own saved accessories"));
     connect(m_accessoryAction, &QAction::triggered, this, &MainWindow::startAccessories);
+    m_megaFigureAction = new QAction(tr("Mega-Style Figure"), this);
+    m_megaFigureAction->setToolTip(tr("Mega-Style Figure: a new blank figure to sculpt on, heroic or realistic, in "
+                                      "separate pieces that take Mega Construx's joints"));
+    m_megaFigureAction->setStatusTip(m_megaFigureAction->toolTip());
+    connect(m_megaFigureAction, &QAction::triggered, this, &MainWindow::startMegaFigure);
     m_brickFigureAction = new QAction(tr("Brick Figure"), this);
     m_brickFigureAction->setToolTip(tr("Brick Figure: put the selected figure's head on a new toy body of blocks, in "
                                        "parts that go together on pegs or in one piece"));
@@ -1687,6 +1693,7 @@ void MainWindow::createToolBar()
         {m_lassoCutAction, "lasso"},
         {m_accessoryAction, "accessory"},
         {m_brickFigureAction, "brick-figure"},
+        {m_megaFigureAction, "mega-figure"},
         {m_mirrorMenu->menuAction(), "mirror"},
         {m_patternAction, "pattern"},
         {m_group, "group"},
@@ -1886,7 +1893,8 @@ void MainWindow::createToolBar()
 
     Page figure = page(tr("Figure Design"), tr("Action figures: cut into parts, hands, posing and the figure guide"));
     group(figure, tr("Figure"), {button(m_cutPartsAction), button(m_lassoCutAction), button(m_handAction),
-                                    button(m_makePartAction), button(m_accessoryAction), button(m_brickFigureAction)});
+                                    button(m_makePartAction), button(m_accessoryAction), button(m_brickFigureAction),
+                                    button(m_megaFigureAction)});
     group(figure, tr("Position"), {button(m_poseFigureAction), button(m_proportionsAction), button(m_figureStyleAction),
                                    named(m_mannequinAction, tr("Figure Guide"))});
     common(figure);
@@ -13105,6 +13113,66 @@ std::uint64_t maskCellKey(std::int64_t i, std::int64_t j, std::int64_t k)
 }
 
 }  // namespace
+
+void MainWindow::startMegaFigure()
+{
+    if (toolOpen())
+        return;
+    if (m_dragState.kind != Drag::Kind::None)
+        cancelDrag();
+    QSettings prefs;
+    const QString key = QStringLiteral("megaFigure/");
+    megafig::Settings s;
+    const auto get = [&](const char* name, double fallback) {
+        return prefs.value(key + QLatin1String(name), fallback).toDouble();
+    };
+    s.build = prefs.value(key + QStringLiteral("build"), 0).toInt() == 1 ? megafig::Build::Realistic : megafig::Build::Heroic;
+    s.height = get("height", s.height);
+    s.ball = get("ball", s.ball);
+    s.socket = get("socket", s.socket);
+    s.socketMouth = get("socketMouth", s.socketMouth);
+    s.waistPeg = get("waistPeg", s.waistPeg);
+    s.waistRib = get("waistRib", s.waistRib);
+    s.waistHole = get("waistHole", s.waistHole);
+    s.pin = get("pin", s.pin);
+    s.pinRib = get("pinRib", s.pinRib);
+    s.pinHole = get("pinHole", s.pinHole);
+    s.grip = get("grip", s.grip);
+    s.studHole = get("studHole", s.studHole);
+    s.fit = get("fit", s.fit);
+    MegaFigureDialog dialog(s, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    s = dialog.settings();
+    prefs.setValue(key + QStringLiteral("build"), s.build == megafig::Build::Realistic ? 1 : 0);
+    const std::pair<const char*, double> values[] = {
+        {"height", s.height},     {"ball", s.ball},         {"socket", s.socket},   {"socketMouth", s.socketMouth},
+        {"waistPeg", s.waistPeg}, {"waistRib", s.waistRib}, {"waistHole", s.waistHole}, {"pin", s.pin},
+        {"pinRib", s.pinRib},     {"pinHole", s.pinHole},   {"grip", s.grip},       {"studHole", s.studHole},
+        {"fit", s.fit}};
+    for (const auto& [name, value] : values)
+        prefs.setValue(key + QLatin1String(name), value);
+    s.plate = printerVolume();
+    megafig::Made made;
+    try {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        struct RestoreCursor {
+            ~RestoreCursor() { QApplication::restoreOverrideCursor(); }
+        } restore;
+        made = megafig::make(m_stack, m_doc, s);
+    } catch (const std::exception& e) {
+        QMessageBox::warning(this, tr("Forge3D"), tr("The figure couldn't be made:\n%1").arg(QString::fromUtf8(e.what())));
+        return;
+    }
+    qInfo().noquote() << "Command:" << QString::fromStdString(m_stack.undoLabel());
+    if (!made.parts.empty())
+        setSelection(made.parts.front());
+    statusBar()->showMessage(made.onPlate ? tr("Mega-style figure made: %n pieces, put together on the plate. Sculpt on them, "
+                                               "then lay them out to print (Kit Layout).", nullptr, int(made.parts.size()))
+                                          : tr("Mega-style figure made: %n pieces, at the plate's middle (there wasn't room "
+                                               "for it clear of the other shapes).", nullptr, int(made.parts.size())),
+                             12000);
+}
 
 void MainWindow::startBrickFigure()
 {

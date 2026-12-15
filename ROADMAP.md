@@ -217,6 +217,7 @@ Gate to Phase 2: a new user prints a customised part within 10 minutes.
 | 186 | Brick Figure: the brick hair piece hanging below the head (long hair), clear of the torso and arms | Done (unreleased) |
 | 187 | Brick Figure: long brick hair clear of everywhere the arms turn | Done (unreleased) |
 | 188 | Less memory: a big mesh-engine result on its own kept as just its triangles | Done (unreleased) |
+| 189 | Mega-Style Figure: heroic and realistic blanks in separate pieces with Mega Construx's joints | Done (unreleased) |
 
 Slices 39–41 close the gaps found in the [Phase 1 gate review](docs/PHASE1_GATE.md).
 

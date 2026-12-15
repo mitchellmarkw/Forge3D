@@ -84,6 +84,8 @@ add_executable(Forge3D WIN32
     CutPartsPanel.h
     DisplayBaseDialog.h
     DisplayBaseDialog.cpp
+    MegaFigureDialog.h
+    MegaFigureDialog.cpp
     VariablesDialog.h
     VariablesDialog.cpp
     FormulaFields.h

@@ -1,0 +1,23 @@
+# Test sheet: 0.196.0, Slice 189: Mega-Style Figure
+
+Time needed: about 30 minutes, plus printing. Have a Mega Construx figure to try the pieces with.
+
+## Get the build
+
+Open the pull request **Mega-Style Figure**, open its Windows build check, download `Forge3D-windows-x64-…`.
+
+| # | Do this | You should see | Result |
+| --- | --- | --- | --- |
+| 1 | Figure Design tab | A new **Mega-Style Figure** button in the Figure group | |
+| 2 | Click it | A dialog: Build (label above the list), Height 50 mm, and the joints at Mega's sizes (3.80 / 4.00 / 3.30, 2.80 / 3.00 / 3.00, 1.80 / 2.00 / 2.00, 3.18, 5.00, fit 0.00) | |
+| 3 | Build: Heroic; Make Figure | 18 pieces named "Heroic …", standing together on the plate: a muscular figure (pecs, abs, square jaw, heavy boots) | |
+| 4 | Look round it | Holes: one in the back, one under each foot, a grip through each fist; the connectors at the shoulders and elbows; a belt with a buckle on the waist | |
+| 5 | Mega-Style Figure again: Realistic | 18 "Realistic …" pieces: a trimmer, straighter figure, rounder head | |
+| 6 | Hide a few pieces (the torso, an upper arm) | The neck ball, the T connector under the waist, the connectors' pegs in their holes | |
+| 7 | Change a joint size (say the socket openings to 3.4), Make Figure | Made; reopen the dialog: it remembers what you set; **Mega's Sizes** puts them back | |
+| 8 | Undo | The whole figure goes in one step | |
+| 9 | Sculpt on a piece (the torso) | Sculpting works on it like any shape | |
+| 10 | Kit Layout the pieces, print them | — | |
+| 11 | Put it together: the T connector's peg up through the waist into the torso; the thighs on the balls; the knees pegged; the arms' connectors | Everything goes together; the torso and legs move; the shoulders turn and swing; the elbows bend and turn; the wrists turn | |
+| 12 | Swap pieces with a real Mega Construx figure (a head, an arm connector, a hand) | They fit each other's joints | |
+| 13 | A Mega weapon in the hand; a Mega accessory in the back; stand it on studs | They fit | |

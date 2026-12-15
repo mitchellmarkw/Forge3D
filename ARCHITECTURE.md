@@ -2217,6 +2217,26 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Mega-Style Figure (slice 189, Forge3D 0.196.0)
+
+- `core/MegaFigure` (`megafig::build`, `make`): the body's shapes are distance fields (ellipsoids, rounded boxes and
+  tapered rods, blended) meshed as level sets (cell 0.08 mm, then `simplified` to 0.004 mm); every joint is exact,
+  turned solids (`lathe` about X, Y or Z) merged on or cut out. Sizes are at 50 mm, scaled by the height; the joints
+  aren't. Left pieces are made and mirrored for the right.
+- The connector (Mega's): a ball of R 2 cut flat 0.5 from its middle, a ribbed peg 2.4 long out of the flat face and
+  one out of its edge at right angles. The shoulder's: face peg into the torso's shoulder boss (which stops 0.6 short of
+  it, so the edge peg turns past), edge peg down into the upper arm. The elbow's (turned 180° about X): edge peg up
+  into the upper arm, face peg in into the lower arm (1.2 mm inward of the upper arm), whose top is round about the
+  hinge. Each piece has a pocket (R 2.15) for the connector's ball.
+- The knee: the thigh's inner half and the lower leg's outer half below and above it, each round (R 2.6) about the
+  knee's line, 0.1 apart; a ribbed peg out of the thigh's half into a hole in the lower leg's. The legs are 8 mm apart
+  (a foot on each of two studs).
+- The hips: balls hanging on necks from the T connector's bar, snapped into sockets (mouth smaller than the ball) in
+  the thighs' round tops; the waist has a channel over the bar, room round the thighs' tops and a loose hole for the
+  peg. The neck: the same ball on the torso, the socket in the head.
+- The app: `MegaFigureDialog` (build, height, joints; Mega's Sizes), its values kept in the preferences
+  (`megaFigure/...`); the pieces made together where there's room on the plate (`roomOnPlate`), one undo step.
+
 ## Less memory for big shapes (slice 188, Forge3D 0.195.0)
 
 - `MeshSolidImpl` is either a Manifold, or (`meshkernel::compacted`) just shared-point triangles and their
