@@ -2224,16 +2224,20 @@ and sharp across edges.
   turned solids (`lathe` about X, Y or Z) merged on or cut out. Sizes are at 50 mm, scaled by the height; the joints
   aren't. Left pieces are made and mirrored for the right.
 - The connector (Mega's): a ball of R 2 cut flat 0.5 from its middle, a ribbed peg 2.4 long out of the flat face and
-  one out of its edge at right angles. The shoulder's: face peg into the torso's shoulder boss (which stops 0.6 short of
-  it, so the edge peg turns past), edge peg down into the upper arm. The elbow's (turned 180° about X): edge peg up
-  into the upper arm, face peg in into the lower arm (1.2 mm inward of the upper arm), whose top is round about the
-  hinge. Each piece has a pocket (R 2.15) for the connector's ball.
+  one out of its edge at right angles. The shoulder's (turned so): edge peg in, into a hole in the middle of a cup in
+  the torso's shoulder (a ball of R 2.45 there, R 3.45 at its rim); face peg forward into the upper arm's round top,
+  which sits in the cup (round within it, so it turns), its dome at the back of the arm (its pocket open to the
+  back), and a slot in the arm's top for the edge peg as the arm swings out. The arm itself hangs beside the torso
+  (`cupX + upperR + 0.2`), so it swings clear of it. The elbow's: on the inside of the arm (1.2 mm in), edge peg up
+  into the upper arm, face peg out into the lower arm, whose top is round about the hinge. Each piece has a pocket
+  (R 2.15) for the connector's ball.
 - The knee: the thigh's inner half and the lower leg's outer half below and above it, each round (R 2.6) about the
   knee's line, 0.1 apart; a ribbed peg out of the thigh's half into a hole in the lower leg's. The legs are 8 mm apart
   (a foot on each of two studs).
-- The hips: balls hanging on necks from the T connector's bar, snapped into sockets (mouth smaller than the ball) in
-  the thighs' round tops; the waist has a channel over the bar, room round the thighs' tops and a loose hole for the
-  peg. The neck: the same ball on the torso, the socket in the head.
+- The T connector (as Mega's): a peg with two ribs, a collar (the waist sits on it, in a recess), a stem down between
+  the thighs (which are kept clear of it), an axle across its foot with a ball at each end (2.8 mm out). The thighs'
+  sockets open to the inside; their tops are round about the balls' line (R 3), and the waist is cut round that, so
+  they swing under it. The neck: the same ball on a stalk up from the torso's shoulders, the socket in the head.
 - The app: `MegaFigureDialog` (build, height, joints; Mega's Sizes), its values kept in the preferences
   (`megaFigure/...`); the pieces made together where there's room on the plate (`roomOnPlate`), one undo step.
 

@@ -181,12 +181,13 @@ MeshSolid mirrored(const MeshSolid& s)
 
 struct Look {
     double hipX = 4.0;               // the legs' middles (8 mm apart: a foot on each of two studs)
-    double kneeZ = 12.5, ballZ = 23.0, barZ = 27.3;
-    double waistBottom = 25.4, waistTop = 29.0, torsoTop = 41.0;
-    double shoulderZ = 38.0, elbowZ = 28.5, wristZ = 21.5;
-    double neckBallZ = 42.6, headBottom = 41.4, headTop = 50.0;
-    double backZ = 36.0;
-    double sx;                       // the shoulders' flat ends (the connectors sit against them)
+    double ballX = 2.8;              // the hip balls' middles (out to each side of the T connector)
+    double kneeZ = 12.0, ballZ = 22.0;
+    double collarBottom = 25.1, collarTop = 25.9, waistBottom = 25.2, waistTop = 29.0, torsoTop = 40.6;
+    double shoulderZ = 37.0, elbowZ = 28.5, wristZ = 21.5;
+    double neckBallZ = 43.4, headBottom = 42.0, headTop = 50.0;
+    double backZ = 35.5;
+    double cupX;                     // the shoulders' cups (the arms' round tops turn in them)
     double torsoHalfW;               // the torso, below the shoulders
     double waistHalfW, waistHalfD;
     double thighR, kneeHalf, shinR;
@@ -197,11 +198,11 @@ Look lookFor(Build b)
 {
     Look k;
     if (b == Build::Heroic) {
-        k.sx = 8.6, k.torsoHalfW = 6.1, k.waistHalfW = 4.9, k.waistHalfD = 3.6;
+        k.cupX = 6.6, k.torsoHalfW = 6.1, k.waistHalfW = 4.9, k.waistHalfD = 3.6;
         k.thighR = 3.2, k.kneeHalf = 2.9, k.shinR = 2.8;
         k.upperR = 2.6, k.foreR = 2.0, k.foreBulge = 2.5, k.fistHalf = 2.2;
     } else {
-        k.sx = 8.2, k.torsoHalfW = 5.7, k.waistHalfW = 4.7, k.waistHalfD = 3.4;
+        k.cupX = 6.4, k.torsoHalfW = 5.8, k.waistHalfW = 4.7, k.waistHalfD = 3.4;
         k.thighR = 2.9, k.kneeHalf = 2.8, k.shinR = 2.5;
         k.upperR = 2.3, k.foreR = 1.9, k.foreBulge = 2.2, k.fistHalf = 2.05;
     }
@@ -250,18 +251,23 @@ std::vector<Part> build(const Settings& s)
     const double edge = 0.08 * std::min(sc, 1.0);
     const double f = s.fit;
     const double pinHoleR = (s.pinHole + f) / 2, socketR = (s.socket + f) / 2, mouthR = (s.socketMouth + f) / 2;
+    const double pocketR = kConnR + 0.15 + f / 2;  // (round a connector's ball)
 
     // Where things are.
-    const double hipX = X(k.hipX), kneeZ = Z(k.kneeZ), ballZ = Z(k.ballZ), barZ = Z(k.barZ);
+    const double hipX = X(k.hipX), ballX = k.ballX, kneeZ = Z(k.kneeZ), ballZ = Z(k.ballZ);
+    const double collarBottom = Z(k.collarBottom), collarTop = Z(k.collarTop);
     const double waistBottom = Z(k.waistBottom), waistTop = Z(k.waistTop), torsoTop = Z(k.torsoTop);
     const double shoulderZ = Z(k.shoulderZ), elbowZ = Z(k.elbowZ), wristZ = Z(k.wristZ);
     const double neckBallZ = Z(k.neckBallZ), headBottom = Z(k.headBottom), headTop = Z(k.headTop);
-    const double sx = X(k.sx), xc = sx + kConnFlat + 0.2;  // the shoulder connector's middle
-    const double bx = xc - 1.1;                                // the shoulder bosses' ends
-    const double xf = xc - 1.2;                                 // the lower arm's middle
-    const double barR = 1.1, neckR = 1.1;
-    const double domeR = X(3.0);                                // the thighs' round tops
-    const double kneeR = 2.6;                                   // the knee's round ends
+    const double upperR = X(k.upperR), foreR = X(k.foreR), foreBulge = X(k.foreBulge), fist = X(k.fistHalf);
+    const double cx = X(k.cupX);                   // the shoulder: the cup's (and the connector's) middle
+    const double ax = cx + upperR + 0.2;           // the arm's middle (beside the torso)
+    const double ex = ax - 1.2;                    // the elbow connector's middle (inside the arm)
+    const double cupR = kConnR + 0.45 + f / 2;     // the cup round the arm's round top...
+    const double cupWide = 3.45 + f / 2;           // ...and wider at its rim (the face peg turns in it)
+    const double domeR = 3.0;                      // the thighs' round tops (about the hip balls' line)
+    const double kneeR = 2.6;                      // the knee's round ends
+    const double stemHalf = 0.9;                   // the T connector's stem (between the thighs)
 
     std::vector<Part> parts;
     const auto add = [&](const std::string& name, const MeshSolid& solid) {
@@ -273,13 +279,13 @@ std::vector<Part> build(const Settings& s)
         const Field head = [&](const Vec3& p) {
             double d;
             if (heroic) {
-                d = ellipsoid(p, {0, X(0.3), Z(46.8)}, {X(3.6), X(3.9), Z(3.4)});
-                d = blend(d, box(p, {0, X(-0.6), Z(43.9)}, {X(3.0), X(3.0), Z(2.0)}, X(1.2)), X(0.9));  // the jaw
-                d = blend(d, ellipsoid(p, {0, X(-3.1), Z(46.5)}, {X(3.0), X(0.9), Z(0.7)}), X(0.5));      // the brow
-                d = blend(d, ellipsoid(p, {0, X(-3.5), Z(45.2)}, {X(0.6), X(0.6), Z(0.9)}), X(0.4));      // the nose
+                d = ellipsoid(p, {0, X(0.3), Z(46.9)}, {X(3.6), X(3.9), Z(3.2)});
+                d = blend(d, box(p, {0, X(-0.6), Z(44.2)}, {X(3.0), X(3.0), Z(2.0)}, X(1.2)), X(0.9));  // the jaw
+                d = blend(d, ellipsoid(p, {0, X(-3.1), Z(46.7)}, {X(3.0), X(0.9), Z(0.7)}), X(0.5));      // the brow
+                d = blend(d, ellipsoid(p, {0, X(-3.5), Z(45.5)}, {X(0.6), X(0.6), Z(0.9)}), X(0.4));      // the nose
             } else {
-                d = ellipsoid(p, {0, X(0.2), Z(46.1)}, {X(3.8), X(4.1), Z(4.2)});
-                d = blend(d, box(p, {0, X(-0.8), Z(43.6)}, {X(2.7), X(2.8), Z(1.8)}, X(1.2)), X(0.9));
+                d = ellipsoid(p, {0, X(0.2), Z(46.2)}, {X(3.8), X(4.1), Z(4.0)});
+                d = blend(d, box(p, {0, X(-0.8), Z(43.9)}, {X(2.7), X(2.8), Z(1.8)}, X(1.2)), X(0.9));
             }
             return std::max({d, headBottom - p[2], p[2] - headTop});
         };
@@ -288,70 +294,88 @@ std::vector<Part> build(const Settings& s)
         add("Head", h);
     }
 
-    // ---- Torso: the neck's ball on top, holes for the shoulders, the back's accessory and the waist peg.
+    // ---- Torso: the neck's ball up on a stalk; a cup in each shoulder with the connector's hole in it;
+    // holes for the back's accessory and the waist peg.
     {
         const double halfW = X(k.torsoHalfW);
         const Field torso = [&](const Vec3& p) {
             double d;
             if (heroic) {
-                d = ellipsoid(p, {0, 0, Z(37.0)}, {halfW, X(4.2), Z(4.6)});
-                d = blend(d, box(p, {0, 0, Z(31.6)}, {X(5.0), X(3.6), Z(2.8)}, X(1.5)), X(1.2));          // the belly
+                d = ellipsoid(p, {0, 0, Z(36.0)}, {halfW, X(4.2), Z(4.8)});
+                d = blend(d, box(p, {0, 0, Z(31.4)}, {X(5.0), X(3.6), Z(2.6)}, X(1.5)), X(1.2));          // the belly
                 for (const double sgn : {-1.0, 1.0}) {
-                    d = blend(d, ellipsoid(p, {sgn * X(2.9), X(-2.9), Z(37.6)}, {X(3.0), X(1.7), Z(2.1)}), X(0.8));  // pecs
-                    d = blend(d, ellipsoid(p, {sgn * X(3.8), X(0.6), Z(40.0)}, {X(3.0), X(2.6), Z(1.7)}), X(0.9));   // traps
-                    d = blend(d, ellipsoid(p, {sgn * X(4.4), X(0.8), Z(35.4)}, {X(1.8), X(3.0), Z(3.4)}), X(0.9));   // lats
-                    for (const double z : {30.6, 32.3, 34.0})
+                    d = blend(d, ellipsoid(p, {sgn * X(2.9), X(-2.9), Z(36.6)}, {X(3.0), X(1.7), Z(2.1)}), X(0.8));  // pecs
+                    d = blend(d, ellipsoid(p, {sgn * X(3.6), X(0.5), Z(39.6)}, {X(2.8), X(2.6), Z(1.6)}), X(0.9));   // traps
+                    d = blend(d, ellipsoid(p, {sgn * X(4.4), X(0.8), Z(34.6)}, {X(1.8), X(3.0), Z(3.2)}), X(0.9));   // lats
+                    for (const double z : {30.3, 31.9, 33.5})
                         d = blend(d, ellipsoid(p, {sgn * X(1.1), X(-3.45), Z(z)}, {X(1.0), X(0.5), Z(0.75)}), X(0.3));  // abs
                 }
             } else {
-                d = box(p, {0, 0, Z(37.2)}, {halfW, X(3.9), Z(3.9)}, X(2.0));
-                d = blend(d, box(p, {0, 0, Z(31.6)}, {X(4.8), X(3.4), Z(2.8)}, X(1.5)), X(1.2));
+                d = box(p, {0, 0, Z(36.2)}, {halfW, X(3.9), Z(3.9)}, X(2.0));
+                d = blend(d, box(p, {0, 0, Z(31.4)}, {X(4.8), X(3.4), Z(2.6)}, X(1.5)), X(1.2));
                 for (const double sgn : {-1.0, 1.0})
-                    d = blend(d, ellipsoid(p, {sgn * X(3.6), X(0.4), Z(40.0)}, {X(2.6), X(2.3), Z(1.4)}), X(0.8));
+                    d = blend(d, ellipsoid(p, {sgn * X(3.4), X(0.4), Z(39.6)}, {X(2.4), X(2.3), Z(1.4)}), X(0.8));
             }
-            d = std::max({d, waistTop - p[2], p[2] - torsoTop, std::abs(p[0]) - halfW});
-            // The shoulders: a round boss out to each flat end, for the connector's face peg (short of the
-            // connector, so its edge peg turns past it).
+            d = std::max(d, std::abs(p[0]) - halfW);
+            // The shoulders: rounded out to the cups (round them, a wall thick).
             for (const double sgn : {-1.0, 1.0}) {
                 const Vec3 q{sgn * p[0], p[1], p[2]};
-                d = std::min(d, cylinderX(q, 0, shoulderZ, 2.1, halfW - 1.0, bx));
+                d = blend(d, ellipsoid(q, {cx - 1.6, X(0.1), shoulderZ + 0.1}, {2.6, cupWide + 0.85, cupWide + 0.5}), X(1.2));
             }
-            return d;
+            return std::max({d, waistTop - p[2], p[2] - torsoTop, std::abs(p[0]) - cx});
         };
-        MeshSolid t = solidOf(torso, {-sx, X(-6), waistTop}, {sx, X(6), torsoTop}, edge);
+        MeshSolid t = solidOf(torso, {-cx, X(-6), waistTop}, {cx, X(6), torsoTop}, edge);
         // The back: how far out it is at the accessory hole.
         double backY = X(6);
         while (backY > 0 && torso({0, backY, Z(k.backZ)}) > 0)
             backY -= 0.02;
-        std::vector<MeshSolid> holes{
-            rodAlong(Axis::Z, {0, 0, 0}, (s.waistHole + f) / 2, waistTop - 1, waistTop + 4.3),
-            rodAlong(Axis::X, {0, 0, shoulderZ}, pinHoleR, bx - kHoleDepth, bx + 1),
-            rodAlong(Axis::X, {0, 0, shoulderZ}, pinHoleR, -bx - 1, -bx + kHoleDepth)};
+        std::vector<MeshSolid> holes{rodAlong(Axis::Z, {0, 0, 0}, (s.waistHole + f) / 2, waistTop - 1, waistTop + 4.3)};
+        for (const double sgn : {-1.0, 1.0}) {
+            // The cup: round where the arm's round top turns, wider at its rim.
+            holes.push_back(ball({sgn * cx, 0, shoulderZ}, cupR));
+            holes.push_back(sgn > 0 ? rodAlong(Axis::X, {0, 0, shoulderZ}, cupWide, cx - 1.45, cx + 1)
+                                    : rodAlong(Axis::X, {0, 0, shoulderZ}, cupWide, -cx - 1, -cx + 1.45));
+            // The connector's edge peg's hole, in the cup's middle.
+            holes.push_back(sgn > 0 ? rodAlong(Axis::X, {0, 0, shoulderZ}, pinHoleR, cx - cupR - kHoleDepth, cx)
+                                    : rodAlong(Axis::X, {0, 0, shoulderZ}, pinHoleR, -cx, -cx + cupR + kHoleDepth));
+        }
         if (s.grip > 0)
             holes.push_back(rodAlong(Axis::Y, {0, 0, Z(k.backZ)}, (s.grip + f) / 2, backY - 3.0, backY + 2));
         t = minus(t, holes);
-        // The neck and its ball.
-        t = unionOf({t, rodAlong(Axis::Z, {0, 0, 0}, neckR, torsoTop - 0.5, neckBallZ), ball({0, 0, neckBallZ}, s.ball / 2)});
+        // The neck: a stalk up from the shoulders, the ball on top.
+        t = unionOf({t,
+                     lathe(Axis::Z, {0, 0, 0},
+                           {{torsoTop - 1.0, 2.1}, {torsoTop, 1.9}, {torsoTop + 0.8, 1.35}, {neckBallZ - 1.0, 1.15}, {neckBallZ, 1.15}}),
+                     ball({0, 0, neckBallZ}, s.ball / 2)});
         add("Torso", t);
     }
 
-    // ---- T connector: its peg up through the waist into the torso; a bar; the hips' balls hanging from it.
+    // ---- T connector: a ribbed peg up through the waist into the torso, a collar the waist sits on,
+    // a stem down between the thighs, and the hips' balls out to each side at its foot.
     {
         const double pegTop = waistTop + 4.0;
-        const double r = s.waistPeg / 2, rr = s.waistRib / 2, rib = waistTop + 1.6;
-        std::vector<MeshSolid> pieces{
-            lathe(Axis::Z, {0, 0, 0}, {{barZ - 0.5, r}, {rib, r}, {rib + 0.1, rr}, {rib + 0.6, rr}, {rib + 0.7, r},
-                                       {pegTop - 0.2, r}, {pegTop, r - 0.2}}),
-            rodAlong(Axis::X, {0, 0, barZ}, barR, -hipX, hipX)};
-        for (const double sgn : {-1.0, 1.0}) {
-            pieces.push_back(ball({sgn * hipX, 0, barZ}, barR));
-            pieces.push_back(rodAlong(Axis::Z, {sgn * hipX, 0, 0}, neckR, ballZ, barZ));
-            pieces.push_back(ball({sgn * hipX, 0, ballZ}, s.ball / 2));
+        const double r = s.waistPeg / 2, rr = s.waistRib / 2;
+        std::vector<std::array<double, 2>> pegProfile{{collarTop - 0.3, r}};
+        for (const double rib : {waistTop + 1.0, waistTop + 2.4}) {  // (two ribs, in the torso)
+            pegProfile.push_back({rib, r});
+            pegProfile.push_back({rib + 0.1, rr});
+            pegProfile.push_back({rib + 0.5, rr});
+            pegProfile.push_back({rib + 0.6, r});
         }
+        pegProfile.push_back({pegTop - 0.2, r});
+        pegProfile.push_back({pegTop, r - 0.2});
+        const double cw = std::max(2.4, s.waistPeg / 2 + 1.0), cd = std::max(1.5, s.waistPeg / 2 + 0.2);
+        std::vector<MeshSolid> pieces{
+            lathe(Axis::Z, {0, 0, 0}, pegProfile),
+            meshkernel::extruded({{{-cw, -cd}, {cw, -cd}, {cw, cd}, {-cw, cd}}}, collarBottom, collarTop),           // the collar
+            meshkernel::extruded({{{-stemHalf, -1.2}, {stemHalf, -1.2}, {stemHalf, 1.2}, {-stemHalf, 1.2}}}, ballZ - 1.0, collarBottom + 0.1),
+            rodAlong(Axis::X, {0, 0, ballZ}, 1.0, -ballX, ballX)};
+        for (const double sgn : {-1.0, 1.0})
+            pieces.push_back(ball({sgn * ballX, 0, ballZ}, s.ball / 2));
         add("T connector", unionOf(pieces));
     }
 
-    // ---- Waist: over the bar (it sits on it and turns with it), free on the peg; room for the thighs.
+    // ---- Waist: sits on the T connector's collar, free on its peg; room for the thighs' tops.
     {
         const double hw = X(k.waistHalfW) + X(0.2), hd = X(k.waistHalfD) + X(0.3);
         const Field waist = [&](const Vec3& p) {
@@ -359,16 +383,16 @@ std::vector<Part> build(const Settings& s)
             if (heroic)  // a belt with a buckle
                 d = blend(d, box(p, {0, -hd + X(0.2), waistTop - X(1.0)}, {X(1.6), X(0.6), X(0.9)}, X(0.3)), X(0.2));
             d = std::max({d, waistBottom - p[2], p[2] - waistTop});
-            for (const double sgn : {-1.0, 1.0})
-                d = std::max(d, domeR + 0.3 - len3(p[0] - sgn * hipX, p[1], p[2] - ballZ));
+            // (the thighs' round tops turn under it)
+            if (std::abs(p[0]) > stemHalf + 0.05)
+                d = std::max(d, domeR + 0.15 - std::hypot(p[1], p[2] - ballZ));
             return d;
         };
         MeshSolid w = solidOf(waist, {-hw, -hd - X(1), waistBottom}, {hw, hd, waistTop}, edge);
-        const double c = barR + 0.15;
-        w = minus(w, {meshkernel::extruded({{{-hipX - barR - 0.3, -c}, {hipX + barR + 0.3, -c}, {hipX + barR + 0.3, c},
-                                             {-hipX - barR - 0.3, c}}},
-                                           waistBottom - 1, barZ),
-                      rodAlong(Axis::X, {0, 0, barZ}, c, -hipX - barR - 0.3, hipX + barR + 0.3),
+        const double cw = std::max(2.4, s.waistPeg / 2 + 1.0) + 0.15, cd = std::max(1.5, s.waistPeg / 2 + 0.2) + 0.15;
+        w = minus(w, {meshkernel::extruded({{{-cw, -cd}, {cw, -cd}, {cw, cd}, {-cw, cd}}}, waistBottom - 1, collarTop + 0.05),
+                      meshkernel::extruded({{{-stemHalf - 0.15, -1.35}, {stemHalf + 0.15, -1.35}, {stemHalf + 0.15, 1.35}, {-stemHalf - 0.15, 1.35}}},
+                                           waistBottom - 1, collarTop),
                       rodAlong(Axis::Z, {0, 0, 0}, (s.waistRib + 0.2 + f) / 2, waistBottom - 1, waistTop + 1)});
         add("Waist", w);
     }
@@ -381,13 +405,14 @@ std::vector<Part> build(const Settings& s)
         const Field organic = [&](const Vec3& p) {
             double d = rod(p, {c, 0, ballZ}, {c, 0, kneeZ + 1.0}, thighR, thighR - X(0.5));
             if (heroic)
-                d = blend(d, ellipsoid(p, {c, X(-0.4), Z(19.0)}, {thighR, thighR + X(0.2), Z(5.0)}), X(1.0));  // the quads
-            return d;
+                d = blend(d, ellipsoid(p, {c, X(-0.4), Z(18.0)}, {thighR, thighR + X(0.2), Z(4.8)}), X(1.0));  // the quads
+            // Clear of the T connector's stem.
+            return std::max(d, stemHalf + 0.15 - p[0]);
         };
         const double top = kneeZ + kneeR + 0.15;
         const Field t = [&](const Vec3& p) {
-            // Round on top (it turns on the ball; nothing above the ball's height but within the dome)...
-            const double dome = std::min(len3(p[0] - c, p[1], p[2] - ballZ) - domeR, ballZ - p[2] > 0 ? ballZ - p[2] - 1e3 : p[2] - ballZ);
+            // Round on top about the hip balls' line (it swings on the ball, under the waist)...
+            const double dome = p[2] > ballZ ? std::hypot(p[1], p[2] - ballZ) - domeR : ballZ - p[2] - 1e3;
             const double upper = std::max({organic(p), dome, top - p[2]});
             // ...and at the knee, its inner half: round about the knee's line.
             const double tab = std::max({std::min(std::max(organic(p), kneeZ - p[2]), cylinderX(p, 0, kneeZ, kneeR, c - kneeHalf, c - 0.05)),
@@ -395,7 +420,8 @@ std::vector<Part> build(const Settings& s)
             return std::min(upper, tab);
         };
         thigh = solidOf(t, {c - thighR - 1, -thighR - 1, kneeZ - kneeR}, {c + thighR + 1, thighR + 1, ballZ + domeR}, edge);
-        thigh = minus(thigh, {ball({c, 0, ballZ}, socketR), rodAlong(Axis::Z, {c, 0, 0}, mouthR, ballZ, ballZ + domeR + 1)});
+        // The socket for the hip ball, its opening on the inside.
+        thigh = minus(thigh, {ball({ballX, 0, ballZ}, socketR), rodAlong(Axis::X, {0, 0, ballZ}, mouthR, -1, ballX)});
         // The knee's peg, out of the inner half into the lower leg's outer half.
         thigh = unionOf({thigh, peg(Axis::X, {c - 0.05, 0, kneeZ}, kPegLength, s.pin, s.pinRib)});
 
@@ -403,11 +429,11 @@ std::vector<Part> build(const Settings& s)
         const Field organicShin = [&](const Vec3& p) {
             double d = rod(p, {c, 0, kneeZ}, {c, 0, Z(3.5)}, shinR, shinR - X(0.3));
             if (heroic) {
-                d = blend(d, ellipsoid(p, {c, X(0.9), Z(8.5)}, {X(2.6), X(2.4), Z(3.2)}), X(0.9));        // the calf
+                d = blend(d, ellipsoid(p, {c, X(0.9), Z(8.2)}, {X(2.6), X(2.4), Z(3.0)}), X(0.9));        // the calf
                 d = blend(d, rod(p, {c, 0, Z(5.4)}, {c, 0, Z(4.2)}, shinR + X(0.5), shinR + X(0.5)), X(0.6));  // the boot's top
                 d = blend(d, box(p, {c, X(-1.4), Z(1.8)}, {X(3.2), X(4.6), Z(1.8)}, X(0.8)), X(0.8));     // the boot
             } else {
-                d = blend(d, ellipsoid(p, {c, X(0.7), Z(8.6)}, {X(2.3), X(2.1), Z(3.0)}), X(0.8));
+                d = blend(d, ellipsoid(p, {c, X(0.7), Z(8.3)}, {X(2.3), X(2.1), Z(2.9)}), X(0.8));
                 d = blend(d, box(p, {c, X(-1.3), Z(1.6)}, {X(3.0), X(4.3), Z(1.6)}, X(0.8)), X(0.8));
             }
             return std::max(d, -p[2]);
@@ -427,32 +453,49 @@ std::vector<Part> build(const Settings& s)
     }
 
     // ---- The arms (the left one; the right mirrored): upper arm, lower arm, hand, two connectors.
-    const double upperR = X(k.upperR), foreR = X(k.foreR), foreBulge = X(k.foreBulge), fist = X(k.fistHalf);
+    //  Shoulder: the connector's edge peg goes in, into the torso's cup; its face peg forward into the
+    //  upper arm's round top, its dome at the back of the arm. So the arm swings forward and back (the
+    //  connector turning in the torso) and out to the side (the arm turning on the face peg).
+    //  Elbow: the connector on the inside of the arm, its edge peg up into the upper arm (the arm turns)
+    //  and its face peg out into the lower arm (the elbow bends).
     MeshSolid upper, fore, hand;
     {
+        const Vec3 C{cx, 0, shoulderZ};
         const Field u = [&](const Vec3& p) {
-            double d = rod(p, {xc, 0, shoulderZ - 1.8}, {xc, 0, elbowZ + 3.0}, upperR, upperR - X(0.3));
-            d = blend(d, ellipsoid(p, {xc + X(0.2), 0, shoulderZ - 1.6}, {upperR + X(0.3), upperR + X(0.3), X(2.2)}), X(0.8));  // the deltoid
+            double d = rod(p, {ax, 0, shoulderZ - 1.2}, {ax, 0, elbowZ + 3.0}, upperR, upperR - X(0.3));
+            d = blend(d, ellipsoid(p, {ax - X(0.3), X(-0.1), shoulderZ - 0.8}, {upperR + X(0.4), upperR + X(0.4), X(2.4)}), X(0.8));  // the deltoid
+            d = blend(d, ellipsoid(p, {cx + 0.9, -0.4, shoulderZ}, {2.6, 3.2, 2.4}), 0.8);  // the round top (in the cup)
             if (heroic)
-                d = blend(d, ellipsoid(p, {xc, X(-0.8), (shoulderZ + elbowZ) / 2}, {X(2.4), X(2.4), X(2.4)}), X(0.8));  // the biceps
-            // Clear of the torso's shoulder boss, and above the elbow connector.
-            d = std::max(d, -std::max(std::hypot(p[1], p[2] - shoulderZ) - 2.35, p[0] - (sx + 0.15)));
+                d = blend(d, ellipsoid(p, {ax, X(-0.8), (shoulderZ + elbowZ) / 2 - X(0.4)}, {X(2.4), X(2.4), X(2.4)}), X(0.8));  // the biceps
+            // In the torso's cup: round there, so it turns in it.
+            if (p[0] < cx - 1.4)
+                d = std::max(d, len3(p[0] - C[0], p[1], p[2] - C[2]) - (cupR - 0.15));
+            else if (p[0] < cx + 0.2)
+                d = std::max(d, std::hypot(p[1], p[2] - C[2]) - (cupWide - 0.2));
             return std::max(d, elbowZ + kConnR + 0.2 - p[2]);
         };
-        upper = solidOf(u, {xc - upperR - 1, -upperR - 1.5, elbowZ}, {xc + upperR + 1.5, upperR + 1, shoulderZ + kConnR + 1}, edge);
-        upper = minus(upper, {ball({xc, 0, shoulderZ}, kConnR + 0.15 + f / 2), ball({xc, 0, elbowZ}, kConnR + 0.15 + f / 2),
-                              rodAlong(Axis::Z, {xc, 0, 0}, pinHoleR, shoulderZ - kConnR - kHoleDepth, shoulderZ),
-                              rodAlong(Axis::Z, {xc, 0, 0}, pinHoleR, elbowZ, elbowZ + kConnR + kHoleDepth)});
+        upper = solidOf(u, {cx - 3, -upperR - 4, elbowZ}, {ax + upperR + 1.5, upperR + 3.5, shoulderZ + 4}, edge);
+        upper = minus(upper, {
+            // The shoulder connector: its ball in from the back, its face peg's hole forward, and a slot for
+            // its edge peg (which stays level as the arm swings out).
+            ball(C, pocketR), rodAlong(Axis::Y, C, pocketR, 0, 6),
+            rodAlong(Axis::Y, C, pinHoleR, -kConnFlat - kHoleDepth, 0),
+            meshkernel::extruded({{{cx - 6, -s.pinRib / 2 - 0.2}, {cx + s.pinRib / 2 + 0.2, -s.pinRib / 2 - 0.2},
+                                   {cx + s.pinRib / 2 + 0.2, s.pinRib / 2 + 0.2}, {cx - 6, s.pinRib / 2 + 0.2}}},
+                                 shoulderZ - s.pinRib / 2 - 0.2, shoulderZ + 6),
+            // The elbow connector's ball and its edge peg's hole.
+            ball({ex, 0, elbowZ}, pocketR), rodAlong(Axis::Z, {ex, 0, 0}, pinHoleR, elbowZ, elbowZ + kConnR + kHoleDepth)});
 
+        const double xf = ax;  // (the lower arm under the upper)
         const Field lo = [&](const Vec3& p) {
-            double d = rod(p, {xf, 0, elbowZ}, {xf, X(-0.2), wristZ + 1.0}, 2.0, foreR);
+            double d = rod(p, {xf, 0, elbowZ}, {xf, X(-0.2), wristZ + 1.0}, 2.2, foreR);
             d = blend(d, ellipsoid(p, {xf, X(-0.3), elbowZ - X(2.8)}, {foreBulge, foreBulge, X(2.6)}), X(0.8));
             return std::max(d, wristZ - p[2]);
         };
         fore = solidOf(lo, {xf - X(3.5), X(-3.5), wristZ}, {xf + X(3.5), X(3.5), elbowZ + 2.5}, edge);
-        fore = minus(fore, {ball({xc, 0, elbowZ}, kConnR + 0.15 + f / 2),
-                            rodAlong(Axis::X, {0, 0, elbowZ}, pinHoleR, xc - kConnFlat - kHoleDepth, xc),
-                            rodAlong(Axis::Z, {xc, 0, 0}, s.pinRib / 2 + 0.2, elbowZ, elbowZ + 6),
+        fore = minus(fore, {ball({ex, 0, elbowZ}, pocketR),
+                            rodAlong(Axis::X, {0, 0, elbowZ}, pinHoleR, ex, ex + kConnFlat + kHoleDepth),
+                            rodAlong(Axis::Z, {ex, 0, 0}, s.pinRib / 2 + 0.2, elbowZ, elbowZ + 6),
                             rodAlong(Axis::Z, {xf, 0, 0}, pinHoleR, wristZ - 1, wristZ + kHoleDepth)});
 
         const double fz = wristZ - fist - 0.1;  // the fist's middle
@@ -468,12 +511,11 @@ std::vector<Part> build(const Settings& s)
             hand = minus(hand, {rodAlong(Axis::Y, {xf, 0, fz}, (s.grip + f) / 2, -fist - 3, fist + 3)});
         hand = unionOf({hand, peg(Axis::Z, {xf, 0, wristZ}, kPegLength, s.pin, s.pinRib)});
     }
-    // The connectors: the shoulder's face peg into the torso, its edge peg down into the upper arm; the
-    // elbow's edge peg up into the upper arm, its face peg in, into the lower arm.
+    // The connectors, turned to their places (the base one: face peg -X, edge peg -Z, dome +X).
     const MeshSolid conn = connector(s);
-    Transform shoulder = Transform::translation({xc, 0, shoulderZ});
-    Transform elbow;
-    elbow.m = {{{1, 0, 0, xc}, {0, -1, 0, 0}, {0, 0, -1, elbowZ}}};
+    Transform shoulder, elbow;
+    shoulder.m = {{{0, 0, 1, cx}, {1, 0, 0, 0}, {0, 1, 0, shoulderZ}}};  // edge peg in (-X), face peg forward (-Y), dome back
+    elbow.m = {{{-1, 0, 0, ex}, {0, 1, 0, 0}, {0, 0, -1, elbowZ}}};      // edge peg up, face peg out (+X), dome in
     const MeshSolid shoulderConn = meshkernel::transformed(conn, shoulder), elbowConn = meshkernel::transformed(conn, elbow);
 
     add("Left upper arm", upper);

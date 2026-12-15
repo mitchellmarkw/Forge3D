@@ -96,10 +96,10 @@ TEST_CASE("Mega-style figure: the pieces, and how they go together", "[megafig]"
         // The foot's stud hole (empty up to 1.9 mm), the hand's grip and the back's accessory hole.
         CHECK(overlap(p["Left lower leg"], meshkernel::extruded({{{2.3, -2.9}, {5.7, -2.9}, {5.7, 0.5}, {2.3, 0.5}}}, 0.1, 1.8)) < 0.02);
         CHECK(overlap(p["Left lower leg"], meshkernel::extruded({{{2.0, -3.2}, {6.0, -3.2}, {6.0, 0.8}, {2.0, 0.8}}}, 2.0, 2.5)) > 1.0);
-        const double hx = heroic ? 8.1 : 7.7, hz = heroic ? 19.2 : 19.35;  // (the grip's middle)
+        const double hx = heroic ? 9.4 : 8.9, hz = heroic ? 19.2 : 19.35;  // (the grip's middle)
         CHECK(overlap(p["Left hand"], meshkernel::extruded({{{hx - 1.1, -4}, {hx + 1.1, -4}, {hx + 1.1, 4}, {hx - 1.1, 4}}}, hz - 1.1, hz + 1.1)) < 0.02);
         CHECK(overlap(p["Left hand"], meshkernel::extruded({{{hx - 2.5, -4}, {hx + 2.5, -4}, {hx + 2.5, 4}, {hx - 2.5, 4}}}, hz - 2.5, hz + 2.5)) > 5.0);
-        CHECK(overlap(p["Torso"], meshkernel::extruded({{{-1.0, 1.6}, {1.0, 1.6}, {1.0, 8.0}, {-1.0, 8.0}}}, 35.0, 37.0)) < 0.05);
+        CHECK(overlap(p["Torso"], meshkernel::extruded({{{-1.0, 1.6}, {1.0, 1.6}, {1.0, 8.0}, {-1.0, 8.0}}}, 34.5, 36.5)) < 0.05);
     }
     megafig::Settings bad;
     bad.height = 30;
