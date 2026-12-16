@@ -4,6 +4,7 @@
 #include "forge/core/MegaFigure.h"
 #include "forge/core/MeshKernel.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdio>
@@ -12,6 +13,7 @@
 #include <string>
 
 using namespace forge;
+using Catch::Approx;
 
 namespace {
 
@@ -63,6 +65,16 @@ TEST_CASE("Mega-style figure: the pieces, and how they go together", "[megafig]"
         CHECK(all.max[2] < 50.5);
         CHECK(all.max[0] - all.min[0] > 21.0);
         CHECK(all.max[0] - all.min[0] < 26.0);
+        // Mega's measured sizes: the T connector 14.3 long, its balls 11.16 across; the connector's
+        // torso peg 4.5 out of its 4 mm ball, its arm peg 3.2 out of its flat face (0.5 from its middle).
+        const Bounds tb = parts[2].mesh.bounds();
+        CHECK(parts[2].name == "T connector");
+        CHECK(tb.size()[2] == Approx(14.3).margin(0.02));
+        CHECK(tb.size()[0] == Approx(11.16).margin(0.02));
+        const Bounds cb = parts[10].mesh.bounds();
+        CHECK(parts[10].name == "Left shoulder connector");
+        CHECK(cb.size()[0] == Approx(2.0 + 2.0 + 4.5).margin(0.03));
+        CHECK(cb.size()[1] == Approx(2.0 + 0.5 + 3.2).margin(0.03));
         // The right side the left's mirror.
         for (const std::string side : {"upper arm", "lower arm", "hand", "shoulder connector", "elbow connector", "thigh", "lower leg"}) {
             INFO(side);
@@ -96,16 +108,16 @@ TEST_CASE("Mega-style figure: the pieces, and how they go together", "[megafig]"
         // The foot's stud hole (empty up to 1.9 mm), the hand's grip and the back's accessory hole.
         CHECK(overlap(p["Left lower leg"], meshkernel::extruded({{{2.3, -2.9}, {5.7, -2.9}, {5.7, 0.5}, {2.3, 0.5}}}, 0.1, 1.8)) < 0.02);
         CHECK(overlap(p["Left lower leg"], meshkernel::extruded({{{2.0, -3.2}, {6.0, -3.2}, {6.0, 0.8}, {2.0, 0.8}}}, 2.0, 2.5)) > 1.0);
-        const double hx = heroic ? 9.4 : 8.9, hz = 18.41;  // (the grip's middle)
+        const double hx = heroic ? 9.2 : 8.7, hz = 18.21;  // (the grip's middle)
         CHECK(overlap(p["Left hand"], meshkernel::extruded({{{hx - 1.1, -4}, {hx + 1.1, -4}, {hx + 1.1, 4}, {hx - 1.1, 4}}}, hz - 1.1, hz + 1.1)) < 0.02);
         CHECK(overlap(p["Left hand"], meshkernel::extruded({{{hx - 2.5, -4}, {hx + 2.5, -4}, {hx + 2.5, 4}, {hx - 2.5, 4}}}, hz - 2.5, hz + 2.5)) > 5.0);
-        CHECK(overlap(p["Torso"], meshkernel::extruded({{{-1.0, 1.6}, {1.0, 1.6}, {1.0, 8.0}, {-1.0, 8.0}}}, 34.5, 36.5)) < 0.05);
+        CHECK(overlap(p["Torso"], meshkernel::extruded({{{-1.0, 1.6}, {1.0, 1.6}, {1.0, 8.0}, {-1.0, 8.0}}}, 33.4, 35.4)) < 0.05);
     }
     megafig::Settings bad;
     bad.height = 30;
     CHECK_THROWS_AS(megafig::check(bad), std::invalid_argument);
     bad = {};
-    bad.socket = 3.5;
+    bad.neckSocket = 3.5;
     CHECK_THROWS_AS(megafig::check(bad), std::invalid_argument);
 }
 

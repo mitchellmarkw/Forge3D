@@ -5,6 +5,9 @@
 
 #include <QDialog>
 
+#include <utility>
+#include <vector>
+
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
@@ -27,18 +30,8 @@ private:
     QComboBox* m_build = nullptr;
     QLabel* m_buildNote = nullptr;
     QDoubleSpinBox* m_height = nullptr;
-    QDoubleSpinBox* m_ball = nullptr;
-    QDoubleSpinBox* m_socket = nullptr;
-    QDoubleSpinBox* m_mouth = nullptr;
-    QDoubleSpinBox* m_waistPeg = nullptr;
-    QDoubleSpinBox* m_waistRib = nullptr;
-    QDoubleSpinBox* m_waistHole = nullptr;
-    QDoubleSpinBox* m_pin = nullptr;
-    QDoubleSpinBox* m_pinRib = nullptr;
-    QDoubleSpinBox* m_pinHole = nullptr;
-    QDoubleSpinBox* m_grip = nullptr;
-    QDoubleSpinBox* m_stud = nullptr;
-    QDoubleSpinBox* m_fit = nullptr;
+    // The joints' spin boxes, each with its setting.
+    std::vector<std::pair<QDoubleSpinBox*, double megafig::Settings::*>> m_joints;
 };
 
 }  // namespace forge::app

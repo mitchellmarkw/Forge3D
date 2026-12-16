@@ -29,6 +29,7 @@
     <file alias="group.svg">icons/group.svg</file>
     <file alias="hole.svg">icons/hole.svg</file>
     <file alias="import.svg">icons/import.svg</file>
+    <file alias="import-ldraw.svg">icons/import-ldraw.svg</file>
     <file alias="intersect.svg">icons/intersect.svg</file>
     <file alias="lay-on-face.svg">icons/lay-on-face.svg</file>
     <file alias="merge.svg">icons/merge.svg</file>

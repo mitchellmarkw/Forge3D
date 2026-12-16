@@ -32,17 +32,19 @@ enum class Build {
 struct Settings {
     Build build = Build::Heroic;
     double height = 50.0;  // mm, the soles to the top of the head (Mega's figures: 50)
-    // The joints (mm). They stay these sizes at any height, so the pieces fit Mega's.
-    double ball = 3.8;         // the neck's and hips' balls
-    double socket = 4.0;       // their sockets (in the head and the thighs)
-    double socketMouth = 3.3;  // the sockets' openings: smaller than the ball, so it snaps in
-    double waistPeg = 2.8;     // the T connector's peg up into the torso...
-    double waistRib = 3.0;     // ...the rib round it that holds it...
-    double waistHole = 3.0;    // ...and the hole it goes in
-    double pin = 1.8;          // the connectors' and hands' pegs (and the knees')...
-    double pinRib = 2.0;
-    double pinHole = 2.0;
-    double grip = 3.18;        // the hands' grip and the back's accessory hole (a brick bar)
+    // The joints (mm), measured off Mega's figures. They stay these sizes at any height, so the
+    // pieces fit Mega's. A peg's collar (a rib round it, 0.6 long) clicks into a groove in its hole.
+    double neckBall = 4.0, neckSocket = 4.2, neckMouth = 3.5;  // the head on the torso (the mouth less than the ball: it snaps on)
+    double hipBall = 4.18, hipSocket = 4.4, hipMouth = 3.6;    // the thighs on the T connector
+    double hipSpan = 11.16;    // the T connector's balls across their outsides
+    double hipAxle = 2.65;     // the bar between them
+    double tLength = 14.3;     // the T connector, the balls' feet to its peg's tip
+    double waistPeg = 3.1, waistCollar = 3.5, waistCollarFromTip = 2.6;  // its peg up into the torso
+    double waistHole = 3.2;    // the torso's hole for it
+    double pin = 2.1, pinHole = 2.2;  // the connectors', hands' and knees' pegs, and their holes
+    double torsoPegLength = 4.5, torsoPegCollar = 2.5, torsoPegCollarFromTip = 2.8;  // a connector's edge peg (into the torso, or the upper arm at the elbow)
+    double armPegLength = 3.2, armPegCollar = 2.6, armPegCollarFromTip = 0.0;        // its face peg (and the hands' and knees' pegs)
+    double grip = 3.18;        // the hands' grip and the back's accessory hole (a brick bar or peg)
     double studHole = 5.0;     // under each foot, for a brick stud (0: none)
     double fit = 0.0;          // more room in every hole and socket, for the printer
     std::array<double, 3> plate{0.0, 0.0, 0.0};  // put on it where there's room (0: at the middle)

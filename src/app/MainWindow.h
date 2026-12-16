@@ -317,6 +317,7 @@ private:
     std::vector<ObjectId> exportTargets() const;  // the selected shapes on the plate, or all of them
     void exportShapes();
     void importFiles(const QStringList& paths);
+    void importLDraw(const QStringList& paths);  // slice 190
     // A shape with an open (not watertight) imported mesh in it can't be combined or
     // split; says so and returns its name, or returns empty.
     QString openMeshIn(const std::vector<ObjectId>& ids) const;
@@ -479,6 +480,7 @@ private:
     QAction* m_duplicate = nullptr;
     QAction* m_export = nullptr;
     QAction* m_import = nullptr;
+    QAction* m_importLDraw = nullptr;  // slice 190
     QAction* m_sendToSlicer = nullptr;
     QAction* m_chooseSlicer = nullptr;
     QAction* m_copy = nullptr;

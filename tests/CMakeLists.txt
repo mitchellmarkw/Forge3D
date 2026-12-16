@@ -22,6 +22,7 @@ add_executable(forge_tests
     test_import.cpp
     test_mesh_engine.cpp
     test_mega_figure.cpp
+    test_ldraw.cpp
     test_text_emboss.cpp
     test_edges.cpp
     test_history.cpp

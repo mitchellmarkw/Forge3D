@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.197.0 Beta — Slice 190: Import from LDraw (2026-12-15)
+
+- **Import from LDraw** (Build → File, the File menu, or drop the file on the window): brick models from LeoCAD,
+  BrickLink Studio, LDCad, MLCad and the like, **at real brick size**. LDraw measures in LDraw units, studs 20
+  units apart; they come in as millimetres (1 unit = 0.4 mm: a stud 8 mm from the next, a brick 9.6 mm tall),
+  standing up the right way and facing front.
+  - **.ldr** and **.dat** models, and **.mpd** files with their submodels (each placed and turned as in the model).
+  - An LDraw model names its parts rather than holding their shapes: they're taken from the **LDraw parts library**,
+    a folder (ldraw.org's complete.zip, unzipped), the zip itself, or **LeoCAD's library.bin**. Forge3D looks for it
+    (LDRAWDIR, the usual folders, LeoCAD's), and remembers the one you choose.
+  - **Make:** each part its own shape, named and coloured as in the model (LDraw's colours), or the whole model as
+    one shape.
+  - Parts the library doesn't have are listed and left out.
+  - An **OBJ exported from LeoCAD**: its units (LDraw units, or millimetres) and which way is up.
+- LDraw parts are made to be drawn, not printed: before printing a model of several parts, Merge them, and Make
+  Solid if it has gaps.
+
 ## 0.196.0 Beta — Slice 189: Mega-Style Figure (2026-12-15)
 
 - **Mega-Style Figure** (Figure Design → Figure): a new blank figure (a buck) to sculpt on, in the build of Mega
@@ -22,10 +39,17 @@
     upper arm's round top, its dome at the back of the arm: the arm swings forward and back and out to the side.
     At the elbow the connector is on the inside of the arm: the elbow bends and the forearm turns. The wrist
     turns.
-- The joints are Mega Construx's sizes, and each is a setting: 3.8 mm neck and hip balls (4 mm sockets), a 2.8 mm
-  waist peg with a 3 mm rib (3 mm hole), 1.8 mm arm, hand and knee pegs with a 2 mm rib (2 mm holes), a 3.18 mm hand
-  grip and back hole, a 5 mm stud hole under each foot, and an extra fit for your printer. **Mega's Sizes** puts them
-  back. They stay these sizes at any height.
+- The joints are measured off a real Mega Construx figure, and each is a setting:
+  - **Neck**: a 4.0 mm ball (4.2 mm socket in the head).
+  - **T connector**: 14.3 mm long; 4.18 mm hip balls, 11.16 mm across their outsides, on a 2.65 mm bar; a 3.1 mm
+    peg with a 3.5 mm collar 2.6 mm below its tip, which clicks into a groove in the torso's hole.
+  - **Arm connectors** (the same piece at the shoulder and the elbow): 2.1 mm pegs. The one into the torso (or
+    forearm) is 4.5 mm long with a 2.5 mm collar 2.8 mm from its tip; the one into the upper arm is 3.2 mm long
+    with a 2.6 mm collar right at its tip. Each hole has a groove for its collar.
+  - A 3.18 mm hand grip and back hole (a standard 3 mm brick peg), a 5 mm stud hole under each foot, and an extra
+    fit for your printer. **Mega's Sizes** puts them back. They stay these sizes at any height.
+- Its look follows a real figure: a big chest and back, a belt over briefs at the front and a seat at the back,
+  cuffs at the wrists, the shoulder cup centred on the connector with a rim so the upper arm swings clear.
 
 ## 0.195.0 Beta — Slice 188: less memory for big shapes (2026-12-13)
 
