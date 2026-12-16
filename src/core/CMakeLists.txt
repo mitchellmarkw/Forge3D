@@ -75,6 +75,7 @@ add_library(forge_core STATIC
     src/Accessory.cpp
     src/FigureStyle.cpp
     src/BrickFigure.cpp
+    src/MegaFigure.cpp
     src/ModelScale.cpp
     src/Building.cpp
     src/Rock.cpp

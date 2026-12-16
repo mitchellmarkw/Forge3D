@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.196.0 Beta — Slice 189: Mega-Style Figure (2026-12-15)
+
+- **Mega-Style Figure** (Figure Design → Figure): a new blank figure (a buck) to sculpt on, in the build of Mega
+  Construx's 50 mm figures and taking their joints, so its pieces and theirs mix. Pick **Heroic** (muscular, like
+  the Masters of the Universe line) or **Realistic** (like the Halo and Call of Duty figures), and the height.
+  It's made standing on the plate, put together, as 18 separate pieces:
+  - **Head**, with a socket that snaps onto the neck's ball.
+  - **Torso**: the neck's ball up on a stalk, a round cup in each shoulder with the arm connector's hole in its
+    middle, a hole in the back for accessories, and a flat bottom with a hole for the T connector's peg.
+  - **T connector** (shaped like Mega's): a ribbed peg up into the torso, a collar, a stem down between the
+    thighs, and the hips' balls out to each side at its foot.
+  - **Waist**: sits on the T connector's collar and is free on its peg, so the torso and the legs move freely.
+  - **Thighs**, that snap onto the hips' balls from the inside, round on top so they swing under the waist, and
+    peg into the lower legs at the knee (a hinge).
+  - **Lower legs**, each with a hole under the foot for a brick stud.
+  - **Arms** of five pieces each: an upper arm, a lower arm, a hand (like Mega's: the fingers curled round into a
+    C, grooved between them, open underneath a little narrower than the grip so a brick weapon snaps in), and
+    a shoulder and an elbow connector like Mega's (a domed button with a ribbed peg on its face and one from its
+    edge). At the shoulder the connector's edge peg goes into the torso's cup and its face peg forward into the
+    upper arm's round top, its dome at the back of the arm: the arm swings forward and back and out to the side.
+    At the elbow the connector is on the inside of the arm: the elbow bends and the forearm turns. The wrist
+    turns.
+- The joints are Mega Construx's sizes, and each is a setting: 3.8 mm neck and hip balls (4 mm sockets), a 2.8 mm
+  waist peg with a 3 mm rib (3 mm hole), 1.8 mm arm, hand and knee pegs with a 2 mm rib (2 mm holes), a 3.18 mm hand
+  grip and back hole, a 5 mm stud hole under each foot, and an extra fit for your printer. **Mega's Sizes** puts them
+  back. They stay these sizes at any height.
+
 ## 0.195.0 Beta — Slice 188: less memory for big shapes (2026-12-13)
 
 - **A big combined shape on its own takes much less memory**: a shape made with a large scan (more than 250,000

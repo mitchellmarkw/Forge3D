@@ -2217,6 +2217,33 @@ and sharp across edges.
   its stones meeting round the tower: fieldstone cells and rough joints repeat over the girth) lay them.
   File format 62 (a tower's "material", null for the building's).
 
+## Mega-Style Figure (slice 189, Forge3D 0.196.0)
+
+- `core/MegaFigure` (`megafig::build`, `make`): the body's shapes are distance fields (ellipsoids, rounded boxes and
+  tapered rods, blended) meshed as level sets (cell 0.08 mm, then `simplified` to 0.004 mm); every joint is exact,
+  turned solids (`lathe` about X, Y or Z) merged on or cut out. Sizes are at 50 mm, scaled by the height; the joints
+  aren't. Left pieces are made and mirrored for the right.
+- The connector (Mega's): a ball of R 2 cut flat 0.5 from its middle, a ribbed peg 2.4 long out of the flat face and
+  one out of its edge at right angles. The shoulder's (turned so): edge peg in, into a hole in the middle of a cup in
+  the torso's shoulder (a ball of R 2.45 there, R 3.45 at its rim); face peg forward into the upper arm's round top,
+  which sits in the cup (round within it, so it turns), its dome at the back of the arm (its pocket open to the
+  back), and a slot in the arm's top for the edge peg as the arm swings out. The arm itself hangs beside the torso
+  (`cupX + upperR + 0.2`), so it swings clear of it. The elbow's: on the inside of the arm (1.2 mm in), edge peg up
+  into the upper arm, face peg out into the lower arm, whose top is round about the hinge. Each piece has a pocket
+  (R 2.15) for the connector's ball.
+- The knee: the thigh's inner half and the lower leg's outer half below and above it, each round (R 2.6) about the
+  knee's line, 0.1 apart; a ribbed peg out of the thigh's half into a hole in the lower leg's. The legs are 8 mm apart
+  (a foot on each of two studs).
+- The T connector (as Mega's): a peg with two ribs, a collar (the waist sits on it, in a recess), a stem down between
+  the thighs (which are kept clear of it), an axle across its foot with a ball at each end (2.8 mm out). The thighs'
+  sockets open to the inside; their tops are round about the balls' line (R 3), and the waist is cut round that, so
+  they swing under it. The neck: the same ball on a stalk up from the torso's shoulders, the socket in the head.
+- The hand: a C (the grip's radius + 1.1) about the grip across it, open underneath (0.8 of the grip, rounded), the
+  back of the hand up to the wrist's peg, and three soft grooves round the curl on the outside fading over the back
+  (meshed finer: 0.6 of the cell).
+- The app: `MegaFigureDialog` (build, height, joints; Mega's Sizes), its values kept in the preferences
+  (`megaFigure/...`); the pieces made together where there's room on the plate (`roomOnPlate`), one undo step.
+
 ## Less memory for big shapes (slice 188, Forge3D 0.195.0)
 
 - `MeshSolidImpl` is either a Manifold, or (`meshkernel::compacted`) just shared-point triangles and their

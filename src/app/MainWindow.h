@@ -1016,6 +1016,7 @@ private:
     // Accessories (slice 100)
     QAction* m_accessoryAction = nullptr;
     QAction* m_brickFigureAction = nullptr;  // slice 107
+    QAction* m_megaFigureAction = nullptr;   // slice 189
     BrickFigurePanel* m_brickPanel = nullptr;  // a panel since 108
     struct BrickMode {
         bool active = false;
@@ -1043,6 +1044,7 @@ private:
     void resumeBrickFigure(const std::vector<MaskDab>* painted);
     brickfig::Settings brickSettings() const;
     void startBrickFigure();
+    void startMegaFigure();  // slice 189
     void endBrickFigure();
     void updateBrickPreview();
     void applyBrickFigure();
