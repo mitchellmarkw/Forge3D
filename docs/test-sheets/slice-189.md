@@ -13,7 +13,7 @@ Open the pull request **Mega-Style Figure**, open its Windows build check, downl
 | 3 | Build: Heroic; Make Figure | 18 pieces named "Heroic …", standing together on the plate: a muscular figure (pecs, abs, square jaw, heavy boots) | |
 | 4 | Look round it | Holes: one in the back, one under each foot; the hands like Mega's (fingers curled into a C, grooved, open underneath); the neck ball up on a stalk; the shoulder connectors' domes at the back of the upper arms; the elbow connectors on the insides of the arms; a belt with a buckle and briefs in front, a seat at the back; cuffs at the wrists | |
 | 5 | Mega-Style Figure again: Realistic | 18 "Realistic …" pieces: a trimmer, straighter figure, rounder head | |
-| 6 | Hide a few pieces (an upper arm, the waist, a thigh) | The round cup in the torso's shoulder with the hole in its middle; the T connector like Mega's (ribbed peg, collar, stem, a ball out to each side); the thighs' sockets opening to the inside; the knee peg on the lower leg, its hole in the thigh | |
+| 6 | Hide a few pieces (an upper arm, the waist, a thigh) | The round cup in the torso's shoulder with the hole in its middle; the T connector like Mega's (ribbed peg, collar, stem, a ball out to each side); the thighs' sockets opening to the inside; the knee peg on the inside of the lower leg, going out through a hole in the thigh | |
 | 7 | Change a joint size (say the socket openings to 3.4), Make Figure | Made; reopen the dialog: it remembers what you set; **Mega's Sizes** puts them back | |
 | 8 | Undo | The whole figure goes in one step | |
 | 9 | Sculpt on a piece (the torso) | Sculpting works on it like any shape | |

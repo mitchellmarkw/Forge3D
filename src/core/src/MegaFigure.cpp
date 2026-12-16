@@ -463,16 +463,18 @@ std::vector<Part> build(const Settings& s)
             // Round on top about the hip balls' line (it swings on the ball, under the waist)...
             const double dome = p[2] > ballZ ? std::hypot(p[1], p[2] - ballZ) - domeR : ballZ - p[2] - 1e3;
             const double upper = std::max({organic(p), dome, top - p[2]});
-            // ...and at the knee, its inner half: round about the knee's line.
-            const double tab = std::max({std::min(std::max(organic(p), kneeZ - p[2]), cylinderX(p, 0, kneeZ, kneeR, c - kneeHalf, c - 0.05)),
-                                         p[0] - (c - 0.05), p[2] - (top + 0.5)});
+            // ...and at the knee, its outer half: round about the knee's line.
+            const double tab = std::max({std::min(std::max(organic(p), kneeZ - p[2]), cylinderX(p, 0, kneeZ, kneeR, c + 0.05, c + kneeHalf)),
+                                         (c + 0.05) - p[0], p[2] - (top + 0.5)});
             return std::min(upper, tab);
         };
         thigh = solidOf(t, {c - thighR - 1, -thighR - 1, kneeZ - kneeR}, {c + thighR + 1, thighR + 1, ballZ + domeR}, edge);
         // The socket for the hip ball, its opening on the inside.
         thigh = minus(thigh, {ball({ballX, 0, ballZ}, (s.hipSocket + f) / 2), rodAlong(Axis::X, {0, 0, ballZ}, (s.hipMouth + f) / 2, -1, ballX)});
-        // The knee's hole (with its collar's groove), into the inner half from the lower leg's side.
-        thigh = minus(thigh, holeFor(Axis::X, {c + 0.05, 0, kneeZ}, -1, 0.0, aPeg.length + 0.3, aPeg, s.pinHole, f));
+        // The knee's hole (with its collar's groove), right through the outer half: the lower leg's peg comes in
+        // from the inside and out through it.
+        thigh = minus(thigh, holeFor(Axis::X, {c - 0.05, 0, kneeZ}, 1, 0.0, std::max(aPeg.length + 0.3, kneeHalf + 0.6), aPeg,
+                                     s.pinHole, f));
 
         const double low = kneeZ - kneeR - 0.15;
         const Field organicShin = [&](const Vec3& p) {
@@ -489,8 +491,8 @@ std::vector<Part> build(const Settings& s)
         };
         const Field l = [&](const Vec3& p) {
             const double lower = std::max(organicShin(p), p[2] - low);
-            const double cheek = std::max({std::min(std::max(organicShin(p), p[2] - kneeZ), cylinderX(p, 0, kneeZ, kneeR, c + 0.05, c + kneeHalf)),
-                                           (c + 0.05) - p[0], (low - 0.5) - p[2]});
+            const double cheek = std::max({std::min(std::max(organicShin(p), p[2] - kneeZ), cylinderX(p, 0, kneeZ, kneeR, c - kneeHalf, c - 0.05)),
+                                           p[0] - (c - 0.05), (low - 0.5) - p[2]});
             return std::min(lower, cheek);
         };
         shin = solidOf(l, {c - X(4), X(-7), 0}, {c + X(4), X(4), kneeZ + kneeR}, edge);
@@ -499,8 +501,9 @@ std::vector<Part> build(const Settings& s)
             holes.push_back(rodAlong(Axis::Z, {c, X(-1.2), 0}, (s.studHole + f) / 2, -1, 1.9));
         if (!holes.empty())
             shin = minus(shin, holes);
-        // The knee's peg (an arm peg), out of the lower leg's outer half into the thigh's inner half.
-        shin = unionOf({shin, peg(Axis::X, {c + 0.05, 0, kneeZ}, -1, aPeg)});
+        // The knee's peg (an arm peg), out of the lower leg's inner half, through the thigh's outer half: the two
+        // legs' knees face each other on the inside.
+        shin = unionOf({shin, peg(Axis::X, {c - 0.05, 0, kneeZ}, 1, aPeg)});
     }
 
     // ---- The arms (the left one; the right mirrored): upper arm, lower arm, hand, two connectors.

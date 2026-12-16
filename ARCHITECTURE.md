@@ -2235,8 +2235,8 @@ and sharp across edges.
   the arm's top for the edge peg as the arm swings out. The elbow's (z 28, so its 4.8 deep hole fits the upper arm):
   on the inside of the arm, edge peg up into the upper arm, face peg out through the lower arm. Each piece has a
   pocket (R 2.15) for the connector's ball.
-- The knee: the thigh's inner half and the lower leg's outer half below and above it, each round (R 2.6) about the
-  knee's line, 0.1 apart; the arm peg out of the lower leg's half into a grooved hole in the thigh's. The legs are 8 mm apart
+- The knee: the thigh's outer half and the lower leg's inner half below and above it, each round (R 2.6) about the
+  knee's line, 0.1 apart; the arm peg out of the lower leg's half outward through a grooved hole in the thigh's (the knees' pegs face each other on the inside). The legs are 8 mm apart
   (a foot on each of two studs).
 - The T connector (measured): 14.3 long from the balls' bottom to the peg's tip, a 3.1 peg with its 3.5 collar 2.6
   below the tip (in a grooved hole in the torso), a flange the waist sits on, a stem down between the thighs, a
