@@ -5,6 +5,7 @@
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QLabel>
 #include <QPushButton>
@@ -70,40 +71,66 @@ MegaFigureDialog::MegaFigureDialog(const megafig::Settings& start, QWidget* pare
     sizeForm->addRow(tr("Height:"), m_height);
     layout->addLayout(sizeForm);
 
-    auto* joints = new QGroupBox(tr("Joints (Mega Construx's sizes)"));
-    auto* form = new QFormLayout(joints);
-    m_ball = spin(2.0, 6.0, start.ball, 2, 0.05, tr("The balls the head and the thighs snap onto"));
-    form->addRow(tr("Neck and hip balls:"), m_ball);
-    m_socket = spin(2.0, 7.0, start.socket, 2, 0.05, tr("The sockets in the head and the thighs (a little more than the ball)"));
-    form->addRow(tr("Their sockets:"), m_socket);
-    m_mouth = spin(1.5, 6.0, start.socketMouth, 2, 0.05,
-                   tr("The sockets' openings: less than the ball, so it snaps in and stays (more: easier on, looser)"));
-    form->addRow(tr("Socket openings:"), m_mouth);
-    m_waistPeg = spin(1.5, 4.0, start.waistPeg, 2, 0.05, tr("The T connector's peg, up through the waist into the torso"));
-    form->addRow(tr("Waist peg:"), m_waistPeg);
-    m_waistRib = spin(1.5, 4.6, start.waistRib, 2, 0.05, tr("The rib round the waist peg that holds it in the torso"));
-    form->addRow(tr("Waist peg's rib:"), m_waistRib);
-    m_waistHole = spin(1.5, 4.5, start.waistHole, 2, 0.05, tr("The hole in the torso's bottom for the waist peg"));
-    form->addRow(tr("Waist peg's hole:"), m_waistHole);
-    m_pin = spin(1.0, 3.0, start.pin, 2, 0.05,
-                 tr("The pegs on the shoulder and elbow connectors, the hands and the knees"));
-    form->addRow(tr("Arm, hand and knee pegs:"), m_pin);
-    m_pinRib = spin(1.0, 3.5, start.pinRib, 2, 0.05, tr("The rib round each of those pegs that holds it"));
-    form->addRow(tr("Their ribs:"), m_pinRib);
-    m_pinHole = spin(1.0, 3.5, start.pinHole, 2, 0.05, tr("The holes those pegs go in"));
-    form->addRow(tr("Their holes:"), m_pinHole);
-    m_grip = spin(0.0, 4.0, start.grip, 2, 0.05,
-                  tr("The hands' grip and the hole in the back for accessories, for a brick bar (0: none)"));
-    m_grip->setSpecialValueText(tr("None"));
-    form->addRow(tr("Hand grip and back hole:"), m_grip);
-    m_stud = spin(0.0, 6.0, start.studHole, 2, 0.05, tr("The hole under each foot for a brick stud (0: none)"));
-    m_stud->setSpecialValueText(tr("None"));
-    form->addRow(tr("Stud hole under each foot:"), m_stud);
-    m_fit = spin(0.0, 0.5, start.fit, 2, 0.05,
-                 tr("More room in every hole and socket, if your printer makes them tight (Mega's sizes "
-                    "already have their own play)"));
-    form->addRow(tr("Extra fit for your printer:"), m_fit);
-    layout->addWidget(joints);
+    // The joints, in groups, two columns.
+    using S = megafig::Settings;
+    struct Field {
+        QString label, tip;
+        double S::*member;
+        double lo, hi;
+    };
+    struct Group {
+        QString title;
+        std::vector<Field> fields;
+    };
+    const std::vector<Group> groups{
+        {tr("Neck (head on the torso)"),
+         {{tr("Ball:"), tr("The ball on the torso's neck"), &S::neckBall, 2.0, 6.0},
+          {tr("Socket in the head:"), tr("A little more than the ball"), &S::neckSocket, 2.0, 7.0},
+          {tr("Socket opening:"), tr("Less than the ball, so it snaps on and stays (more: easier on, looser)"), &S::neckMouth, 1.5, 6.0}}},
+        {tr("Hips (T connector)"),
+         {{tr("Balls:"), tr("The T connector's two balls"), &S::hipBall, 2.0, 6.0},
+          {tr("Sockets in the thighs:"), tr("A little more than the balls"), &S::hipSocket, 2.0, 7.0},
+          {tr("Socket openings:"), tr("Less than the balls, so they snap in"), &S::hipMouth, 1.5, 6.0},
+          {tr("Balls across their outsides:"), tr("From the outside of one ball to the outside of the other"), &S::hipSpan, 5.0, 20.0},
+          {tr("Bar between the balls:"), tr("The bar's diameter"), &S::hipAxle, 1.0, 6.0},
+          {tr("Length, balls to peg tip:"), tr("The whole T connector, from the bottom of the balls to the tip of its peg"), &S::tLength, 10.0, 25.0}}},
+        {tr("Waist peg (T connector into the torso)"),
+         {{tr("Peg:"), tr("The T connector's peg up through the waist into the torso"), &S::waistPeg, 1.5, 4.5},
+          {tr("Collar:"), tr("The ring round the peg that clicks into a groove in the torso"), &S::waistCollar, 1.5, 5.5},
+          {tr("Collar from the tip:"), tr("From the peg's tip to the top of the collar"), &S::waistCollarFromTip, 0.0, 6.0},
+          {tr("Hole in the torso:"), tr("The hole the peg goes in (the collar's groove is made in it)"), &S::waistHole, 1.5, 5.0}}},
+        {tr("Arm connectors' pegs"),
+         {{tr("Pegs:"), tr("The connectors' pegs (the hands' and knees' too)"), &S::pin, 1.0, 3.0},
+          {tr("Their holes:"), tr("The holes those pegs go in (each with a groove for its collar)"), &S::pinHole, 1.0, 3.5},
+          {tr("Torso peg's length:"), tr("The connector's peg out of its edge, into the torso (and the upper arm at the elbow)"), &S::torsoPegLength, 2.0, 7.0},
+          {tr("Torso peg's collar:"), tr("Its collar's diameter"), &S::torsoPegCollar, 1.0, 4.0},
+          {tr("Torso peg's collar from the tip:"), tr("From the peg's tip to the collar"), &S::torsoPegCollarFromTip, 0.0, 6.0},
+          {tr("Arm peg's length:"), tr("The connector's peg out of its flat face, into the arm (the hands' and knees' are the same)"), &S::armPegLength, 1.5, 5.0},
+          {tr("Arm peg's collar:"), tr("Its collar's diameter"), &S::armPegCollar, 1.0, 4.0},
+          {tr("Arm peg's collar from the tip:"), tr("From the peg's tip to the collar (0: at the tip)"), &S::armPegCollarFromTip, 0.0, 4.0}}},
+        {tr("Hands, back and feet"),
+         {{tr("Hand grip and back hole:"), tr("The hands' grip and the hole in the back for accessories, for a brick bar or peg (0: none)"), &S::grip, 0.0, 4.0},
+          {tr("Stud hole under each foot:"), tr("The hole under each foot for a brick stud (0: none)"), &S::studHole, 0.0, 6.0},
+          {tr("Extra fit for your printer:"), tr("More room in every hole and socket, if your printer makes them tight (Mega's sizes already have their own play)"), &S::fit, 0.0, 0.5}}},
+    };
+    auto* grid = new QGridLayout;
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        auto* box = new QGroupBox(groups[g].title);
+        auto* form = new QFormLayout(box);
+        for (const Field& fd : groups[g].fields) {
+            QDoubleSpinBox* sp = spin(fd.lo, fd.hi, start.*(fd.member), 2, 0.05, fd.tip);
+            if (fd.member == &S::grip || fd.member == &S::studHole)
+                sp->setSpecialValueText(tr("None"));
+            form->addRow(fd.label, sp);
+            m_joints.push_back({sp, fd.member});
+        }
+        // (balanced so the dialog stays short: the hips and the waist peg down the left, the arm pegs and the neck
+        // down the right, the hands, back and feet across the bottom)
+        static constexpr int kRow[] = {1, 0, 1, 0, 2}, kColumn[] = {1, 0, 0, 1, 0};
+        grid->addWidget(box, kRow[g], kColumn[g], 1, g == 4 ? 2 : 1);
+    }
+    grid->setRowStretch(3, 1);
+    layout->addLayout(grid);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     buttons->button(QDialogButtonBox::Ok)->setText(tr("Make Figure"));
@@ -129,18 +156,8 @@ void MegaFigureDialog::showBuild()
 void MegaFigureDialog::setDefaults()
 {
     const megafig::Settings d;
-    m_ball->setValue(d.ball);
-    m_socket->setValue(d.socket);
-    m_mouth->setValue(d.socketMouth);
-    m_waistPeg->setValue(d.waistPeg);
-    m_waistRib->setValue(d.waistRib);
-    m_waistHole->setValue(d.waistHole);
-    m_pin->setValue(d.pin);
-    m_pinRib->setValue(d.pinRib);
-    m_pinHole->setValue(d.pinHole);
-    m_grip->setValue(d.grip);
-    m_stud->setValue(d.studHole);
-    m_fit->setValue(d.fit);
+    for (const auto& [box, member] : m_joints)
+        box->setValue(d.*member);
 }
 
 megafig::Settings MegaFigureDialog::settings() const
@@ -148,18 +165,8 @@ megafig::Settings MegaFigureDialog::settings() const
     megafig::Settings s;
     s.build = m_build->currentIndex() == 0 ? megafig::Build::Heroic : megafig::Build::Realistic;
     s.height = m_height->value();
-    s.ball = m_ball->value();
-    s.socket = m_socket->value();
-    s.socketMouth = m_mouth->value();
-    s.waistPeg = m_waistPeg->value();
-    s.waistRib = m_waistRib->value();
-    s.waistHole = m_waistHole->value();
-    s.pin = m_pin->value();
-    s.pinRib = m_pinRib->value();
-    s.pinHole = m_pinHole->value();
-    s.grip = m_grip->value();
-    s.studHole = m_stud->value();
-    s.fit = m_fit->value();
+    for (const auto& [box, member] : m_joints)
+        s.*member = box->value();
     return s;
 }
 

@@ -22,10 +22,17 @@
     upper arm's round top, its dome at the back of the arm: the arm swings forward and back and out to the side.
     At the elbow the connector is on the inside of the arm: the elbow bends and the forearm turns. The wrist
     turns.
-- The joints are Mega Construx's sizes, and each is a setting: 3.8 mm neck and hip balls (4 mm sockets), a 2.8 mm
-  waist peg with a 3 mm rib (3 mm hole), 1.8 mm arm, hand and knee pegs with a 2 mm rib (2 mm holes), a 3.18 mm hand
-  grip and back hole, a 5 mm stud hole under each foot, and an extra fit for your printer. **Mega's Sizes** puts them
-  back. They stay these sizes at any height.
+- The joints are measured off a real Mega Construx figure, and each is a setting:
+  - **Neck**: a 4.0 mm ball (4.2 mm socket in the head).
+  - **T connector**: 14.3 mm long; 4.18 mm hip balls, 11.16 mm across their outsides, on a 2.65 mm bar; a 3.1 mm
+    peg with a 3.5 mm collar 2.6 mm below its tip, which clicks into a groove in the torso's hole.
+  - **Arm connectors** (the same piece at the shoulder and the elbow): 2.1 mm pegs. The one into the torso (or
+    forearm) is 4.5 mm long with a 2.5 mm collar 2.8 mm from its tip; the one into the upper arm is 3.2 mm long
+    with a 2.6 mm collar right at its tip. Each hole has a groove for its collar.
+  - A 3.18 mm hand grip and back hole (a standard 3 mm brick peg), a 5 mm stud hole under each foot, and an extra
+    fit for your printer. **Mega's Sizes** puts them back. They stay these sizes at any height.
+- Its look follows a real figure: a big chest and back, a belt over briefs at the front and a seat at the back,
+  cuffs at the wrists, the shoulder cup centred on the connector with a rim so the upper arm swings clear.
 
 ## 0.195.0 Beta — Slice 188: less memory for big shapes (2026-12-13)
 

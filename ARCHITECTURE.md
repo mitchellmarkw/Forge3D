@@ -2223,25 +2223,32 @@ and sharp across edges.
   tapered rods, blended) meshed as level sets (cell 0.08 mm, then `simplified` to 0.004 mm); every joint is exact,
   turned solids (`lathe` about X, Y or Z) merged on or cut out. Sizes are at 50 mm, scaled by the height; the joints
   aren't. Left pieces are made and mirrored for the right.
-- The connector (Mega's): a ball of R 2 cut flat 0.5 from its middle, a ribbed peg 2.4 long out of the flat face and
-  one out of its edge at right angles. The shoulder's (turned so): edge peg in, into a hole in the middle of a cup in
-  the torso's shoulder (a ball of R 2.45 there, R 3.45 at its rim); face peg forward into the upper arm's round top,
-  which sits in the cup (round within it, so it turns), its dome at the back of the arm (its pocket open to the
-  back), and a slot in the arm's top for the edge peg as the arm swings out. The arm itself hangs beside the torso
-  (`cupX + upperR + 0.2`), so it swings clear of it. The elbow's: on the inside of the arm (1.2 mm in), edge peg up
-  into the upper arm, face peg out into the lower arm, whose top is round about the hinge. Each piece has a pocket
-  (R 2.15) for the connector's ball.
+- Pegs and holes (`PegSpec{d, collar, fromTip, length}`, `peg`, `holeFor`): a plain rod with one collar (a rib
+  0.6 long, `fromTip` from its tip, bevelled when at the tip); its hole is the rod's size + the fit with a groove
+  for the collar. Sizes measured off a real figure: arm connector pegs 2.1 (into the torso / forearm 4.5 long,
+  collar 2.5 at 2.8; into the upper arm 3.2 long, collar 2.6 at 0), waist peg 3.1, collar 3.5 at 2.6.
+- The connector (Mega's): a ball of R 2 cut flat 0.5 from its middle, the 3.2 peg out of the flat face and the 4.5
+  one out of its edge at right angles. The shoulder's (turned so): edge peg in, into a grooved hole in the middle of
+  a cup in the torso's shoulder (R 2.45, centred on the connector at `sx + 0.6`, so the collar lands in the torso
+  beyond it), with a rim counterbore (R = arm peg + 1.25, 1.0 deep) that the upper arm's top turns in; face peg
+  forward into the upper arm's round top, its dome at the back of the arm (pocket open to the back), and a slot in
+  the arm's top for the edge peg as the arm swings out. The elbow's (z 28, so its 4.8 deep hole fits the upper arm):
+  on the inside of the arm, edge peg up into the upper arm, face peg out through the lower arm. Each piece has a
+  pocket (R 2.15) for the connector's ball.
 - The knee: the thigh's inner half and the lower leg's outer half below and above it, each round (R 2.6) about the
   knee's line, 0.1 apart; a ribbed peg out of the thigh's half into a hole in the lower leg's. The legs are 8 mm apart
   (a foot on each of two studs).
-- The T connector (as Mega's): a peg with two ribs, a collar (the waist sits on it, in a recess), a stem down between
-  the thighs (which are kept clear of it), an axle across its foot with a ball at each end (2.8 mm out). The thighs'
+- The T connector (measured): 14.3 long from the balls' bottom to the peg's tip, a 3.1 peg with its 3.5 collar 2.6
+  below the tip (in a grooved hole in the torso), a flange the waist sits on, a stem down between the thighs, a
+  2.65 bar across its foot with 4.18 balls at its ends, 11.16 across their outsides. The thighs'
   sockets open to the inside; their tops are round about the balls' line (R 3), and the waist is cut round that, so
-  they swing under it. The neck: the same ball on a stalk up from the torso's shoulders, the socket in the head.
+  they swing under it. The neck: a 4.0 ball on a stalk up from the torso's shoulders, a 4.2 socket in the head.
 - The hand: a C (the grip's radius + 1.1) about the grip across it, open underneath (0.8 of the grip, rounded), the
   back of the hand up to the wrist's peg, and three soft grooves round the curl on the outside fading over the back
   (meshed finer: 0.6 of the cell).
-- The app: `MegaFigureDialog` (build, height, joints; Mega's Sizes), its values kept in the preferences
+- The look (from a photo of a real figure): chest and back muscles, a belt over briefs in front and a seat behind,
+  cuffs at the wrists.
+- The app: `MegaFigureDialog` (build, height, joints from a table of `Settings` members in groups; Mega's Sizes), its values kept in the preferences
   (`megaFigure/...`); the pieces made together where there's room on the plate (`roomOnPlate`), one undo step.
 
 ## Less memory for big shapes (slice 188, Forge3D 0.195.0)

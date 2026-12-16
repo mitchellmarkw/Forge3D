@@ -13127,31 +13127,27 @@ void MainWindow::startMegaFigure()
         return prefs.value(key + QLatin1String(name), fallback).toDouble();
     };
     s.build = prefs.value(key + QStringLiteral("build"), 0).toInt() == 1 ? megafig::Build::Realistic : megafig::Build::Heroic;
-    s.height = get("height", s.height);
-    s.ball = get("ball", s.ball);
-    s.socket = get("socket", s.socket);
-    s.socketMouth = get("socketMouth", s.socketMouth);
-    s.waistPeg = get("waistPeg", s.waistPeg);
-    s.waistRib = get("waistRib", s.waistRib);
-    s.waistHole = get("waistHole", s.waistHole);
-    s.pin = get("pin", s.pin);
-    s.pinRib = get("pinRib", s.pinRib);
-    s.pinHole = get("pinHole", s.pinHole);
-    s.grip = get("grip", s.grip);
-    s.studHole = get("studHole", s.studHole);
-    s.fit = get("fit", s.fit);
+    // (the joints' keys, slice 189's measured sizes)
+    using S = megafig::Settings;
+    const std::pair<const char*, double S::*> keys[] = {
+        {"height", &S::height},
+        {"neckBall", &S::neckBall},         {"neckSocket", &S::neckSocket},     {"neckMouth", &S::neckMouth},
+        {"hipBall", &S::hipBall},           {"hipSocket", &S::hipSocket},       {"hipMouth", &S::hipMouth},
+        {"hipSpan", &S::hipSpan},           {"hipAxle", &S::hipAxle},           {"tLength", &S::tLength},
+        {"waistPeg2", &S::waistPeg},        {"waistCollar", &S::waistCollar},   {"waistCollarFromTip", &S::waistCollarFromTip},
+        {"waistHole2", &S::waistHole},      {"pin2", &S::pin},                  {"pinHole2", &S::pinHole},
+        {"torsoPegLength", &S::torsoPegLength}, {"torsoPegCollar", &S::torsoPegCollar}, {"torsoPegCollarFromTip", &S::torsoPegCollarFromTip},
+        {"armPegLength", &S::armPegLength}, {"armPegCollar", &S::armPegCollar}, {"armPegCollarFromTip", &S::armPegCollarFromTip},
+        {"grip", &S::grip},                 {"studHole", &S::studHole},         {"fit", &S::fit}};
+    for (const auto& [name, member] : keys)
+        s.*member = get(name, s.*member);
     MegaFigureDialog dialog(s, this);
     if (dialog.exec() != QDialog::Accepted)
         return;
     s = dialog.settings();
     prefs.setValue(key + QStringLiteral("build"), s.build == megafig::Build::Realistic ? 1 : 0);
-    const std::pair<const char*, double> values[] = {
-        {"height", s.height},     {"ball", s.ball},         {"socket", s.socket},   {"socketMouth", s.socketMouth},
-        {"waistPeg", s.waistPeg}, {"waistRib", s.waistRib}, {"waistHole", s.waistHole}, {"pin", s.pin},
-        {"pinRib", s.pinRib},     {"pinHole", s.pinHole},   {"grip", s.grip},       {"studHole", s.studHole},
-        {"fit", s.fit}};
-    for (const auto& [name, value] : values)
-        prefs.setValue(key + QLatin1String(name), value);
+    for (const auto& [name, member] : keys)
+        prefs.setValue(key + QLatin1String(name), s.*member);
     s.plate = printerVolume();
     megafig::Made made;
     try {
