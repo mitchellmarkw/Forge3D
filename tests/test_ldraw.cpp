@@ -147,3 +147,27 @@ TEST_CASE("LDraw: a LeoCAD OBJ into millimetres", "[ldraw]")
     CHECK(m[0].positions[4] == Approx(-16.0f));
     CHECK(m[0].positions[5] == Approx(9.6f));
 }
+
+TEST_CASE("LDraw: a model as LeoCAD saves it (a 1 x 1 brick)", "[ldraw]")
+{
+    const fs::path lib = makeLibrary();
+    write(lib / "parts" / "3005.dat", "0 Brick  1 x  1\n0 Name: 3005.dat\n0 !LDRAW_ORG Part UPDATE 2004-03\n0 BFC CERTIFY CCW\n"
+                                      "1 16 0 12 0 10 0 0 0 12 0 0 0 10 box.dat\n");
+    // (the user's sample, from LeoCAD: a light grey brick placed off the middle, up a brick)
+    const std::string model = "0 \n0 Name: New Model.ldr\n0 Author: LDraw\n1 7 20 -24 40 1 0 0 0 1 0 0 0 1 3005.dat\n\n";
+    const auto r = ldraw::read(model, "/tmp/New Model.ldr", lib);
+    REQUIRE(r.meshes.size() == 1);
+    CHECK(r.meshes[0].name == "Brick 1 x 1");
+    CHECK(r.meshes[0].colour == 0x8A928Du);  // (7: light grey)
+    Bounds b;
+    for (std::size_t i = 0; i + 2 < r.meshes[0].positions.size(); i += 3)
+        b.expand(r.meshes[0].positions[i], r.meshes[0].positions[i + 1], r.meshes[0].positions[i + 2]);
+    CHECK(b.size()[0] == Approx(8.0).margin(1e-4));  // a stud square
+    CHECK(b.size()[2] == Approx(9.6).margin(1e-4));  // a brick tall
+    CHECK((b.min[0] + b.max[0]) / 2 == Approx(8.0).margin(1e-4));  // 20 LDU across
+    CHECK((b.min[1] + b.max[1]) / 2 == Approx(16.0).margin(1e-4)); // 40 LDU back
+    CHECK(b.min[2] == Approx(0.0).margin(1e-4));                    // up a brick (its foot at -24 + 24)
+    // Without the part in the library: named as missing, and nothing to make.
+    fs::remove(lib / "parts" / "3005.dat");
+    CHECK_THROWS_AS(ldraw::read(model, "/tmp/New Model.ldr", lib), ImportError);
+}
