@@ -47,7 +47,7 @@ MegaFigureDialog::MegaFigureDialog(const megafig::Settings& start, QWidget* pare
     setWindowTitle(tr("Mega-Style Figure"));
     auto* layout = new QVBoxLayout(this);
     auto* intro = new QLabel(tr("A blank figure to sculpt on, in separate pieces that take Mega Construx's joints: a head "
-                                "on a ball, the torso, a T connector and waist, thighs and lower legs pegged at the knee "
+                                "on a ball, the torso, a T connector and waist, lower legs pegged into the thighs at the knee "
                                 "(a stud hole under each foot), and arms of an upper arm, a lower arm, a hand and two "
                                 "connectors each. It's made standing on the plate, put together."));
     intro->setWordWrap(true);

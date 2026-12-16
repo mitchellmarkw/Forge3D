@@ -12,9 +12,9 @@
   - **T connector** (shaped like Mega's): a ribbed peg up into the torso, a collar, a stem down between the
     thighs, and the hips' balls out to each side at its foot.
   - **Waist**: sits on the T connector's collar and is free on its peg, so the torso and the legs move freely.
-  - **Thighs**, that snap onto the hips' balls from the inside, round on top so they swing under the waist, and
-    peg into the lower legs at the knee (a hinge).
-  - **Lower legs**, each with a hole under the foot for a brick stud.
+  - **Thighs**, that snap onto the hips' balls from the inside, round on top so they swing under the waist, with
+    a hole at the knee for the lower leg's peg (a hinge).
+  - **Lower legs**, each with a peg up into the thigh at the knee and a hole under the foot for a brick stud.
   - **Arms** of five pieces each: an upper arm, a lower arm, a hand (like Mega's: the fingers curled round into a
     C, grooved between them, open underneath a little narrower than the grip so a brick weapon snaps in), and
     a shoulder and an elbow connector like Mega's (a domed button with a ribbed peg on its face and one from its

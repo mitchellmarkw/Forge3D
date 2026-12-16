@@ -471,8 +471,8 @@ std::vector<Part> build(const Settings& s)
         thigh = solidOf(t, {c - thighR - 1, -thighR - 1, kneeZ - kneeR}, {c + thighR + 1, thighR + 1, ballZ + domeR}, edge);
         // The socket for the hip ball, its opening on the inside.
         thigh = minus(thigh, {ball({ballX, 0, ballZ}, (s.hipSocket + f) / 2), rodAlong(Axis::X, {0, 0, ballZ}, (s.hipMouth + f) / 2, -1, ballX)});
-        // The knee's peg (an arm peg), out of the inner half into the lower leg's outer half.
-        thigh = unionOf({thigh, peg(Axis::X, {c - 0.05, 0, kneeZ}, 1, aPeg)});
+        // The knee's hole (with its collar's groove), into the inner half from the lower leg's side.
+        thigh = minus(thigh, holeFor(Axis::X, {c + 0.05, 0, kneeZ}, -1, 0.0, aPeg.length + 0.3, aPeg, s.pinHole, f));
 
         const double low = kneeZ - kneeR - 0.15;
         const Field organicShin = [&](const Vec3& p) {
@@ -494,10 +494,13 @@ std::vector<Part> build(const Settings& s)
             return std::min(lower, cheek);
         };
         shin = solidOf(l, {c - X(4), X(-7), 0}, {c + X(4), X(4), kneeZ + kneeR}, edge);
-        std::vector<MeshSolid> holes = holeFor(Axis::X, {c - 0.05, 0, kneeZ}, 1, 0.0, aPeg.length + 0.3, aPeg, s.pinHole, f);
+        std::vector<MeshSolid> holes;
         if (s.studHole > 0)
             holes.push_back(rodAlong(Axis::Z, {c, X(-1.2), 0}, (s.studHole + f) / 2, -1, 1.9));
-        shin = minus(shin, holes);
+        if (!holes.empty())
+            shin = minus(shin, holes);
+        // The knee's peg (an arm peg), out of the lower leg's outer half into the thigh's inner half.
+        shin = unionOf({shin, peg(Axis::X, {c + 0.05, 0, kneeZ}, -1, aPeg)});
     }
 
     // ---- The arms (the left one; the right mirrored): upper arm, lower arm, hand, two connectors.
