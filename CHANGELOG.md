@@ -14,8 +14,8 @@
   - **Waist**: sits on the T connector's collar and is free on its peg, so the torso and the legs move freely.
   - **Thighs**, that snap onto the hips' balls from the inside, round on top so they swing under the waist, with
     a hole through the knee for the lower leg's peg (a hinge).
-  - **Lower legs**, each with a peg on the inside of the knee that goes out through the thigh (the two
-    legs' knee pegs face each other on the inside), and a hole under the foot for a brick stud.
+  - **Lower legs**, each with its half of the knee on the outside and a peg from it in through the
+    thigh (the two legs' pegs face each other on the inside), and a hole under the foot for a brick stud.
   - **Arms** of five pieces each: an upper arm, a lower arm, a hand (like Mega's: the fingers curled round into a
     C, grooved between them, open underneath a little narrower than the grip so a brick weapon snaps in), and
     a shoulder and an elbow connector like Mega's (a domed button with a ribbed peg on its face and one from its
